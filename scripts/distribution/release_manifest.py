@@ -8,13 +8,27 @@ import re
 import subprocess
 
 from adopt import SAIL_RELEASES
-from manage import EE_ACCEPTANCE_KEY_SHA256, RELEASE_KEY_SHA256, build_image_repositories, supports_managed_redis, version as version_order
+from manage import EE_ACCEPTANCE_KEY_SHA256, RELEASE_KEY_SHA256, build_image_repositories, supports_managed_postgres, supports_managed_redis, version as version_order
 from verify_adoption_receipt import verify as verify_adoption_receipt
 
 
 RELEASE_PUBLIC_KEY = Path(__file__).resolve().parents[2] / 'docs/keys/release.pub'
 PRESERVATION_BASELINES = ['3.12.0', '3.12.1', '3.12.2', '3.12.3']
 LEGACY_PRESERVATION_BASELINES = PRESERVATION_BASELINES[:2]
+ARCHIVE_PREDECESSORS = {
+    '3.12.0': ['3.11.0'],
+    '3.12.1': ['3.11.0', '3.12.0'],
+    '3.12.2': ['3.11.0', '3.12.0', '3.12.1'],
+}
+
+# Public package identity recorded in the signed v3.12.1 EE acceptance.
+EE_2_10_2 = {
+    'version': '2.10.2',
+    'commit': 'e61c2533263084f98aedba31b73fc4af7154887b',
+    'content_sha256': '9d1ba467c613e7ca717aa87467600697cc15434ba69ed851646c1073ab6375d0',
+    'registry_zip_sha256': 'a84b32d8d14ace9696a9e7dc9b03872ec8b4be87c153ec616ccb339aa9b8e9ef',
+    'tag_object': 'b2c788476ad5790ab7a608a7a12a4e919dbc3fb8',
+}
 
 
 def preservation_paths(version):
@@ -54,11 +68,10 @@ def verify_installer(args, allowed, images):
 
 def verify_archive_upgrade(args, allowed, images, ee):
     stage = args.version.split('-')[0]
-    baselines = {
-        '3.12.0': ['3.11.0'],
-        '3.12.1': ['3.11.0', '3.12.0'],
-        '3.13.0': allowed if allowed in preservation_paths(args.version) else PRESERVATION_BASELINES,
-    }[stage]
+    if stage == '3.13.0':
+        baselines = allowed if allowed in preservation_paths(args.version) else PRESERVATION_BASELINES
+    else:
+        baselines = ARCHIVE_PREDECESSORS[stage]
     if allowed != baselines or not ee:
         raise ValueError('Archive packages require the qualified predecessor releases and a verified EE pair.')
     if not all((args.ee_receipt, args.ee_receipt_signature, args.ee_receipt_key)):
@@ -66,6 +79,8 @@ def verify_archive_upgrade(args, allowed, images, ee):
     receipt = json.loads(Path(args.ee_receipt).read_text())
     if receipt.get('source_sha256') != sha256(args.source) or receipt.get('candidate_images') != images:
         raise ValueError('Archive qualification must cover the exact source bytes and images.')
+    if stage == '3.12.2' and (ee != ['2.10.2'] or receipt.get('ee_packages') != [EE_2_10_2]):
+        raise ValueError('The v3.12.2 upgrade requires the published EE v2.10.2 package.')
     if len(baselines) > 1:
         paths = receipt.get('archive_paths')
         if not isinstance(paths, dict) or set(paths) != set(baselines):
@@ -99,12 +114,13 @@ def verify_archive_predecessor(args, version, manifest, evidence, ee, packages):
     checks = ('capture', 'deduplication', 'missing_source_incident', 'retry', 'export', 'access_controls',
               'existing_rows_unchanged', 'existing_files_unchanged', 'recovery_rows_unchanged', 'recovery_files_unchanged')
     stage = args.version.split('-')[0]
-    if stage == '3.12.1' and version == '3.12.0':
+    patch = stage in ARCHIVE_PREDECESSORS and len(ARCHIVE_PREDECESSORS[stage]) > 1
+    if patch and version in ('3.12.0', '3.12.1'):
         checks += ('rollback_to_predecessor', 'rollback_login_and_data')
     for row in attempts:
         if not isinstance(row, dict) or row.get('baseline_version') != version or row.get('baseline_commit') != previous:
             raise ValueError('Archive upgrades require the signed predecessor commit.')
-        if stage in ('3.12.1', '3.13.0') and (row.get('candidate_version') != args.version or row.get('candidate_commit') != args.commit):
+        if (patch or stage == '3.13.0') and (row.get('candidate_version') != args.version or row.get('candidate_commit') != args.commit):
             raise ValueError('An upgrade row does not identify the exact patch target or preservation build.')
         if not isinstance(row.get('checks'), dict) or any(row['checks'].get(check) is not True for check in checks):
             raise ValueError('Archive upgrade or recovery evidence is incomplete.')
@@ -208,7 +224,7 @@ def main():
     if stage == '3.11.0' and args.adoption_receipt:
         verify_installer(args, allowed, images)
         acceptance_name, acceptance_file = 'adoption_acceptance', args.adoption_receipt
-    elif stage in ('3.12.0', '3.12.1'):
+    elif stage in ARCHIVE_PREDECESSORS:
         verify_archive_upgrade(args, allowed, images, compatible_ee)
         acceptance_name, acceptance_file = 'archive_upgrade_acceptance', args.ee_receipt
     elif args.version == '3.13.0':
@@ -240,6 +256,8 @@ def main():
               acceptance_name: {'url': base + Path(acceptance_file).name, 'sha256': sha256(acceptance_file)}}
     if supports_managed_redis(args.version):
         result['redis_distribution'] = 'gaeld'
+    if supports_managed_postgres(args.version):
+        result['postgres_distribution'] = 'gaeld'
     if compatible_ee:
         result['ee_acceptance'] = {'url': base + Path(args.ee_receipt).name, 'sha256': sha256(args.ee_receipt)}
     Path(args.output).write_text(json.dumps(result, sort_keys=True, indent=2) + '\n')

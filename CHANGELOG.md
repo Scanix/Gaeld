@@ -13,6 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Verify exports on an independent machine using trusted certificate material and the expected inventory. Existing v3.12.0 archives retain their original content and capture dates.
 - The first-party preservation profile is for enrolled hosted organizations under a separate agreement. Self-hosted operators configure their own keys, storage and timestamp service.
 
+## [3.12.2]
+
+- Updated Symfony HttpFoundation, HttpKernel and Serializer to 8.1.13, and Mailer and Routing to 8.1.12. The updated lock resolves seven security advisories without a database migration.
+- The managed PostgreSQL 16.16 Bookworm image updates Debian PAM and zlib. The image retains the PostgreSQL server, backup and restore binaries from the previous release.
+- The managed Redis 7.4.12 image uses Alpine OpenSSL 3.5.9-r2 on AMD64 and ARM64.
+- Managed upgrades support v3.11.0, v3.12.0 and v3.12.1. Enterprise installations use the signed EE v2.10.2 package. Keep the existing installation root and enrolled public keys when running the v3.12.2 launcher.
+
 ## [3.12.1]
 
 - Spreadsheet imports now check every workbook entry before the importer reads it.
