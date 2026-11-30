@@ -13,6 +13,20 @@ from verify_adoption_receipt import verify as verify_adoption_receipt
 
 
 RELEASE_PUBLIC_KEY = Path(__file__).resolve().parents[2] / 'docs/keys/release.pub'
+ARCHIVE_PREDECESSORS = {
+    '3.12.0': ['3.11.0'],
+    '3.12.1': ['3.11.0', '3.12.0'],
+    '3.12.2': ['3.11.0', '3.12.0', '3.12.1'],
+}
+
+# Public package identity recorded in the signed v3.12.1 EE acceptance.
+EE_2_10_2 = {
+    'version': '2.10.2',
+    'commit': 'e61c2533263084f98aedba31b73fc4af7154887b',
+    'content_sha256': '9d1ba467c613e7ca717aa87467600697cc15434ba69ed851646c1073ab6375d0',
+    'registry_zip_sha256': 'a84b32d8d14ace9696a9e7dc9b03872ec8b4be87c153ec616ccb339aa9b8e9ef',
+    'tag_object': 'b2c788476ad5790ab7a608a7a12a4e919dbc3fb8',
+}
 
 
 def sha256(path):
@@ -45,7 +59,7 @@ def verify_installer(args, allowed, images):
 
 def verify_archive_upgrade(args, allowed, images, ee):
     stage = args.version.split('-')[0]
-    baselines = ['3.11.0', '3.12.0'] if stage == '3.12.1' else ['3.11.0']
+    baselines = ARCHIVE_PREDECESSORS[stage]
     if allowed != baselines or not ee:
         raise ValueError('Archive packages require the qualified predecessor releases and a verified EE pair.')
     if not all((args.ee_receipt, args.ee_receipt_signature, args.ee_receipt_key)):
@@ -53,10 +67,12 @@ def verify_archive_upgrade(args, allowed, images, ee):
     receipt = json.loads(Path(args.ee_receipt).read_text())
     if receipt.get('source_sha256') != sha256(args.source) or receipt.get('candidate_images') != images:
         raise ValueError('Archive qualification must cover the exact source bytes and images.')
-    if stage == '3.12.1':
+    if stage == '3.12.2' and (ee != ['2.10.2'] or receipt.get('ee_packages') != [EE_2_10_2]):
+        raise ValueError('The v3.12.2 upgrade requires the published EE v2.10.2 package.')
+    if len(baselines) > 1:
         paths = receipt.get('archive_paths')
         if not isinstance(paths, dict) or set(paths) != set(baselines):
-            raise ValueError('Patch qualification requires both published upgrade paths.')
+            raise ValueError('Patch qualification requires all published upgrade paths.')
     else:
         paths = {'3.11.0': receipt}
     manifests = args.baseline_manifest
@@ -85,8 +101,8 @@ def verify_archive_predecessor(args, version, manifest, evidence, ee, packages):
     tested = set()
     checks = ('capture', 'deduplication', 'missing_source_incident', 'retry', 'export', 'access_controls',
               'existing_rows_unchanged', 'existing_files_unchanged', 'recovery_rows_unchanged', 'recovery_files_unchanged')
-    patch = args.version.split('-')[0] == '3.12.1'
-    if patch and version == '3.12.0':
+    patch = len(ARCHIVE_PREDECESSORS[args.version.split('-')[0]]) > 1
+    if patch and version in ('3.12.0', '3.12.1'):
         checks += ('rollback_to_predecessor', 'rollback_login_and_data')
     for row in attempts:
         if not isinstance(row, dict) or row.get('baseline_version') != version or row.get('baseline_commit') != previous:
@@ -137,7 +153,7 @@ def main():
     if stage == '3.11.0' and args.adoption_receipt:
         verify_installer(args, allowed, images)
         acceptance_name, acceptance_file = 'adoption_acceptance', args.adoption_receipt
-    elif stage in ('3.12.0', '3.12.1'):
+    elif stage in ARCHIVE_PREDECESSORS:
         verify_archive_upgrade(args, allowed, images, compatible_ee)
         acceptance_name, acceptance_file = 'archive_upgrade_acceptance', args.ee_receipt
     else:
