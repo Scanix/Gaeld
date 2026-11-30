@@ -27,6 +27,10 @@ class SwissQrInvoiceService
 
     private const ALLOWED_CURRENCIES = ['CHF', 'EUR'];
 
+    public function __construct(
+        private InvoiceBankAccountResolver $bankAccountResolver = new InvoiceBankAccountResolver,
+    ) {}
+
     // ──────────────────────────────────────────────────────────────
     //  QR Bill Building
     // ──────────────────────────────────────────────────────────────
@@ -87,7 +91,7 @@ class SwissQrInvoiceService
             return;
         }
 
-        $iban = $invoice->qr_iban ?? $organization->qr_iban ?? '';
+        $iban = $this->bankAccountResolver->paymentIban($invoice, $organization);
         if (! $this->isQrIban($iban)) {
             return;
         }
@@ -128,9 +132,7 @@ class SwissQrInvoiceService
 
     private function resolvePaymentIban(Invoice $invoice, Organization $organization): string
     {
-        $bankAccount = $organization->defaultInvoicingBankAccount();
-
-        return (string) ($invoice->qr_iban ?: $bankAccount?->qr_iban ?: $bankAccount?->iban ?: '');
+        return $this->bankAccountResolver->paymentIban($invoice, $organization);
     }
 
     private function setCreditorInfo(QrBill $qrBill, Organization $organization, string $iban): void

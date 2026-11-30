@@ -7,8 +7,6 @@ use App\Domains\Invoicing\Enums\InvoiceStatus;
 use App\Domains\Invoicing\Exceptions\InvalidInvoiceStateException;
 use App\Domains\Invoicing\Models\Invoice;
 use App\Domains\Invoicing\Services\InvoiceAccountingService;
-use App\Domains\Invoicing\Services\SwissQrInvoiceService;
-use App\Domains\Organizations\Models\Organization;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Mockery;
 use Tests\TestCase;
@@ -19,16 +17,12 @@ class FinalizeInvoiceActionTest extends TestCase
 
     private $accountingService;
 
-    private $qrService;
-
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->accountingService = Mockery::mock(InvoiceAccountingService::class);
-        $this->qrService = Mockery::mock(SwissQrInvoiceService::class);
-        $this->qrService->shouldReceive('ensureQrReference')->byDefault();
-        $this->action = new FinalizeInvoiceAction($this->accountingService, $this->qrService);
+        $this->action = new FinalizeInvoiceAction($this->accountingService);
     }
 
     public function test_rejects_sent_invoice(): void
@@ -104,9 +98,6 @@ class FinalizeInvoiceActionTest extends TestCase
         $invoice->status = $status;
         $invoice->due_date = now()->addDays(30);
         $invoice->total = $lineCount > 0 ? '100.00' : '0.00';
-
-        $org = Mockery::mock(Organization::class)->makePartial();
-        $invoice->shouldReceive('getAttribute')->with('organization')->andReturn($org);
 
         $linesRelation = Mockery::mock(HasMany::class);
         $linesRelation->shouldReceive('count')->andReturn($lineCount);

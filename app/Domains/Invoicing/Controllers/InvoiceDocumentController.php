@@ -8,6 +8,7 @@ use App\Domains\Invoicing\Actions\RefreshInvoiceCustomerSnapshotAction;
 use App\Domains\Invoicing\Exceptions\InvalidInvoiceStateException;
 use App\Domains\Invoicing\Exceptions\QrBillValidationException;
 use App\Domains\Invoicing\Models\Invoice;
+use App\Domains\Invoicing\Services\InvoiceBankAccountResolver;
 use App\Domains\Invoicing\Support\QrBillValidationMessageFormatter;
 use App\Domains\Organizations\Services\CurrentOrganization;
 use App\Domains\Organizations\Services\OrganizationDocumentStorageService;
@@ -93,15 +94,13 @@ class InvoiceDocumentController extends Controller
         GenerateQrInvoicePdfAction $action,
         CurrentOrganization $currentOrg,
         QrBillValidationMessageFormatter $messageFormatter,
+        InvoiceBankAccountResolver $bankAccountResolver,
     ): HttpResponse|RedirectResponse {
         $this->authorize('view', $invoice);
 
         $organization = $currentOrg->get();
 
-        $bankAccount = $organization->defaultInvoicingBankAccount();
-        $paymentIban = $invoice->qr_iban ?: $bankAccount?->qr_iban ?: $bankAccount?->iban;
-
-        if (empty($paymentIban)) {
+        if ($bankAccountResolver->paymentIban($invoice, $organization) === '') {
             return $this->backWithError(__('app.qr_iban_required'));
         }
 

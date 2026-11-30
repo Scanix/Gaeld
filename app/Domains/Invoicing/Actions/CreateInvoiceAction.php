@@ -83,6 +83,7 @@ class CreateInvoiceAction
                 'currency' => $data->currency,
                 'notes' => $data->notes,
                 'payment_terms' => $data->paymentTerms,
+                'bank_account_id' => $data->bankAccountId,
                 ...$data->commercialReferences,
             ]);
 
