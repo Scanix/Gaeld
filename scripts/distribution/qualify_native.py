@@ -122,7 +122,7 @@ def run_case(directory, destination, row):
     if redis.startswith("ghcr.io/scanix/gaeld-redis@"):
         run("docker", "run", "--rm", "--network", "none", "--platform", "linux/" + arch,
             "--entrypoint", "sh", redis, "-ec",
-            "apk info -e 'libssl3=3.5.9-r1' 'libcrypto3=3.5.9-r1' 'zlib=1.4-r0'; redis-server --version | grep -F 'v=7.4.12 '")
+            "apk info -e 'libssl3=3.5.9-r2' 'libcrypto3=3.5.9-r2' 'zlib=1.4-r0'; redis-server --version | grep -F 'v=7.4.12 '")
 
     image_args = [part for role, image in data["candidate_images"].items() for part in ("--" + role + "-image", image)]
     common = ["--version", data["version"], "--platform", "linux/" + arch, *image_args]
