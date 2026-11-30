@@ -121,23 +121,41 @@ class GenerateQrInvoicePdfActionTest extends TestCase
         $this->assertStringStartsWith('%PDF-', $pdf);
     }
 
+    public function test_only_vendor_qr_marks_are_added_to_tcpdf_allowed_paths(): void
+    {
+        $assetDirectory = realpath(base_path('vendor/sprain/swiss-qr-bill/assets'));
+        $this->assertNotFalse($assetDirectory);
+        $this->assertEqualsCanonicalizing([
+            $assetDirectory.'/marks_65x25mm.svg',
+            $assetDirectory.'/marks_52x20mm.svg',
+            $assetDirectory.'/marks_40x15mm.svg',
+            $assetDirectory.'/marks_30x10mm.svg',
+        ], array_map('realpath', K_ALLOWED_PATHS));
+    }
+
     public function test_embeds_the_organization_logo_from_the_public_directory(): void
     {
-        $logoPath = 'logos/'.Str::uuid().'/logo.png';
+        Storage::fake('local');
+        $logoPath = 'logos/'.$this->org->id.'/logo.png';
         $logo = UploadedFile::fake()->image('logo.png', 400, 100);
         Storage::disk('local')->put($logoPath, (string) file_get_contents($logo->getPathname()));
 
-        try {
-            $withoutLogo = $this->fromPublicDirectory(
-                fn (): string => app(GenerateQrInvoicePdfAction::class)->execute($this->makeInvoice('INV-PDF-NO-LOGO'), $this->org, 'de'),
-            );
-            $this->org->update(['logo_path' => $logoPath]);
-            $withLogo = $this->fromPublicDirectory(
-                fn (): string => app(GenerateQrInvoicePdfAction::class)->execute($this->makeInvoice('INV-PDF-LOGO'), $this->org->fresh(), 'de'),
-            );
-        } finally {
-            Storage::disk('local')->deleteDirectory(dirname($logoPath));
-        }
+        $otherLogoPath = 'logos/'.Str::uuid().'/logo.png';
+        Storage::disk('local')->copy($logoPath, $otherLogoPath);
+
+        $withoutLogo = $this->fromPublicDirectory(
+            fn (): string => app(GenerateQrInvoicePdfAction::class)->execute($this->makeInvoice('INV-PDF-NO-LOGO'), $this->org, 'de'),
+        );
+        $this->org->update(['logo_path' => $logoPath]);
+        $withLogo = $this->fromPublicDirectory(
+            fn (): string => app(GenerateQrInvoicePdfAction::class)->execute($this->makeInvoice('INV-PDF-LOGO'), $this->org->fresh(), 'de'),
+        );
+        $this->org->update(['logo_path' => $otherLogoPath]);
+        $foreignLogo = $this->fromPublicDirectory(
+            fn (): string => app(GenerateQrInvoicePdfAction::class)->execute($this->makeInvoice('INV-PDF-OTHER-LOGO'), $this->org->fresh(), 'de'),
+        );
+
+        $this->assertSame(substr_count($withoutLogo, '/Subtype /Image'), substr_count($foreignLogo, '/Subtype /Image'));
 
         $this->assertSame(
             substr_count($withoutLogo, '/Subtype /Image') + 1,
