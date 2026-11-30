@@ -46,10 +46,12 @@ class SyncInvoiceLinesAction
         }
 
         // Second pass: compute percentage discount amounts based on item subtotal
-        /** @var numeric-string $itemSubtotal */
-        $itemSubtotal = (string) collect($createdLines)
-            ->filter(fn (InvoiceLine $l) => $l->type === InvoiceLineType::Item)
-            ->sum('amount');
+        $itemSubtotal = '0.00';
+        foreach ($createdLines as $line) {
+            if ($line->type === InvoiceLineType::Item) {
+                $itemSubtotal = Money::add($itemSubtotal, $line->amount);
+            }
+        }
 
         foreach ($createdLines as $line) {
             if ($line->type === InvoiceLineType::Discount && $line->discount_type === 'percentage') {

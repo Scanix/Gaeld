@@ -3,6 +3,7 @@ import Modal from '@/Components/UI/Modal.vue'
 import { useTranslations } from '@/lib/useTranslations'
 import { useFormatters } from '@/lib/useFormatters'
 import { computed } from 'vue'
+import { invoiceAmounts } from '@/lib/invoiceAmounts'
 
 const props = defineProps({
   open: Boolean,
@@ -19,53 +20,8 @@ const customer = computed(() =>
   props.customers.find(c => String(c.id) === String(props.form.customer_id))
 )
 
-const vatRateMap = computed(() => {
-  const map = {}
-  for (const v of props.vatRates) {
-    map[v.id] = { name: v.name, rate: parseFloat(v.rate) || 0 }
-  }
-  return map
-})
-
-const itemSubtotal = computed(() =>
-  props.form.lines.reduce((sum, line) => {
-    if (line.type !== 'item') return sum
-    return sum + itemNet(line)
-  }, 0)
-)
-
-function itemNet(line) {
-  const gross = (parseFloat(line.quantity) || 0) * (parseFloat(line.unit_price) || 0)
-  const discount = Math.min(Math.max(parseFloat(line.discount_percent) || 0, 0), 100)
-  return gross * (100 - discount) / 100
-}
-
-const hasLineDiscounts = computed(() =>
-  props.form.lines.some(line => line.type === 'item' && (parseFloat(line.discount_percent) || 0) > 0)
-)
-
-const lineDetails = computed(() =>
-  props.form.lines.map(line => {
-    const qty = parseFloat(line.quantity) || 0
-    const price = parseFloat(line.unit_price) || 0
-    let rawAmount
-    if (line.type === 'discount' && line.discount_type === 'percentage') {
-      rawAmount = itemSubtotal.value * price / 100
-    } else if (line.type === 'item') {
-      rawAmount = itemNet(line)
-    } else {
-      rawAmount = qty * price
-    }
-    const amount = line.type === 'discount' ? -rawAmount : rawAmount
-    const vat = line.vat_rate_id ? vatRateMap.value[line.vat_rate_id] : null
-    const vatAmount = vat ? amount * vat.rate / 100 : 0
-    return { ...line, amount, vat, vatAmount }
-  })
-)
-
-const subtotal = computed(() => lineDetails.value.reduce((s, l) => s + l.amount, 0))
-const vatTotal = computed(() => lineDetails.value.reduce((s, l) => s + l.vatAmount, 0))
-const total = computed(() => subtotal.value + vatTotal.value)
+const amounts = computed(() => invoiceAmounts(props.form.lines, props.vatRates, props.form.tax_treatment))
+const hasLineDiscounts = computed(() => amounts.value.lines.some(line => line.hasLineDiscount))
 </script>
 
 <template>
@@ -99,21 +55,22 @@ const total = computed(() => subtotal.value + vatTotal.value)
           </tr>
         </thead>
         <tbody>
-          <tr v-for="(line, i) in lineDetails" :key="i" class="border-b border-[hsl(var(--border))]">
+          <tr v-for="(line, i) in amounts.lines" :key="i" class="border-b border-[hsl(var(--border))]">
             <td class="py-2 pr-3">{{ line.description || '—' }}</td>
             <td class="whitespace-nowrap py-2 px-3 text-right tabular-nums">
-              <template v-if="line.type === 'discount' && line.discount_type === 'percentage'">—</template>
+              <template v-if="line.type === 'text' || (line.type === 'discount' && line.discount_type === 'percentage')">—</template>
               <template v-else>{{ line.quantity }}</template>
             </td>
             <td class="whitespace-nowrap py-2 px-3 text-right tabular-nums">
-              <template v-if="line.type === 'discount' && line.discount_type === 'percentage'">{{ line.unit_price }}%</template>
+              <template v-if="line.type === 'text'">—</template>
+              <template v-else-if="line.type === 'discount' && line.discount_type === 'percentage'">{{ line.unit_price }}%</template>
               <template v-else>{{ formatCurrency(line.unit_price, form.currency) }}</template>
             </td>
             <td v-if="hasLineDiscounts" class="whitespace-nowrap py-2 px-3 text-right tabular-nums">
-              <template v-if="line.type === 'item' && (parseFloat(line.discount_percent) || 0) > 0">{{ parseFloat(line.discount_percent) }}%</template>
+              <template v-if="line.hasLineDiscount">{{ parseFloat(line.discount_percent) }}%</template>
             </td>
-            <td class="whitespace-nowrap py-2 px-3 text-right">{{ line.vat ? `${line.vat.rate}%` : '—' }}</td>
-            <td class="whitespace-nowrap py-2 pl-3 text-right tabular-nums">{{ formatCurrency(line.amount, form.currency) }}</td>
+            <td class="whitespace-nowrap py-2 px-3 text-right">{{ line.vat ? `${Number(line.vat.rate)}%` : '—' }}</td>
+            <td class="whitespace-nowrap py-2 pl-3 text-right tabular-nums">{{ line.amount === null ? '—' : formatCurrency(line.amount, form.currency) }}</td>
           </tr>
         </tbody>
       </table>
@@ -123,15 +80,15 @@ const total = computed(() => subtotal.value + vatTotal.value)
       <div class="space-y-1 border-t border-[hsl(var(--border))] pt-3">
         <div class="flex justify-between text-[hsl(var(--muted-foreground))]">
           <span>{{ t('subtotal') }}</span>
-          <span class="tabular-nums">{{ formatCurrency(subtotal, form.currency) }}</span>
+          <span class="tabular-nums">{{ formatCurrency(amounts.subtotal, form.currency) }}</span>
         </div>
         <div class="flex justify-between text-[hsl(var(--muted-foreground))]">
           <span>{{ t('vat_total') }}</span>
-          <span class="tabular-nums">{{ formatCurrency(vatTotal, form.currency) }}</span>
+          <span class="tabular-nums">{{ formatCurrency(amounts.vatTotal, form.currency) }}</span>
         </div>
         <div class="flex justify-between font-semibold text-base">
           <span>{{ t('total') }}</span>
-          <span class="tabular-nums">{{ formatCurrency(total, form.currency) }}</span>
+          <span class="tabular-nums">{{ formatCurrency(amounts.total, form.currency) }}</span>
         </div>
       </div>
 

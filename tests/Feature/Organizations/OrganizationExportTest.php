@@ -4,6 +4,7 @@ namespace Tests\Feature\Organizations;
 
 use App\Domains\Accounting\Enums\AccountType;
 use App\Domains\Accounting\Models\Account;
+use App\Domains\Accounting\Models\VatRate;
 use App\Domains\Contacts\Models\Contact;
 use App\Domains\Expenses\Models\Expense;
 use App\Domains\Invoicing\Enums\InvoiceStatus;
@@ -215,6 +216,53 @@ class OrganizationExportTest extends TestCase
         $this->assertArrayHasKey('exported_at', $orgJson);
 
         @unlink($zipPath);
+    }
+
+    public function test_invoice_line_export_appends_discount_and_preserves_existing_csv_columns(): void
+    {
+        Storage::fake('local');
+        $invoice = Invoice::factory()->for($this->org)->create(['customer_id' => null]);
+        $vat = VatRate::factory()->for($this->org)->create();
+        $line = $invoice->lines()->create([
+            'type' => 'item', 'description' => 'Consulting; phase two', 'quantity' => '2.00',
+            'unit_price' => '100.00', 'vat_rate_id' => $vat->id, 'amount' => '175.00',
+            'sort_order' => 4, 'discount_percent' => '12.50',
+        ]);
+        $ordinary = $invoice->lines()->create([
+            'type' => 'item', 'description' => 'Delivery', 'quantity' => '1.00',
+            'unit_price' => '5.00', 'amount' => '5.00', 'sort_order' => 5,
+        ]);
+
+        $zipPath = app(OrganizationExportService::class)->generate($this->org->id);
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($zipPath));
+        try {
+            $json = collect(json_decode($zip->getFromName('invoice_lines.json'), true, flags: JSON_THROW_ON_ERROR))->keyBy('id');
+            $this->assertSame('12.50', $json[$line->id]['discount_percent']);
+            $this->assertSame('175.00', $json[$line->id]['amount']);
+            $this->assertSame('0.00', $json[$ordinary->id]['discount_percent']);
+
+            $csv = $zip->getStream('invoice_lines.csv');
+            $this->assertIsResource($csv);
+            $this->assertSame("\xEF\xBB\xBF", fread($csv, 3));
+            $this->assertSame([
+                'ID', 'Invoice ID', 'Description', 'Quantity', 'Unit Price', 'VAT Rate ID', 'Amount', 'Sort Order', 'Discount %',
+            ], fgetcsv($csv, separator: ';', escape: '\\'));
+            $rows = [];
+            while (($row = fgetcsv($csv, separator: ';', escape: '\\')) !== false) {
+                $rows[$row[0]] = $row;
+            }
+            fclose($csv);
+            $this->assertSame([
+                (string) $line->id, $invoice->id, 'Consulting; phase two', '2.00', '100.00', (string) $vat->id, '175.00', '4', '12.50',
+            ], $rows[$line->id]);
+            $this->assertSame([
+                (string) $ordinary->id, $invoice->id, 'Delivery', '1.00', '5.00', '', '5.00', '5', '0.00',
+            ], $rows[$ordinary->id]);
+        } finally {
+            $zip->close();
+            unlink($zipPath);
+        }
     }
 
     public function test_csv_has_utf8_bom_and_headers(): void

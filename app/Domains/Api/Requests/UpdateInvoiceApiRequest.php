@@ -71,7 +71,7 @@ class UpdateInvoiceApiRequest extends FormRequest
             'lines.*.description' => 'required|string',
             'lines.*.quantity' => 'required|numeric|min:0.01',
             'lines.*.unit_price' => 'required|numeric|min:0',
-            'lines.*.discount_percent' => 'nullable|numeric|min:0|max:100',
+            'lines.*.discount_percent' => 'nullable|numeric|decimal:0,2|min:0|max:100',
             'lines.*.vat_rate_id' => [
                 'nullable',
                 'uuid',

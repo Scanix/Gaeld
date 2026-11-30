@@ -282,14 +282,16 @@ class InvoiceApiController extends Controller
         }
 
         // Resolve vat_rate_id UUIDs to internal integer FKs in lines
-        if (isset($validated['lines'])) {
+        $hasLines = isset($validated['lines']);
+        if ($hasLines) {
             $validated['lines'] = $this->resolveLineVatRateUuids($validated['lines'], $currentOrg->id());
         }
 
         $validated = $this->completeUpdatePayload($invoice, $validated);
 
         $dto = UpdateInvoiceData::fromArray($validated);
-        $syncLines = ! $preserveMatchingLines || $dto->taxTreatment !== $invoice->tax_treatment || ! $this->sameLines($invoice, $dto->lines);
+        $syncLines = $dto->taxTreatment !== $invoice->tax_treatment
+            || ($hasLines && (! $preserveMatchingLines || ! $this->sameLines($invoice, $dto->lines)));
         DB::transaction(fn () => $action->execute($invoice, $dto, $syncLines));
 
         return new InvoiceResource($invoice->fresh(['customer', 'lines.vatRate']));
@@ -551,6 +553,7 @@ class InvoiceApiController extends Controller
                 'description' => $line->description,
                 'quantity' => $line->quantity,
                 'unit_price' => $line->unit_price,
+                'discount_percent' => $line->discount_percent,
                 'type' => $line->type->value,
                 'discount_type' => $line->discount_type,
                 'vat_rate_id' => $line->vat_rate_id,

@@ -7,6 +7,7 @@ import FormSelect from '@/Components/UI/FormSelect.vue'
 import SearchableSelect from '@/Components/UI/SearchableSelect.vue'
 import { useTranslations } from '@/lib/useTranslations'
 import { useFormatters } from '@/lib/useFormatters'
+import { invoiceAmounts } from '@/lib/invoiceAmounts'
 import { Plus, Trash2, ArrowUp, ArrowDown, Copy } from 'lucide-vue-next'
 
 const props = defineProps({
@@ -91,14 +92,6 @@ function moveLine(index, direction) {
   arr.splice(target, 0, moved)
 }
 
-const vatRateMap = computed(() => {
-  const map = {}
-  for (const v of props.vatRates) {
-    map[v.id] = parseFloat(v.rate) || 0
-  }
-  return map
-})
-
 const vatOptions = computed(() => [
   { value: '', label: t('no_vat') },
   ...(props.taxTreatment === 'reverse_charge'
@@ -121,54 +114,10 @@ const discountTypeOptions = computed(() => [
   { value: 'percentage', label: t('discount_percentage') },
 ])
 
-// Net amount of an item line after its own discount (mirrors InvoiceLine::netAmount()).
-function itemNet(line) {
-  const gross = (parseFloat(line.quantity) || 0) * (parseFloat(line.unit_price) || 0)
-  const discount = Math.min(Math.max(parseFloat(line.discount_percent) || 0, 0), 100)
-  return discount > 0 ? gross * (100 - discount) / 100 : gross
-}
-
-function hasLineDiscount(line) {
-  return line.type === 'item' && (parseFloat(line.discount_percent) || 0) > 0
-}
-
-const itemSubtotal = computed(() =>
-  lines.value.reduce((sum, l) => (l.type === 'item' ? sum + itemNet(l) : sum), 0)
-)
-
-// Signed, pre-VAT amount of any line (null for text lines).
-function lineAmount(line) {
-  if (line.type === 'text') return null
-  if (line.type === 'item') return itemNet(line)
-  if (line.discount_type === 'percentage') {
-    return -(itemSubtotal.value * (parseFloat(line.unit_price) || 0) / 100)
-  }
-  return -((parseFloat(line.quantity) || 0) * (parseFloat(line.unit_price) || 0))
-}
-
-const subtotal = computed(() =>
-  lines.value.reduce((sum, l) => sum + (lineAmount(l) ?? 0), 0)
-)
-
-const vatTotal = computed(() =>
-  lines.value.reduce((sum, l) => {
-    if (l.type === 'text') return sum
-    const rate = l.vat_rate_id ? (vatRateMap.value[l.vat_rate_id] || 0) : 0
-    return sum + (lineAmount(l) ?? 0) * rate / 100
-  }, 0)
-)
-
-const total = computed(() => subtotal.value + vatTotal.value)
-
-function formattedGrossAmount(line) {
-  return formatCurrency((parseFloat(line.quantity) || 0) * (parseFloat(line.unit_price) || 0), props.currency)
-}
-
-function formattedLineAmount(line) {
-  const amount = lineAmount(line)
-
-  return amount === null ? '—' : formatCurrency(amount, props.currency)
-}
+const amounts = computed(() => invoiceAmounts(lines.value, props.vatRates, props.taxTreatment))
+const subtotal = computed(() => amounts.value.subtotal)
+const vatTotal = computed(() => amounts.value.vatTotal)
+const total = computed(() => amounts.value.total)
 
 defineExpose({ subtotal, vatTotal, total })
 </script>
@@ -254,6 +203,7 @@ defineExpose({ subtotal, vatTotal, total })
               :id="`line-qty-${i}`"
               v-model="line.quantity"
               type="number"
+              step="0.01"
               :label="t('qty')"
               :error="errors[`lines.${i}.quantity`]"
               :readonly="line.type === 'discount' && line.discount_type === 'percentage'"
@@ -263,6 +213,7 @@ defineExpose({ subtotal, vatTotal, total })
               :id="`line-price-${i}`"
               v-model="line.unit_price"
               type="number"
+              step="0.01"
               :label="line.type === 'discount' ? (line.discount_type === 'percentage' ? t('discount_percentage') : t('line_type_discount')) : t('unit_price')"
               :error="errors[`lines.${i}.unit_price`]"
               :hint="line.type === 'item' ? t('negative_price_hint') : undefined"
@@ -273,6 +224,7 @@ defineExpose({ subtotal, vatTotal, total })
               :id="`line-discount-${i}`"
               v-model="line.discount_percent"
               type="number"
+              step="0.01"
               placeholder="0"
               :label="t('line_discount_percent')"
               :error="errors[`lines.${i}.discount_percent`]"
@@ -289,15 +241,15 @@ defineExpose({ subtotal, vatTotal, total })
             <div class="flex min-h-11 items-center justify-between rounded-md bg-[hsl(var(--muted)/0.45)] px-3 py-2 text-sm font-semibold tabular-nums sm:col-span-2 xl:col-span-1 xl:justify-end xl:gap-3">
               <span class="text-xs font-medium text-[hsl(var(--muted-foreground))]">{{ t('amount') }}</span>
               <span class="flex flex-col items-end leading-tight">
-                <s v-if="hasLineDiscount(line)" class="text-xs font-normal text-[hsl(var(--muted-foreground))]">{{ formattedGrossAmount(line) }}</s>
-                <span :class="line.type === 'discount' ? 'text-[hsl(var(--destructive))]' : 'text-[hsl(var(--foreground))]'">{{ formattedLineAmount(line) }}</span>
+                <s v-if="amounts.lines[i].hasLineDiscount" class="text-xs font-normal text-[hsl(var(--muted-foreground))]">{{ formatCurrency(amounts.lines[i].gross, currency) }}</s>
+                <span :class="line.type === 'discount' ? 'text-[hsl(var(--destructive))]' : 'text-[hsl(var(--foreground))]'">{{ formatCurrency(amounts.lines[i].amount, currency) }}</span>
               </span>
             </div>
           </div>
         </template>
         <div v-else class="mt-4 flex items-center justify-between rounded-md bg-[hsl(var(--muted)/0.45)] px-3 py-3 text-sm text-[hsl(var(--muted-foreground))]">
           <span class="text-xs font-medium">{{ t('amount') }}</span>
-          <span>{{ formattedLineAmount(line) }}</span>
+          <span>—</span>
         </div>
       </div>
     </div>
@@ -325,6 +277,8 @@ defineExpose({ subtotal, vatTotal, total })
         class="min-w-64 flex-1 sm:w-72 sm:flex-none"
       />
     </div>
+
+    <p v-if="errors.lines" role="alert" class="mt-4 text-sm text-[hsl(var(--destructive))]">{{ errors.lines }}</p>
 
     <!-- Running totals -->
     <div class="mt-4 space-y-2 border-t bg-[hsl(var(--muted)/0.2)] px-4 py-4 text-sm sm:ml-auto sm:max-w-sm">

@@ -4,6 +4,7 @@ namespace Tests\Feature\Invoicing;
 
 use App\Domains\Accounting\Enums\AccountType;
 use App\Domains\Accounting\Models\Account;
+use App\Domains\Accounting\Models\VatEntry;
 use App\Domains\Accounting\Models\VatRate;
 use App\Domains\Contacts\Models\Contact;
 use App\Domains\Invoicing\Actions\CreateCreditNoteAction;
@@ -15,6 +16,7 @@ use App\Domains\Invoicing\DTOs\InvoiceLineData;
 use App\Domains\Invoicing\Enums\InvoiceLineType;
 use App\Domains\Invoicing\Models\Invoice;
 use App\Domains\Invoicing\Models\InvoiceLine;
+use App\Support\Money;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 use Tests\Traits\WithAuthenticatedOrganization;
@@ -168,6 +170,91 @@ class LineItemDiscountTest extends TestCase
 
         $this->assertSame('-150.00', $creditNote->subtotal);
         $this->assertSame('-12.15', $creditNote->vat_amount);
+    }
+
+    public function test_credit_reverses_typed_posted_amounts_and_mixed_vat_even_after_a_rate_change(): void
+    {
+        $reduced = VatRate::create([
+            'organization_id' => $this->org->id, 'name' => 'Reduced', 'rate' => '2.60', 'code' => 'REDUCED',
+        ]);
+        $invoice = $this->createInvoice([
+            ['description' => 'Consulting', 'quantity' => 1, 'unit_price' => 100, 'discount_percent' => 10, 'vat_rate_id' => $this->vatRate->id],
+            ['description' => 'Book', 'quantity' => 2, 'unit_price' => 5, 'discount_percent' => 12.5, 'vat_rate_id' => $reduced->id],
+            ['description' => 'Loyalty', 'quantity' => 1, 'unit_price' => 10, 'type' => 'discount', 'discount_type' => 'percentage', 'vat_rate_id' => $this->vatRate->id],
+            ['description' => 'Voucher', 'quantity' => 1, 'unit_price' => 2, 'type' => 'discount', 'discount_type' => 'flat', 'vat_rate_id' => $reduced->id],
+            ['description' => 'Thanks', 'quantity' => 0, 'unit_price' => 0, 'type' => 'text'],
+        ]);
+        $finalize = app(FinalizeInvoiceAction::class);
+        $invoice = $finalize->execute($invoice);
+        $this->assertSame('86.87', $invoice->subtotal);
+        $this->assertSame('6.67', $invoice->vat_amount);
+        $this->assertSame('93.54', $invoice->total);
+
+        $this->vatRate->update(['rate' => 9]);
+        $credit = $finalize->execute(app(CreateCreditNoteAction::class)->execute($invoice));
+        $this->assertSame('-93.54', $credit->total);
+        $this->assertSame('-6.67', $credit->vat_amount);
+        $this->assertTrue($credit->journalEntry->isBalanced());
+        $creditLines = $credit->lines()->orderBy('sort_order')->get();
+        foreach ($invoice->lines()->orderBy('sort_order')->get()->zip($creditLines) as [$original, $reversal]) {
+            $this->assertSame($original->type, $reversal->type);
+            $this->assertSame($original->discount_type, $reversal->discount_type);
+            $this->assertSame($original->discount_percent, $reversal->discount_percent);
+            $this->assertSame(Money::negate($original->amount), $reversal->amount);
+            $this->assertSame(Money::negate($original->vat_amount), $reversal->vat_amount);
+        }
+        $this->assertSame('10.00', $creditLines[2]->unit_price);
+        $this->assertSame('-2.00', $creditLines[3]->unit_price);
+        $entries = VatEntry::where('journal_entry_id', $credit->journal_entry_id)->get()->keyBy('vat_rate_id');
+        $this->assertCount(2, $entries);
+        foreach (VatEntry::where('journal_entry_id', $invoice->journal_entry_id)->get() as $posted) {
+            $this->assertSame(Money::negate($posted->base_amount), $entries[$posted->vat_rate_id]->base_amount);
+            $this->assertSame(Money::negate($posted->vat_amount), $entries[$posted->vat_rate_id]->vat_amount);
+        }
+    }
+
+    public function test_negative_discounted_adjustments_post_the_actual_amount_due(): void
+    {
+        $invoice = $this->createInvoice([
+            ['description' => 'Work', 'quantity' => 1, 'unit_price' => 100, 'vat_rate_id' => $this->vatRate->id],
+            ['description' => 'Adjustment', 'quantity' => 1, 'unit_price' => -10, 'discount_percent' => 50, 'vat_rate_id' => $this->vatRate->id],
+        ]);
+        $finalize = app(FinalizeInvoiceAction::class);
+        $invoice = $finalize->execute($invoice);
+        $credit = $finalize->execute(app(CreateCreditNoteAction::class)->execute($invoice));
+        $receivable = Account::where('code', '1100')->sole();
+        $this->assertSame('102.69', $invoice->total);
+        $this->assertSame($invoice->total, $invoice->journalEntry->lines()->where('account_id', $receivable->id)->sole()->debit);
+        $this->assertSame($invoice->total, $credit->journalEntry->lines()->where('account_id', $receivable->id)->sole()->credit);
+        $this->assertSame('-102.69', $credit->total);
+    }
+
+    public function test_zero_after_discount_can_be_saved_as_a_draft_but_cannot_create_and_finalize(): void
+    {
+        $data = [
+            'customer_id' => $this->customer->id, 'issue_date' => '2026-03-16', 'due_date' => '2026-04-15',
+            'lines' => [['description' => 'Courtesy', 'quantity' => 2, 'unit_price' => 1, 'discount_percent' => 100, 'vat_rate_id' => $this->vatRate->id]],
+        ];
+        $this->actAsOrg()->post(route('invoices.store'), ['finalize' => true, ...$data])
+            ->assertSessionHasErrors(['lines' => __('app.invoice_total_must_be_positive')]);
+        $this->assertDatabaseCount('invoices', 0);
+        $this->post(route('invoices.store'), $data)->assertSessionHasNoErrors();
+        $this->assertSame('0.00', Invoice::sole()->total);
+    }
+
+    public function test_finalize_uses_line_rounding_and_percentage_discounts(): void
+    {
+        $this->actAsOrg()->post(route('invoices.store'), [
+            'customer_id' => $this->customer->id, 'issue_date' => '2026-03-16', 'due_date' => '2026-04-15', 'finalize' => true,
+            'lines' => [
+                ['description' => 'One', 'quantity' => 1, 'unit_price' => 0.05, 'discount_percent' => 10],
+                ['description' => 'Two', 'quantity' => 1, 'unit_price' => 0.05, 'discount_percent' => 10],
+                ['description' => 'Rebate', 'type' => 'discount', 'discount_type' => 'percentage', 'quantity' => 1, 'unit_price' => 10],
+            ],
+        ])->assertSessionHasNoErrors();
+        $invoice = Invoice::sole();
+        $this->assertSame('0.09', $invoice->total);
+        $this->assertTrue($invoice->journalEntry->isBalanced());
     }
 
     public function test_store_rejects_discount_above_hundred_percent(): void

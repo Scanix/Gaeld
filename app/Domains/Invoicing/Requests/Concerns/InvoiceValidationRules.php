@@ -2,9 +2,11 @@
 
 namespace App\Domains\Invoicing\Requests\Concerns;
 
+use App\Domains\Accounting\Models\VatRate;
 use App\Domains\Contacts\Models\Contact;
 use App\Domains\Invoicing\Enums\InvoiceLineType;
 use App\Domains\Invoicing\Enums\InvoiceTaxTreatment;
+use App\Domains\Invoicing\Models\InvoiceLine;
 use App\Support\Money;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Validation\Rule;
@@ -59,7 +61,7 @@ trait InvoiceValidationRules
             'lines.*.description' => 'required|string',
             'lines.*.quantity' => 'required_unless:lines.*.type,text|numeric|min:0.01',
             'lines.*.unit_price' => 'required_unless:lines.*.type,text|numeric',
-            'lines.*.discount_percent' => 'nullable|numeric|min:0|max:100',
+            'lines.*.discount_percent' => 'nullable|numeric|decimal:0,2|min:0|max:100',
             'customer_id' => [
                 $finalize ? 'required' : 'nullable',
                 Rule::exists('contacts', 'id')
@@ -82,24 +84,48 @@ trait InvoiceValidationRules
         }
 
         return [function (Validator $validator): void {
-            $total = '0.00';
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
 
-            foreach ((array) $this->input('lines', []) as $line) {
-                $type = InvoiceLineType::tryFrom((string) ($line['type'] ?? InvoiceLineType::Item->value));
+            $lines = (array) $this->input('lines', []);
+            $rates = $this->input('tax_treatment') === InvoiceTaxTreatment::ReverseCharge->value
+                ? collect()
+                : VatRate::whereIn('id', array_column($lines, 'vat_rate_id'))->pluck('rate', 'id');
 
-                if ($type === null || ! $type->hasAmount()) {
+            $itemSubtotal = '0.00';
+            $itemAmounts = [];
+            foreach ($lines as $index => $line) {
+                if (($line['type'] ?? 'item') === InvoiceLineType::Item->value) {
+                    $itemAmounts[$index] = InvoiceLine::netAmount(
+                        Money::round((string) $line['quantity']),
+                        Money::round((string) $line['unit_price']),
+                        (string) ($line['discount_percent'] ?? '0'),
+                    );
+                    $itemSubtotal = Money::add($itemSubtotal, $itemAmounts[$index]);
+                }
+            }
+
+            $total = $itemSubtotal;
+            foreach ($lines as $index => $line) {
+                $type = InvoiceLineType::from($line['type'] ?? InvoiceLineType::Item->value);
+                if (! $type->hasAmount()) {
                     continue;
                 }
 
-                $amount = Money::multiply2(
-                    (string) ($line['quantity'] ?? '0'),
-                    (string) ($line['unit_price'] ?? '0'),
-                );
-
                 if ($type === InvoiceLineType::Discount) {
+                    $amount = ($line['discount_type'] ?? null) === 'percentage'
+                        ? Money::percentage($itemSubtotal, Money::round((string) $line['unit_price']))
+                        : Money::multiply2(Money::round((string) $line['quantity']), Money::round((string) $line['unit_price']));
                     $total = Money::subtract($total, $amount);
+                    $amount = Money::negate($amount);
                 } else {
-                    $total = Money::add($total, $amount);
+                    $amount = $itemAmounts[$index];
+                }
+
+                $rate = $rates->get($line['vat_rate_id'] ?? '');
+                if ($rate !== null) {
+                    $total = Money::add($total, Money::percentage($amount, (string) $rate));
                 }
             }
 

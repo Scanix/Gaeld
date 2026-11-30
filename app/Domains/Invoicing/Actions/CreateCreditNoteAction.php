@@ -2,7 +2,7 @@
 
 namespace App\Domains\Invoicing\Actions;
 
-use App\Domains\Invoicing\DTOs\InvoiceLineData;
+use App\Domains\Invoicing\Enums\InvoiceLineType;
 use App\Domains\Invoicing\Enums\InvoiceStatus;
 use App\Domains\Invoicing\Enums\InvoiceType;
 use App\Domains\Invoicing\Exceptions\InvalidInvoiceStateException;
@@ -18,7 +18,6 @@ class CreateCreditNoteAction
 {
     public function __construct(
         private InvoiceNumberGenerator $numberGenerator,
-        private SyncInvoiceLinesAction $syncInvoiceLines,
     ) {}
 
     public function execute(Invoice $invoice): Invoice
@@ -40,6 +39,7 @@ class CreateCreditNoteAction
                 'issue_date' => now()->toDateString(),
                 'due_date' => now()->addDays(30)->toDateString(),
                 'currency' => $invoice->currency,
+                'tax_treatment' => $invoice->tax_treatment,
                 'notes' => "Credit note for invoice {$invoice->number}",
                 'payment_terms' => $invoice->payment_terms,
                 'subtotal' => 0,
@@ -47,18 +47,22 @@ class CreateCreditNoteAction
                 'total' => 0,
             ]);
 
-            $lines = $invoice->lines->map(
-                fn ($line) => new InvoiceLineData(
-                    description: __('app.credit_note_line_prefix', ['description' => $line->description]),
-                    quantity: $line->quantity,
-                    unitPrice: Money::negate((string) $line->unit_price),
-                    vatRateId: $line->vat_rate_id,
-                    sortOrder: $line->sort_order,
-                    discountPercent: (string) $line->discount_percent,
-                )
-            )->all();
-
-            $this->syncInvoiceLines->create($creditNote, $lines);
+            foreach ($invoice->lines as $line) {
+                // Reverse the amounts posted at issue time, even if a VAT rate has since changed.
+                $percentage = $line->type === InvoiceLineType::Discount && $line->discount_type === 'percentage';
+                $creditNote->lines()->create([
+                    'type' => $line->type,
+                    'discount_type' => $line->discount_type,
+                    'description' => __('app.credit_note_line_prefix', ['description' => $line->description]),
+                    'quantity' => $line->quantity,
+                    'unit_price' => $percentage ? $line->unit_price : Money::negate($line->unit_price),
+                    'discount_percent' => $line->discount_percent,
+                    'amount' => Money::negate($line->amount),
+                    'vat_rate_id' => $line->vat_rate_id,
+                    'vat_amount' => Money::negate($line->vat_amount ?? '0'),
+                    'sort_order' => $line->sort_order,
+                ]);
+            }
 
             $creditNote->recalculate();
 

@@ -158,7 +158,7 @@ const vatOptions = computed(() => [
                     v-model="line.description"
                     :label="t('description')"
                     label-class="xl:sr-only"
-                    :error="form.errors[`lines.${i}.description`]"
+                    :error="form.errors[`template_data.lines.${i}.description`]"
                     required
                   />
                 </div>
@@ -167,9 +167,10 @@ const vatOptions = computed(() => [
                       :id="`line-qty-${i}`"
                       v-model="line.quantity"
                       type="number"
+                      step="0.01"
                       :label="t('qty')"
                       label-class="xl:sr-only"
-                      :error="form.errors[`lines.${i}.quantity`]"
+                      :error="form.errors[`template_data.lines.${i}.quantity`]"
                       required
                     />
                 </div>
@@ -178,9 +179,10 @@ const vatOptions = computed(() => [
                       :id="`line-price-${i}`"
                       v-model="line.unit_price"
                       type="number"
+                      step="0.01"
                       :label="t('unit_price')"
                       label-class="xl:sr-only"
-                      :error="form.errors[`lines.${i}.unit_price`]"
+                      :error="form.errors[`template_data.lines.${i}.unit_price`]"
                       required
                     />
                 </div>
@@ -189,10 +191,11 @@ const vatOptions = computed(() => [
                       :id="`line-discount-${i}`"
                       v-model="line.discount_percent"
                       type="number"
+                      step="0.01"
                       placeholder="0"
                       :label="t('line_discount_percent')"
                       label-class="xl:sr-only"
-                      :error="form.errors[`lines.${i}.discount_percent`]"
+                      :error="form.errors[`template_data.lines.${i}.discount_percent`]"
                     />
                 </div>
                 <div class="min-w-0 sm:col-span-1 xl:col-span-1">

@@ -7,6 +7,9 @@ use App\Domains\Banking\Models\BankAccount;
 use App\Domains\Contacts\Models\Contact;
 use App\Domains\Invoicing\Actions\GenerateQrInvoicePdfAction;
 use App\Domains\Invoicing\Actions\RefreshInvoiceCustomerSnapshotAction;
+use App\Domains\Invoicing\Actions\SyncInvoiceLinesAction;
+use App\Domains\Invoicing\DTOs\InvoiceLineData;
+use App\Domains\Invoicing\Enums\InvoiceLineType;
 use App\Domains\Invoicing\Enums\InvoiceType;
 use App\Domains\Invoicing\Exceptions\QrBillValidationException;
 use App\Domains\Invoicing\Models\Invoice;
@@ -14,6 +17,7 @@ use App\Domains\Invoicing\Models\InvoiceLine;
 use App\Domains\Invoicing\Services\InvoicePdfRenderer;
 use App\Domains\Invoicing\Services\SwissQrInvoiceService;
 use App\Domains\Organizations\Models\Organization;
+use Com\Tecnick\Pdf\Parser\Parser;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Mockery\MockInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -101,26 +105,42 @@ class GenerateQrInvoicePdfActionTest extends TestCase
         $this->assertGreaterThan(2000, strlen($pdf), 'Rendered PDF should contain the invoice content + QR payment slip pages');
     }
 
-    public function test_renders_a_pdf_with_per_line_discounts(): void
+    public function test_renders_discounted_line_values_and_the_same_payable_amount_on_the_qr_slip(): void
     {
-        $invoice = $this->makeInvoice('INV-PDF-LINE-DISCOUNT', unitPrice: '135.00');
-        $invoice->lines()->first()->update(['unit_price' => '150.00', 'discount_percent' => '10.00']);
-        InvoiceLine::create([
-            'invoice_id' => $invoice->id,
-            'description' => 'Hosting',
-            'quantity' => '1.00',
-            'unit_price' => '0.00',
-            'amount' => '0.00',
-            'vat_amount' => '0.00',
-            'sort_order' => 1,
+        $invoice = $this->makeInvoice('INV-PDF-MIXED-DISCOUNTS');
+        $vatId = (string) $this->vatRate->id;
+        app(SyncInvoiceLinesAction::class)->replace($invoice, [
+            new InvoiceLineData('Consulting', '2', '75.00', vatRateId: $vatId, discountPercent: '12.50'),
+            new InvoiceLineData('Delivery', '1', '20.00'),
+            new InvoiceLineData('Volume rebate', '1', '10', InvoiceLineType::Discount, 'percentage', $vatId),
+            new InvoiceLineData('Goodwill', '1', '0.51', InvoiceLineType::Discount, 'flat'),
         ]);
+        $invoice->recalculate();
+        $invoice->refresh();
 
-        $pdf = app(GenerateQrInvoicePdfAction::class)->execute($invoice->fresh(['customer', 'lines.vatRate']), $this->org, 'de');
+        $pdf = app(GenerateQrInvoicePdfAction::class)->execute($invoice, $this->org, 'en');
+        $qr = app(SwissQrInvoiceService::class)->buildQrBill($invoice, $this->org);
+        $this->assertSame(['145.01', 'CHF'], $qr->getPaymentAmountInformation()->getQrCodeData());
 
-        $this->assertStringStartsWith('%PDF-', $pdf);
-        if ($path = env('GAELD_PDF_DUMP')) {
-            file_put_contents($path, $pdf);
+        // Read the actual Helvetica text cells written by TCPDF on the invoice and payment slip.
+        [, $objects] = (new Parser)->parse($pdf);
+        $pages = [];
+        foreach ($objects as $object) {
+            foreach ($object as $token) {
+                if ($token[0] === 'stream' && preg_match_all('/\(([^()]*)\) Tj/', $token[3][0], $cells)) {
+                    $pages[] = mb_convert_encoding(implode('|', $cells[1]), 'UTF-8', 'Windows-1252');
+                }
+            }
         }
+        $this->assertCount(2, $pages);
+        $this->assertStringContainsString('Description|Qty|Unit price|Disc.|VAT|Amount', $pages[0]);
+        $this->assertStringContainsString('Consulting|2.00|75.00|12.5%|8.10%|131.25', $pages[0]);
+        $this->assertStringContainsString('Delivery|1.00|20.00|-|20.00', $pages[0]);
+        $this->assertStringContainsString('Volume rebate|—|10.00%|8.10%|-15.13', $pages[0]);
+        $this->assertStringContainsString('Goodwill|1.00|0.51|-|-0.51', $pages[0]);
+        $this->assertStringContainsString('Subtotal|135.61', $pages[0]);
+        $this->assertStringContainsString('9.40|Total CHF|145.01', $pages[0]);
+        $this->assertSame(2, substr_count($pages[1], 'CHF|Amount|145.01'), 'Both the receipt and payment part must show the payable total.');
     }
 
     public function test_missing_due_date_does_not_cause_a_renderer_error(): void

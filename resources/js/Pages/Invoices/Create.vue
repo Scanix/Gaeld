@@ -16,7 +16,6 @@ import QuickCreateContactModal from '@/Components/QuickCreateContactModal.vue'
 import InvoicePreviewModal from '@/Components/InvoicePreviewModal.vue'
 import { currencyOptions } from '@/lib/contactOptions'
 import { useTranslations } from '@/lib/useTranslations'
-import { useFormatters } from '@/lib/useFormatters'
 import { useClosedFiscalYear } from '@/lib/useClosedFiscalYear'
 import ClosedYearBanner from '@/Components/UI/ClosedYearBanner.vue'
 import { useUnsavedChanges } from '@/lib/useUnsavedChanges'
@@ -38,7 +37,7 @@ const props = defineProps({
 })
 
 const { t } = useTranslations()
-const { formatCurrency } = useFormatters()
+const lineItems = ref(null)
 
 const { isClosed: isIssueDateClosed, closedYear } = useClosedFiscalYear(() => form.issue_date)
 
@@ -111,6 +110,11 @@ function submit() {
 
 function submitAndFinalize() {
   if (!validate(form.data())) return
+  if (lineItems.value.total <= 0) {
+    form.setError('lines', t('invoice_total_must_be_positive'))
+    return
+  }
+  form.clearErrors('lines')
   forceClear.value = true
   form.finalize = true
   form.post('/invoices', {
@@ -267,6 +271,7 @@ function onDueDateManualEdit() {
 
           <!-- Line items -->
           <InvoiceLineItems
+            ref="lineItems"
             v-model="form.lines"
             :vat-rates="vatRates"
             :catalog-items="catalogItems"
