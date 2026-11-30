@@ -620,6 +620,23 @@ class InvoiceFlowTest extends TestCase
         $this->assertTrue($invoice->isFullyPaid());
     }
 
+    public function test_duplicate_uses_the_payment_terms_for_the_due_date(): void
+    {
+        $this->travelTo('2026-11-30 10:00:00');
+        $this->org->update(['default_payment_terms_days' => 20]);
+
+        $invoice = $this->createInvoice(['payment_terms' => '15']);
+        $this->assertSame('2026-12-15', app(DuplicateInvoiceAction::class)->execute($invoice)->due_date->toDateString());
+
+        $this->customer->update(['payment_terms' => '10']);
+        $invoice = $this->createInvoice(['number' => 'INV-2026-002']);
+        $this->assertSame('2026-12-10', app(DuplicateInvoiceAction::class)->execute($invoice)->due_date->toDateString(), 'customer terms when the invoice has none');
+
+        $this->customer->update(['payment_terms' => null]);
+        $invoice = $this->createInvoice(['number' => 'INV-2026-003']);
+        $this->assertSame('2026-12-20', app(DuplicateInvoiceAction::class)->execute($invoice)->due_date->toDateString(), 'organization default last');
+    }
+
     public function test_duplicate_invoice(): void
     {
         $invoice = $this->createInvoice();

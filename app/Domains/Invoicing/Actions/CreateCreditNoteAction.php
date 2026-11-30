@@ -8,6 +8,7 @@ use App\Domains\Invoicing\Enums\InvoiceType;
 use App\Domains\Invoicing\Exceptions\InvalidInvoiceStateException;
 use App\Domains\Invoicing\Models\Invoice;
 use App\Domains\Invoicing\Services\InvoiceNumberGenerator;
+use App\Domains\Invoicing\Support\InvoiceDueDate;
 use App\Support\Money;
 use Illuminate\Support\Facades\DB;
 
@@ -38,7 +39,7 @@ class CreateCreditNoteAction
                 'type' => InvoiceType::CreditNote,
                 'related_invoice_id' => $invoice->id,
                 'issue_date' => now()->toDateString(),
-                'due_date' => now()->addDays(30)->toDateString(),
+                'due_date' => InvoiceDueDate::from(now(), $invoice->payment_terms, $invoice->customer, $invoice->organization),
                 'currency' => $invoice->currency,
                 'notes' => "Credit note for invoice {$invoice->number}",
                 'payment_terms' => $invoice->payment_terms,
