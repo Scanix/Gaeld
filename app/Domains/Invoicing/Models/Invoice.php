@@ -4,6 +4,7 @@ namespace App\Domains\Invoicing\Models;
 
 use App\Domains\Accounting\Models\JournalEntry;
 use App\Domains\Accounting\Services\SupportingDocumentPreservation;
+use App\Domains\Banking\Models\BankAccount;
 use App\Domains\Contacts\Models\Contact;
 use App\Domains\Invoicing\Enums\InvoiceStatus;
 use App\Domains\Invoicing\Enums\InvoiceTaxTreatment;
@@ -53,6 +54,7 @@ use Laravel\Scout\Searchable;
  * @property string|null $qr_reference
  * @property string|null $qr_type
  * @property string|null $qr_iban
+ * @property int|null $bank_account_id
  * @property string|null $justificatif_path
  * @property int $reminder_count
  * @property Carbon|null $last_reminded_at
@@ -61,6 +63,7 @@ use Laravel\Scout\Searchable;
  * @property Carbon|null $deleted_at
  * @property-read Contact|null $customer
  * @property-read Organization $organization
+ * @property-read BankAccount|null $bankAccount
  * @property-read Collection<int, InvoiceLine> $lines
  * @property-read Collection<int, InvoicePayment> $payments
  */
@@ -107,6 +110,7 @@ class Invoice extends Model
         'qr_reference',
         'qr_type',
         'qr_iban',
+        'bank_account_id',
         'justificatif_path',
         'reminder_count',
         'last_reminded_at',
@@ -166,6 +170,12 @@ class Invoice extends Model
     public function customerDetailsForDocument(): ?array
     {
         return $this->customer_snapshot ?? $this->customer?->toInvoiceSnapshot();
+    }
+
+    /** @return BelongsTo<BankAccount, $this> */
+    public function bankAccount(): BelongsTo
+    {
+        return $this->belongsTo(BankAccount::class)->withoutGlobalScope('organization');
     }
 
     /** @return BelongsTo<JournalEntry, $this> */

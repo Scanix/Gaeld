@@ -2,11 +2,13 @@
 
 namespace App\Domains\Invoicing\Services;
 
+use App\Domains\Banking\Models\BankAccount;
 use App\Domains\Invoicing\DTOs\InvoicePayloadData;
 use App\Domains\Invoicing\Enums\InvoiceLineType;
 use App\Domains\Invoicing\Enums\InvoiceTaxTreatment;
 use App\Domains\Invoicing\Enums\InvoiceType;
 use App\Domains\Invoicing\Models\Invoice;
+use App\Domains\Invoicing\Support\EpcQrPayload;
 use App\Domains\Invoicing\Support\InvoicePdfStyle;
 use App\Domains\Organizations\Models\Organization;
 use App\Support\Money;
@@ -298,6 +300,98 @@ class InvoicePdfRenderer
             $tcpdf->MultiCell(InvoicePdfStyle::COL_TOTAL_WIDTH, 3.5, $organization->invoice_footer_text, 0, 'L');
             $tcpdf->SetTextColor(0, 0, 0);
         }
+    }
+
+    /**
+     * Print bank transfer details for accounts that cannot carry a Swiss
+     * QR-bill (non-CH/LI IBAN or a currency other than CHF/EUR). EUR
+     * transfers to a SEPA IBAN also get an EPC QR code ("GiroCode").
+     */
+    public function renderBankTransferDetails(TCPDF $tcpdf, Invoice $invoice, Organization $organization, ?BankAccount $bankAccount, string $iban): void
+    {
+        $currency = strtoupper((string) ($invoice->currency ?: 'CHF'));
+        $total = (string) $invoice->total;
+        if (! is_numeric($total)) {
+            return;
+        }
+        $amount = bcadd($total, '0', 2);
+        if (bccomp($amount, '0', 2) <= 0) {
+            return;
+        }
+
+        $beneficiary = (string) ($organization->legal_name ?? $organization->name);
+        $reference = $this->bankTransferReference($invoice);
+        $showEpcQr = EpcQrPayload::supports($iban, $currency, $amount);
+
+        $rows = array_filter([
+            [$this->t('pdf_beneficiary'), $beneficiary],
+            [$this->t('pdf_iban'), trim(chunk_split($iban, 4, ' '))],
+            filled($bankAccount?->bic) ? [$this->t('pdf_bic'), strtoupper((string) $bankAccount->bic)] : null,
+            filled($bankAccount?->bank_name) ? [$this->t('pdf_bank'), (string) $bankAccount->bank_name] : null,
+            [$this->t('pdf_amount'), $currency.' '.number_format((float) $amount, 2)],
+            [$this->t('pdf_reference'), $reference],
+        ]);
+
+        $blockHeight = 12 + count($rows) * 5 + ($showEpcQr ? 6 : 0);
+        if ($tcpdf->GetY() + $blockHeight > $tcpdf->getPageHeight() - InvoicePdfStyle::BANK_TRANSFER_BOTTOM_GAP) {
+            $tcpdf->AddPage();
+            $tcpdf->SetFillColor(255, 255, 255);
+            $tcpdf->Rect(0, 0, $tcpdf->getPageWidth(), $tcpdf->getPageHeight(), 'F');
+            $tcpdf->SetY(InvoicePdfStyle::MARGIN_TOP);
+        } else {
+            $tcpdf->Ln(8);
+        }
+
+        $blockY = $tcpdf->GetY();
+        $tcpdf->SetDrawColor(...InvoicePdfStyle::COLOR_RULE);
+        $tcpdf->Line(InvoicePdfStyle::MARGIN_LEFT, $blockY, InvoicePdfStyle::MARGIN_LEFT + InvoicePdfStyle::COL_TOTAL_WIDTH, $blockY);
+        $tcpdf->SetY($blockY + 3);
+
+        $tcpdf->SetFont('Helvetica', 'B', 10);
+        $tcpdf->SetTextColor(...InvoicePdfStyle::COLOR_ACCENT);
+        $tcpdf->Cell(InvoicePdfStyle::COL_TOTAL_WIDTH, 6, $this->t('pdf_bank_transfer_title'), 0, 1, 'L');
+        $tcpdf->SetTextColor(...InvoicePdfStyle::COLOR_BLACK);
+
+        $textWidth = $showEpcQr
+            ? InvoicePdfStyle::COL_TOTAL_WIDTH - InvoicePdfStyle::EPC_QR_SIZE - 10
+            : InvoicePdfStyle::COL_TOTAL_WIDTH;
+        foreach ($rows as [$label, $value]) {
+            $tcpdf->SetFont('Helvetica', '', 9);
+            $tcpdf->SetTextColor(...InvoicePdfStyle::COLOR_GRAY);
+            $tcpdf->Cell(InvoicePdfStyle::BANK_TRANSFER_LABEL_WIDTH, 5, $label, 0, 0, 'L');
+            $tcpdf->SetTextColor(...InvoicePdfStyle::COLOR_BLACK);
+            $tcpdf->SetFont('Helvetica', 'B', 9);
+            $tcpdf->Cell($textWidth - InvoicePdfStyle::BANK_TRANSFER_LABEL_WIDTH, 5, $value, 0, 1, 'L');
+        }
+
+        if ($showEpcQr) {
+            $tcpdf->write2DBarcode(
+                EpcQrPayload::build($beneficiary, $iban, $bankAccount?->bic, $amount, $reference),
+                'QRCODE,M',
+                InvoicePdfStyle::MARGIN_LEFT + InvoicePdfStyle::COL_TOTAL_WIDTH - InvoicePdfStyle::EPC_QR_SIZE,
+                $blockY + 4,
+                InvoicePdfStyle::EPC_QR_SIZE,
+                InvoicePdfStyle::EPC_QR_SIZE,
+            );
+            $tcpdf->SetFont('Helvetica', '', 7);
+            $tcpdf->SetTextColor(...InvoicePdfStyle::COLOR_GRAY);
+            $tcpdf->SetXY(InvoicePdfStyle::MARGIN_LEFT, max($tcpdf->GetY(), $blockY + 4 + InvoicePdfStyle::EPC_QR_SIZE) + 1);
+            $tcpdf->Cell(InvoicePdfStyle::COL_TOTAL_WIDTH, 4, $this->t('pdf_epc_qr_hint'), 0, 1, 'R');
+            $tcpdf->SetTextColor(...InvoicePdfStyle::COLOR_BLACK);
+        }
+    }
+
+    /**
+     * Remittance information for a bank transfer: the ISO 11649 creditor
+     * reference when one exists, otherwise the invoice number.
+     */
+    public function bankTransferReference(Invoice $invoice): string
+    {
+        if ($invoice->qr_type === 'SCOR' && filled($invoice->qr_reference)) {
+            return (string) $invoice->qr_reference;
+        }
+
+        return (string) ($invoice->number ?? '');
     }
 
     public function renderFooter(TCPDF $tcpdf): void

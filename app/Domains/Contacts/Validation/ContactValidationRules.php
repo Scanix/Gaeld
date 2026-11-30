@@ -2,7 +2,10 @@
 
 namespace App\Domains\Contacts\Validation;
 
+use App\Domains\Organizations\Services\CurrentOrganization;
 use App\Support\Rules\Iban;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Exists;
 
 class ContactValidationRules
 {
@@ -26,6 +29,7 @@ class ContactValidationRules
             'iban' => ['nullable', 'string', 'max:34', new Iban],
             'bic' => ['nullable', 'string', 'max:11'],
             'payment_terms' => ['nullable', 'string', 'max:255'],
+            'default_bank_account_id' => ['nullable', 'integer', self::activeBankAccount()],
             'internal_notes' => ['nullable', 'string'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ];
@@ -51,8 +55,20 @@ class ContactValidationRules
             'iban' => ['nullable', 'string', 'max:34', new Iban],
             'bic' => ['nullable', 'string', 'max:11'],
             'payment_terms' => ['nullable', 'string', 'max:255'],
+            'default_bank_account_id' => ['nullable', 'integer', self::activeBankAccount()],
             'internal_notes' => ['nullable', 'string'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ];
+    }
+
+    /**
+     * An active bank account of the current organization.
+     */
+    private static function activeBankAccount(): Exists
+    {
+        return Rule::exists('bank_accounts', 'id')
+            ->where(fn ($query) => $query->where('organization_id', app(CurrentOrganization::class)->id()))
+            ->where('is_active', true)
+            ->whereNull('deleted_at');
     }
 }

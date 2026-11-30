@@ -70,6 +70,10 @@ class UpdateInvoiceAction
             ...$data->commercialReferences,
         ];
 
+        if ($data->hasBankAccountId) {
+            $invoiceData['bank_account_id'] = $data->bankAccountId;
+        }
+
         if ($justificatifPath !== null) {
             $invoiceData['justificatif_path'] = $justificatifPath;
         }

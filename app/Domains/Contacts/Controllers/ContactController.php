@@ -2,6 +2,7 @@
 
 namespace App\Domains\Contacts\Controllers;
 
+use App\Domains\Banking\Queries\BankAccountQuery;
 use App\Domains\Contacts\DTOs\CreateContactData;
 use App\Domains\Contacts\DTOs\UpdateContactData;
 use App\Domains\Contacts\Models\Contact;
@@ -34,6 +35,18 @@ class ContactController extends Controller
             'invoices' => $model->invoices,
             'expenses' => $model->expenses,
         ]);
+    }
+
+    /** @return array<string, mixed> */
+    protected function createFormProps(): array
+    {
+        return ['invoicingBankAccounts' => BankAccountQuery::forInvoicing()];
+    }
+
+    /** @return array<string, mixed> */
+    protected function editFormProps(mixed $model): array
+    {
+        return ['invoicingBankAccounts' => BankAccountQuery::forInvoicing()];
     }
 
     protected function modelClass(): string

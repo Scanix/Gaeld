@@ -37,6 +37,9 @@ const props = defineProps({
   reminderCount: { type: Number, default: 0 },
   lastRemindedAt: { type: String, default: null },
   hasQrIban: { type: Boolean, default: false },
+  paymentAccount: { type: Object, default: null },
+  paymentIban: { type: String, default: null },
+  paymentSlip: { type: String, default: 'swiss_qr_bill' },
 })
 
 const { t } = useTranslations()
@@ -336,7 +339,7 @@ const bankAccountOptions = computed(() =>
             size="sm"
           >
             <Download class="h-4 w-4 sm:mr-1" />
-            <span class="hidden sm:inline">{{ t('download_qr_invoice') }}</span>
+            <span class="hidden sm:inline">{{ paymentSlip === 'swiss_qr_bill' ? t('download_qr_invoice') : t('download_pdf') }}</span>
           </Button>
           <DropdownMenu>
             <template #default="{ close }">
@@ -463,6 +466,32 @@ const bankAccountOptions = computed(() =>
               </div>
             </div>
           </div>
+        </CardContent>
+      </Card>
+
+      <!-- Payment Details -->
+      <Card v-if="paymentIban">
+        <CardHeader>
+          <CardTitle>{{ t('invoice_payment_details') }}</CardTitle>
+          <CardDescription>
+            {{ paymentSlip === 'swiss_qr_bill' ? t('invoice_payment_slip_swiss_qr_bill') : t('invoice_payment_slip_bank_transfer') }}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <dl class="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+            <div v-if="paymentAccount">
+              <dt class="text-[hsl(var(--muted-foreground))]">{{ t('invoice_bank_account') }}</dt>
+              <dd class="font-medium">{{ paymentAccount.name }}<span v-if="paymentAccount.currency"> · {{ paymentAccount.currency }}</span></dd>
+            </div>
+            <div>
+              <dt class="text-[hsl(var(--muted-foreground))]">{{ t('pdf_iban') }}</dt>
+              <dd class="font-mono">{{ paymentIban }}</dd>
+            </div>
+            <div v-if="paymentAccount?.bank_name">
+              <dt class="text-[hsl(var(--muted-foreground))]">{{ t('pdf_bank') }}</dt>
+              <dd>{{ paymentAccount.bank_name }}</dd>
+            </div>
+          </dl>
         </CardContent>
       </Card>
 

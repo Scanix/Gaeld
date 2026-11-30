@@ -37,6 +37,7 @@ class DuplicateInvoiceAction
                 'currency' => $invoice->currency,
                 'notes' => $invoice->notes,
                 'payment_terms' => $invoice->payment_terms,
+                'bank_account_id' => $invoice->bank_account_id,
                 'subtotal' => 0,
                 'vat_amount' => 0,
                 'total' => 0,
