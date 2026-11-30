@@ -3,9 +3,12 @@
 namespace App\Domains\Invoicing\Actions;
 
 use App\Domains\Accounting\Services\IssuedDocumentPreservation;
+use App\Domains\Invoicing\Enums\InvoicePaymentSlip;
+use App\Domains\Invoicing\Enums\InvoicePdfTemplate;
 use App\Domains\Invoicing\Enums\InvoiceStatus;
 use App\Domains\Invoicing\Exceptions\QrBillValidationException;
 use App\Domains\Invoicing\Models\Invoice;
+use App\Domains\Invoicing\Services\InvoiceBankAccountResolver;
 use App\Domains\Invoicing\Services\InvoicePdfRenderer;
 use App\Domains\Invoicing\Services\SwissQrInvoiceService;
 use App\Domains\Invoicing\Support\InvoicePdfStyle;
@@ -19,10 +22,13 @@ class GenerateQrInvoicePdfAction
     public function __construct(
         private SwissQrInvoiceService $qrService,
         private InvoicePdfRenderer $pdfRenderer,
+        private InvoiceBankAccountResolver $bankAccountResolver,
     ) {}
 
     /**
-     * Generate a PDF invoice with Swiss QR payment slip.
+     * Generate an invoice PDF with its payment part: a Swiss QR payment
+     * slip for CH/LI accounts in CHF/EUR, otherwise bank transfer details
+     * (with an EPC QR code for SEPA EUR transfers).
      *
      * Returns raw PDF binary string.
      */
@@ -34,7 +40,10 @@ class GenerateQrInvoicePdfAction
         $tcpdf->setPrintHeader(false);
         $tcpdf->setPrintFooter(false);
         $tcpdf->SetMargins(InvoicePdfStyle::MARGIN_LEFT, InvoicePdfStyle::MARGIN_TOP, InvoicePdfStyle::MARGIN_RIGHT);
-        $tcpdf->SetAutoPageBreak(false);
+        $bottomMargin = $organization->invoice_pdf_template === InvoicePdfTemplate::Letter
+            ? InvoicePdfStyle::LETTER_FOOTER_HEIGHT + 3
+            : InvoicePdfStyle::CONTENT_BOTTOM_MARGIN;
+        $tcpdf->SetAutoPageBreak(true, $bottomMargin);
         $tcpdf->AddPage();
         $tcpdf->SetFillColor(255, 255, 255);
         $tcpdf->Rect(0, 0, $tcpdf->getPageWidth(), $tcpdf->getPageHeight(), 'F');
@@ -45,9 +54,38 @@ class GenerateQrInvoicePdfAction
         $this->pdfRenderer->renderInvoiceHeader($tcpdf, $invoice, $organization);
         $this->pdfRenderer->renderLineItems($tcpdf, $invoice);
         $this->pdfRenderer->renderTotals($tcpdf, $invoice, $organization);
-        $this->pdfRenderer->renderFooter($tcpdf);
+        $paymentDetails = $this->bankAccountResolver->paymentDetails($invoice, $organization);
+        $paymentSlip = InvoicePaymentSlip::from($paymentDetails['slip']);
+        if ($paymentSlip === InvoicePaymentSlip::BankTransfer) {
+            $this->pdfRenderer->renderBankTransferDetails(
+                $tcpdf,
+                $invoice,
+                $organization,
+                $paymentDetails['iban'],
+                $paymentDetails['bic'],
+                $paymentDetails['bank_name'],
+            );
+        }
 
-        // --- QR PAYMENT SLIP (bottom of page) ---
+        $contentPages = $tcpdf->getNumPages();
+        $tcpdf->SetAutoPageBreak(false);
+        if ($paymentSlip === InvoicePaymentSlip::SwissQrBill) {
+            $this->appendSwissQrPaymentPart($tcpdf, $invoice, $organization, $language);
+        }
+        // The QR payment page is counted in the total but carries no footer.
+        $this->renderFooters($tcpdf, $organization, $contentPages, $paymentDetails);
+
+        $bytes = $tcpdf->Output('', 'S');
+        if ($invoice->status !== InvoiceStatus::Draft) {
+            app(IssuedDocumentPreservation::class)
+                ->store($invoice, 'invoice_pdf', $bytes, $invoice->issue_date->toDateString());
+        }
+
+        return $bytes;
+    }
+
+    private function appendSwissQrPaymentPart(TCPDF $tcpdf, Invoice $invoice, Organization $organization, string $language): void
+    {
         $violations = $this->qrService->validate($invoice, $organization);
         if ($violations !== []) {
             throw new QrBillValidationException($violations);
@@ -57,7 +95,7 @@ class GenerateQrInvoicePdfAction
         $langMap = ['en' => 'en', 'de' => 'de', 'fr' => 'fr', 'it' => 'it', 'rm' => 'de'];
         $qrLang = $langMap[$language] ?? 'en';
 
-        // Place the QR payment slip + receipt on a dedicated second page.
+        // Place the QR payment slip and receipt on a dedicated final page.
         $tcpdf->AddPage();
         $tcpdf->SetFillColor(255, 255, 255);
         $tcpdf->Rect(0, 0, $tcpdf->getPageWidth(), $tcpdf->getPageHeight(), 'F');
@@ -65,13 +103,17 @@ class GenerateQrInvoicePdfAction
         $output = new TcPdfOutput($qrBill, $qrLang, $tcpdf);
         $displayOptions = (new DisplayOptions)->setPrintable(false);
         $output->setDisplayOptions($displayOptions)->getPaymentPart();
+    }
 
-        $bytes = $tcpdf->Output('', 'S');
-        if ($invoice->status !== InvoiceStatus::Draft) {
-            app(IssuedDocumentPreservation::class)
-                ->store($invoice, 'invoice_pdf', $bytes, $invoice->issue_date->toDateString());
+    /** @param array{iban: string, bic: string|null, bank_name: string|null} $paymentDetails */
+    private function renderFooters(TCPDF $tcpdf, Organization $organization, int $contentPages, array $paymentDetails): void
+    {
+        $currentPage = $tcpdf->getPage();
+        $totalPages = $tcpdf->getNumPages();
+        for ($page = 1; $page <= $contentPages; $page++) {
+            $tcpdf->setPage($page);
+            $this->pdfRenderer->renderFooter($tcpdf, $organization, $page, $totalPages, $paymentDetails);
         }
-
-        return $bytes;
+        $tcpdf->setPage($currentPage);
     }
 }

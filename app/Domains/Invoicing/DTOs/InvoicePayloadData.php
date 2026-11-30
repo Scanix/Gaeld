@@ -38,6 +38,8 @@ abstract readonly class InvoicePayloadData
         array $commercialReferences = [],
         public ?string $externalSource = null,
         public ?string $externalId = null,
+        public ?int $bankAccountId = null,
+        public bool $hasBankAccountId = false,
     ) {
         $this->commercialReferences = Arr::only($commercialReferences, self::COMMERCIAL_REFERENCE_FIELDS);
     }
@@ -60,6 +62,8 @@ abstract readonly class InvoicePayloadData
             lines: array_map(fn (array $line) => InvoiceLineData::fromArray($line), $data['lines']),
             externalSource: $data['external_source'] ?? null,
             externalId: $data['external_id'] ?? null,
+            bankAccountId: filled($data['bank_account_id'] ?? null) ? (int) $data['bank_account_id'] : null,
+            hasBankAccountId: array_key_exists('bank_account_id', $data),
             taxTreatment: InvoiceTaxTreatment::tryFrom($data['tax_treatment'] ?? InvoiceTaxTreatment::Standard->value)
                 ?? InvoiceTaxTreatment::Standard,
         );
@@ -81,6 +85,7 @@ abstract readonly class InvoicePayloadData
             'payment_terms' => $this->paymentTerms,
             'lines' => array_map(fn (InvoiceLineData $line) => $line->toArray(), $this->lines),
             'tax_treatment' => $this->taxTreatment->value,
+            ...($this->hasBankAccountId ? ['bank_account_id' => $this->bankAccountId] : []),
         ];
     }
 }

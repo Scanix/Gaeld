@@ -6,6 +6,7 @@ use App\Domains\Accounting\Enums\AccountType;
 use App\Domains\Accounting\Queries\AccountQuery;
 use App\Domains\Accounting\Queries\VatRateQuery;
 use App\Domains\Expenses\Queries\ExpenseCategoryQuery;
+use App\Domains\Invoicing\Enums\InvoicePdfTemplate;
 use App\Domains\Invoicing\Queries\InvoiceCatalogItemQuery;
 use App\Domains\Organizations\Actions\ApplyFiscalYearChangeAction;
 use App\Domains\Organizations\Actions\ApproveFiscalYearChangeAction;
@@ -61,6 +62,7 @@ class OrganizationSettingsController extends Controller
             'vatRates' => VatRateQuery::active(),
             'modules' => OrganizationModule::values(),
             'modulePresets' => OrganizationModule::presets(),
+            'invoicePdfTemplates' => InvoicePdfTemplate::options(),
             'pendingFiscalYearChange' => FiscalYearChangeRequest::query()
                 ->whereIn('status', ['pending', 'approved'])
                 ->latest()
