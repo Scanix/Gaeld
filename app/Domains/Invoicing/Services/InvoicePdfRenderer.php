@@ -77,30 +77,7 @@ class InvoicePdfRenderer
 
     public function renderInvoiceHeader(TCPDF $tcpdf, Invoice $invoice, Organization $organization): void
     {
-        // Organization logo (if configured)
-        $logoFullPath = $organization->logo_path
-            ? Storage::disk('local')->path($organization->logo_path)
-            : null;
-        $logoHeight = 0.0;
-        if ($logoFullPath && file_exists($logoFullPath)) {
-            $logoWidth = (float) InvoicePdfStyle::LOGO_WIDTH;
-            $imageSize = @getimagesize($logoFullPath);
-            if ($imageSize !== false && $imageSize[0] > 0 && $imageSize[1] > 0) {
-                $aspectRatio = $imageSize[0] / $imageSize[1];
-                $logoHeight = min(InvoicePdfStyle::LOGO_MAX_HEIGHT, $logoWidth / $aspectRatio);
-                $logoWidth = $logoHeight * $aspectRatio;
-            } else {
-                $logoHeight = InvoicePdfStyle::LOGO_MAX_HEIGHT;
-            }
-
-            $tcpdf->Image(
-                $logoFullPath,
-                InvoicePdfStyle::LOGO_X,
-                InvoicePdfStyle::LOGO_Y,
-                $logoWidth,
-                $logoHeight,
-            );
-        }
+        $logoHeight = $this->renderOrganizationLogo($tcpdf, $organization);
 
         // Organization info (top left, sender position on Swiss business letters)
         $tcpdf->SetFont('Helvetica', 'B', 10);
@@ -211,6 +188,34 @@ class InvoicePdfRenderer
         }
 
         $tcpdf->Ln(4);
+    }
+
+    private function renderOrganizationLogo(TCPDF $tcpdf, Organization $organization): float
+    {
+        $logoPath = $organization->logo_path;
+        if (! $logoPath || dirname($logoPath) !== 'logos/'.$organization->id) {
+            return 0.0;
+        }
+
+        $disk = Storage::disk('local');
+        $root = realpath($disk->path(''));
+        $file = realpath($disk->path($logoPath));
+        if ($root === false || $file !== $root.DIRECTORY_SEPARATOR.$logoPath || ! is_file($file)) {
+            return 0.0;
+        }
+
+        // Read the tenant's uploaded raster logo here so TCPDF never needs access to private storage.
+        $bytes = $disk->get($logoPath);
+        $size = is_string($bytes) && $bytes !== '' ? @getimagesizefromstring($bytes) : false;
+        if ($size === false || $size[0] <= 0 || $size[1] <= 0 || ! in_array($size[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG], true)) {
+            return 0.0;
+        }
+
+        $ratio = $size[0] / $size[1];
+        $height = min(InvoicePdfStyle::LOGO_MAX_HEIGHT, InvoicePdfStyle::LOGO_WIDTH / $ratio);
+        $tcpdf->Image('@'.$bytes, InvoicePdfStyle::LOGO_X, InvoicePdfStyle::LOGO_Y, $height * $ratio, $height);
+
+        return $height;
     }
 
     public function renderLineItems(TCPDF $tcpdf, Invoice $invoice): void

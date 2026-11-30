@@ -19,6 +19,9 @@ use App\Domains\Invoicing\Services\SwissQrInvoiceService;
 use App\Domains\Organizations\Models\Organization;
 use Com\Tecnick\Pdf\Parser\Parser;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Mockery\MockInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -143,6 +146,66 @@ class GenerateQrInvoicePdfActionTest extends TestCase
         $this->assertSame(2, substr_count($pages[1], 'CHF|Amount|145.01'), 'Both the receipt and payment part must show the payable total.');
     }
 
+    public function test_renders_the_qr_payment_slip_from_the_public_directory(): void
+    {
+        // Without a debtor address the payment slip prints placeholder corner
+        // marks, an SVG shipped with sprain/swiss-qr-bill. Web requests run
+        // from public/, where TCPDF 7 may not read it unless it is allowed
+        // explicitly ("Invalid SVG"). CLI runs start in the project root and
+        // would hide the problem.
+        $this->customer->update(['address' => null, 'postal_code' => null, 'city' => null]);
+        $invoice = $this->makeInvoice('INV-PDF-PUBLIC-CWD');
+
+        $pdf = $this->fromPublicDirectory(
+            fn (): string => app(GenerateQrInvoicePdfAction::class)->execute($invoice, $this->org, 'de'),
+        );
+
+        $this->assertStringStartsWith('%PDF-', $pdf);
+    }
+
+    public function test_only_vendor_qr_marks_are_added_to_tcpdf_allowed_paths(): void
+    {
+        $assetDirectory = realpath(base_path('vendor/sprain/swiss-qr-bill/assets'));
+        $this->assertNotFalse($assetDirectory);
+        $this->assertEqualsCanonicalizing([
+            $assetDirectory.'/marks_65x25mm.svg',
+            $assetDirectory.'/marks_52x20mm.svg',
+            $assetDirectory.'/marks_40x15mm.svg',
+            $assetDirectory.'/marks_30x10mm.svg',
+        ], array_map('realpath', K_ALLOWED_PATHS));
+    }
+
+    public function test_embeds_the_organization_logo_from_the_public_directory(): void
+    {
+        Storage::fake('local');
+        $logoPath = 'logos/'.$this->org->id.'/logo.png';
+        $logo = UploadedFile::fake()->image('logo.png', 400, 100);
+        Storage::disk('local')->put($logoPath, (string) file_get_contents($logo->getPathname()));
+
+        $otherLogoPath = 'logos/'.Str::uuid().'/logo.png';
+        Storage::disk('local')->copy($logoPath, $otherLogoPath);
+
+        $withoutLogo = $this->fromPublicDirectory(
+            fn (): string => app(GenerateQrInvoicePdfAction::class)->execute($this->makeInvoice('INV-PDF-NO-LOGO'), $this->org, 'de'),
+        );
+        $this->org->update(['logo_path' => $logoPath]);
+        $withLogo = $this->fromPublicDirectory(
+            fn (): string => app(GenerateQrInvoicePdfAction::class)->execute($this->makeInvoice('INV-PDF-LOGO'), $this->org->fresh(), 'de'),
+        );
+        $this->org->update(['logo_path' => $otherLogoPath]);
+        $foreignLogo = $this->fromPublicDirectory(
+            fn (): string => app(GenerateQrInvoicePdfAction::class)->execute($this->makeInvoice('INV-PDF-OTHER-LOGO'), $this->org->fresh(), 'de'),
+        );
+
+        $this->assertSame(substr_count($withoutLogo, '/Subtype /Image'), substr_count($foreignLogo, '/Subtype /Image'));
+
+        $this->assertSame(
+            substr_count($withoutLogo, '/Subtype /Image') + 1,
+            substr_count($withLogo, '/Subtype /Image'),
+            'The organization logo should be embedded as an additional image',
+        );
+    }
+
     public function test_missing_due_date_does_not_cause_a_renderer_error(): void
     {
         $invoice = $this->makeInvoice('INV-PDF-NO-DUE-DATE');
@@ -251,6 +314,30 @@ class GenerateQrInvoicePdfActionTest extends TestCase
     }
 
     private static int $referenceSequence = 1;
+
+    /**
+     * @template T
+     *
+     * @param  callable(): T  $callback
+     * @return T
+     */
+    private function fromPublicDirectory(callable $callback): mixed
+    {
+        // Mirror a web request: working directory and front controller in public/.
+        $previousDirectory = getcwd();
+        $previousScript = $_SERVER['SCRIPT_FILENAME'] ?? null;
+        chdir(public_path());
+        $_SERVER['SCRIPT_FILENAME'] = public_path('index.php');
+
+        try {
+            return $callback();
+        } finally {
+            $_SERVER['SCRIPT_FILENAME'] = $previousScript;
+            if ($previousDirectory !== false) {
+                chdir($previousDirectory);
+            }
+        }
+    }
 
     private function makeInvoice(
         string $number,
