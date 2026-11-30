@@ -16,8 +16,13 @@ import BicField from '@/Components/BicField.vue'
 import { useTranslations } from '@/lib/useTranslations'
 import { useUnsavedChanges } from '@/lib/useUnsavedChanges'
 import { countryOptions, currencyOptions } from '@/lib/contactOptions'
+import { bankAccountOptions } from '@/lib/bankAccountOptions'
 
 const { t } = useTranslations()
+
+defineProps({
+  invoicingBankAccounts: { type: Array, default: () => [] },
+})
 
 const form = useForm({
   type: 'organization',
@@ -36,6 +41,7 @@ const form = useForm({
   bic: '',
   default_expense_category: '',
   payment_terms: '',
+  default_bank_account_id: '',
 })
 
 const { forceClear } = useUnsavedChanges(computed(() => form.isDirty))
@@ -203,6 +209,18 @@ const tabs = [
                 :error="form.errors.payment_terms"
                 class="sm:col-span-2"
               />
+              <div v-if="invoicingBankAccounts.length" class="sm:col-span-2">
+                <FormSelect
+                  id="default_bank_account_id"
+                  v-model="form.default_bank_account_id"
+                  :label="t('contact_default_bank_account')"
+                  :options="bankAccountOptions(invoicingBankAccounts, t('contact_default_bank_account_none'))"
+                  :error="form.errors.default_bank_account_id"
+                />
+                <p class="mt-1 text-xs text-[hsl(var(--muted-foreground))]">
+                  {{ t('contact_default_bank_account_hint') }}
+                </p>
+              </div>
               <div class="sm:col-span-2">
                 <MaskedInput
                   id="iban"

@@ -27,6 +27,8 @@ readonly class UpdateContactData
         public ?string $countryName = null,
         private bool $hasSalutation = false,
         private bool $hasCountryName = false,
+        public ?int $defaultBankAccountId = null,
+        private bool $hasDefaultBankAccountId = false,
     ) {}
 
     /** @param  array<string, mixed>  $data */
@@ -50,6 +52,8 @@ readonly class UpdateContactData
             countryName: $data['country_name'] ?? null,
             hasSalutation: array_key_exists('salutation', $data),
             hasCountryName: array_key_exists('country_name', $data),
+            defaultBankAccountId: filled($data['default_bank_account_id'] ?? null) ? (int) $data['default_bank_account_id'] : null,
+            hasDefaultBankAccountId: array_key_exists('default_bank_account_id', $data),
         );
     }
 
@@ -79,6 +83,10 @@ readonly class UpdateContactData
 
         if ($this->hasCountryName) {
             $data['country_name'] = $this->countryName;
+        }
+
+        if ($this->hasDefaultBankAccountId) {
+            $data['default_bank_account_id'] = $this->defaultBankAccountId;
         }
 
         return $data;

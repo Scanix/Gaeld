@@ -4,6 +4,7 @@ namespace App\Domains\Invoicing\Controllers;
 
 use App\Domains\Accounting\Queries\VatRateQuery;
 use App\Domains\Banking\Models\BankAccount;
+use App\Domains\Banking\Queries\BankAccountQuery;
 use App\Domains\Contacts\Queries\ContactQuery;
 use App\Domains\Invoicing\Actions\CreateInvoiceAction;
 use App\Domains\Invoicing\Actions\DeleteInvoiceAction;
@@ -17,6 +18,7 @@ use App\Domains\Invoicing\Models\Invoice;
 use App\Domains\Invoicing\Queries\InvoiceQuery;
 use App\Domains\Invoicing\Requests\StoreInvoiceRequest;
 use App\Domains\Invoicing\Requests\UpdateInvoiceRequest;
+use App\Domains\Invoicing\Services\InvoiceBankAccountResolver;
 use App\Domains\Invoicing\Services\InvoiceNumberGenerator;
 use App\Domains\Organizations\Models\Organization;
 use App\Domains\Organizations\Services\CurrentOrganization;
@@ -87,6 +89,7 @@ class InvoiceController extends Controller
             'defaultPaymentTermsDays' => $currentOrg->get()->default_payment_terms_days,
             'defaultVatRateId' => optional(VatRateQuery::active()->firstWhere('is_default', true))->id,
             'taxTreatments' => InvoiceTaxTreatment::options(),
+            'invoicingBankAccounts' => BankAccountQuery::forInvoicing(),
         ]);
     }
 
@@ -151,11 +154,12 @@ class InvoiceController extends Controller
             ->with('success', __('app.invoice_created'));
     }
 
-    public function show(Request $request, Invoice $invoice): Response
+    public function show(Request $request, Invoice $invoice, InvoiceBankAccountResolver $bankAccountResolver): Response
     {
         $this->authorize('view', $invoice);
 
-        $defaultBankAccount = $invoice->organization->defaultInvoicingBankAccount();
+        $paymentAccount = $bankAccountResolver->resolve($invoice);
+        $paymentIban = $bankAccountResolver->paymentIban($invoice);
 
         return Inertia::render('Invoices/Show', [
             'invoice' => $invoice->load(['customer', 'lines.vatRate', 'journalEntry.lines.account', 'payments.journalEntry']),
@@ -168,7 +172,10 @@ class InvoiceController extends Controller
             'justificatifUrl' => $invoice->justificatif_path
                 ? route('invoices.justificatif.download', $invoice)
                 : null,
-            'hasQrIban' => ! empty($invoice->qr_iban ?: $defaultBankAccount?->qr_iban ?: $defaultBankAccount?->iban),
+            'hasQrIban' => $paymentIban !== '',
+            'paymentAccount' => $paymentAccount?->only('id', 'name', 'bank_name', 'currency'),
+            'paymentIban' => $paymentIban !== '' ? $paymentIban : null,
+            'paymentSlip' => $bankAccountResolver->paymentSlip($invoice)->value,
             'bankAccounts' => BankAccount::query()
                 ->where('is_active', true)
                 ->select('id', 'account_id', 'name', 'iban', 'currency')
@@ -199,6 +206,7 @@ class InvoiceController extends Controller
                 : null,
             'defaultVatRateId' => optional(VatRateQuery::active()->firstWhere('is_default', true))->id,
             'taxTreatments' => InvoiceTaxTreatment::options(),
+            'invoicingBankAccounts' => BankAccountQuery::forInvoicing(),
         ]);
     }
 
