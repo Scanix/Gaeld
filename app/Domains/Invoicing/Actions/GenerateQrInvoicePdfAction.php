@@ -4,6 +4,7 @@ namespace App\Domains\Invoicing\Actions;
 
 use App\Domains\Accounting\Services\IssuedDocumentPreservation;
 use App\Domains\Invoicing\Enums\InvoicePaymentSlip;
+use App\Domains\Invoicing\Enums\InvoicePdfTemplate;
 use App\Domains\Invoicing\Enums\InvoiceStatus;
 use App\Domains\Invoicing\Exceptions\QrBillValidationException;
 use App\Domains\Invoicing\Models\Invoice;
@@ -39,7 +40,10 @@ class GenerateQrInvoicePdfAction
         $tcpdf->setPrintHeader(false);
         $tcpdf->setPrintFooter(false);
         $tcpdf->SetMargins(InvoicePdfStyle::MARGIN_LEFT, InvoicePdfStyle::MARGIN_TOP, InvoicePdfStyle::MARGIN_RIGHT);
-        $tcpdf->SetAutoPageBreak(true, InvoicePdfStyle::CONTENT_BOTTOM_MARGIN);
+        $bottomMargin = $organization->invoice_pdf_template === InvoicePdfTemplate::Letter
+            ? InvoicePdfStyle::LETTER_FOOTER_HEIGHT + 3
+            : InvoicePdfStyle::CONTENT_BOTTOM_MARGIN;
+        $tcpdf->SetAutoPageBreak(true, $bottomMargin);
         $tcpdf->AddPage();
         $tcpdf->SetFillColor(255, 255, 255);
         $tcpdf->Rect(0, 0, $tcpdf->getPageWidth(), $tcpdf->getPageHeight(), 'F');
@@ -69,7 +73,7 @@ class GenerateQrInvoicePdfAction
             $this->appendSwissQrPaymentPart($tcpdf, $invoice, $organization, $language);
         }
         // The QR payment page is counted in the total but carries no footer.
-        $this->renderFooters($tcpdf, $organization, $contentPages);
+        $this->renderFooters($tcpdf, $organization, $contentPages, $paymentDetails);
 
         $bytes = $tcpdf->Output('', 'S');
         if ($invoice->status !== InvoiceStatus::Draft) {
@@ -101,13 +105,14 @@ class GenerateQrInvoicePdfAction
         $output->setDisplayOptions($displayOptions)->getPaymentPart();
     }
 
-    private function renderFooters(TCPDF $tcpdf, Organization $organization, int $contentPages): void
+    /** @param array{iban: string, bic: string|null, bank_name: string|null} $paymentDetails */
+    private function renderFooters(TCPDF $tcpdf, Organization $organization, int $contentPages, array $paymentDetails): void
     {
         $currentPage = $tcpdf->getPage();
         $totalPages = $tcpdf->getNumPages();
         for ($page = 1; $page <= $contentPages; $page++) {
             $tcpdf->setPage($page);
-            $this->pdfRenderer->renderFooter($tcpdf, $organization, $page, $totalPages);
+            $this->pdfRenderer->renderFooter($tcpdf, $organization, $page, $totalPages, $paymentDetails);
         }
         $tcpdf->setPage($currentPage);
     }
