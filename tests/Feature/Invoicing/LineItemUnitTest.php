@@ -10,13 +10,15 @@ use App\Domains\Invoicing\Actions\CreateCreditNoteAction;
 use App\Domains\Invoicing\Actions\CreateInvoiceAction;
 use App\Domains\Invoicing\Actions\DuplicateInvoiceAction;
 use App\Domains\Invoicing\Actions\FinalizeInvoiceAction;
+use App\Domains\Invoicing\Actions\GenerateQrInvoicePdfAction;
 use App\Domains\Invoicing\DTOs\CreateInvoiceData;
 use App\Domains\Invoicing\DTOs\InvoiceLineData;
 use App\Domains\Invoicing\Enums\InvoiceLineUnit;
 use App\Domains\Invoicing\Models\Invoice;
-use App\Domains\Invoicing\Services\InvoicePdfRenderer;
+use Com\Tecnick\Pdf\Parser\Parser;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use TCPDF;
+use Illuminate\Support\Facades\Lang;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 use Tests\Traits\WithAuthenticatedOrganization;
 
@@ -115,40 +117,49 @@ class LineItemUnitTest extends TestCase
         $this->assertSame(InvoiceLineUnit::Day, $creditNote->lines()->first()->unit);
     }
 
-    public function test_unit_labels_exist_in_every_locale(): void
+    public function test_unit_labels_exist_in_every_locale_without_fallback(): void
     {
         foreach (['de', 'en', 'fr', 'it'] as $locale) {
             foreach (InvoiceLineUnit::cases() as $unit) {
-                $this->assertNotSame('app.unit_'.$unit->value, $unit->label($locale), "{$locale}: {$unit->value}");
-                $this->assertNotSame('app.unit_short_'.$unit->value, $unit->shortLabel($locale), "{$locale}: {$unit->value}");
+                $this->assertTrue(Lang::hasForLocale('app.unit_'.$unit->value, $locale), "{$locale}: {$unit->value}");
+                $this->assertTrue(Lang::hasForLocale('app.unit_short_'.$unit->value, $locale), "{$locale}: {$unit->value}");
             }
         }
-        $this->assertSame('Std.', InvoiceLineUnit::Hour->shortLabel('de'));
     }
 
-    public function test_pdf_prints_the_unit_next_to_the_quantity(): void
+    /** @return array<string, array{string, string}> */
+    public static function localizedWeeks(): array
     {
+        return [
+            'english' => ['en', 'wk'],
+            'german' => ['de', 'Wo.'],
+            'french' => ['fr', 'sem.'],
+            'italian' => ['it', 'sett.'],
+        ];
+    }
+
+    #[DataProvider('localizedWeeks')]
+    public function test_pdf_prints_local_units_alongside_discounted_and_unitless_lines(string $locale, string $weekLabel): void
+    {
+        $this->org->update(['legal_name' => 'Example SA', 'address' => 'Rue du Lac 1', 'postal_code' => '1200', 'city' => 'Genève', 'country' => 'CH']);
         $invoice = $this->createInvoice([
-            ['description' => 'Consulting', 'quantity' => 3, 'unit' => 'HUR', 'unit_price' => 150],
+            ['description' => 'Consulting', 'quantity' => '2.50', 'unit' => 'WEE', 'unit_price' => '40', 'discount_percent' => 10, 'vat_rate_id' => $this->vatRate->id],
+            ['description' => 'Flooring', 'quantity' => '3.25', 'unit' => 'MTK', 'unit_price' => 4],
+            ['description' => 'Delivery', 'quantity' => 1, 'unit_price' => 5],
         ]);
+        $invoice->update(['qr_iban' => 'CH9300762011623852957']);
+        $invoice = app(FinalizeInvoiceAction::class)->execute($invoice);
+        $this->assertSame('115.29', $invoice->total);
+        $pdf = app(GenerateQrInvoicePdfAction::class)->execute($invoice, $this->org, $locale);
 
-        $tcpdf = new class('P', 'mm', 'A4', true, 'UTF-8') extends TCPDF
-        {
-            /** @var list<string> */
-            public array $cells = [];
-
-            public function Cell($w, $h = 0, $txt = '', $border = 0, $ln = 0, $align = '', $fill = false, $link = '', $stretch = 0, $ignore_min_height = false, $calign = 'T', $valign = 'M')
-            {
-                $this->cells[] = (string) $txt;
-                parent::Cell($w, $h, $txt, $border, $ln, $align, $fill, $link, $stretch, $ignore_min_height, $calign, $valign);
-            }
-        };
-        $tcpdf->setPrintHeader(false);
-        $tcpdf->setPrintFooter(false);
-        $tcpdf->AddPage();
-        app(InvoicePdfRenderer::class)->setLocale('de')->renderLineItems($tcpdf, $invoice->fresh('lines.vatRate'));
-
-        $this->assertContains('3.00 Std.', $tcpdf->cells);
+        [, $objects] = (new Parser)->parse($pdf);
+        $streams = collect($objects)->collapse()->where(0, 'stream')->pluck('3.0')->implode("\n");
+        preg_match_all('/\(([^()]*)\) Tj/', $streams, $cells);
+        $text = mb_convert_encoding(implode('|', $cells[1]), 'UTF-8', 'Windows-1252');
+        $this->assertStringContainsString("Consulting|2.50 {$weekLabel}|40.00|10%|8.10%|90.00", $text);
+        $this->assertStringContainsString('Flooring|3.25 m²|4.00|-|13.00', $text);
+        $this->assertStringContainsString('Delivery|1.00|5.00|-|5.00', $text);
+        $this->assertStringContainsString('115.29', $text);
     }
 
     public function test_store_rejects_unknown_unit(): void

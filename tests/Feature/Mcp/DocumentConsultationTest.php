@@ -54,7 +54,7 @@ class DocumentConsultationTest extends McpTestCase
         $invoice = Invoice::factory()->sent()->create([
             'organization_id' => $this->orgA->id, 'total' => '108.10', 'subtotal' => '100.00', 'vat_amount' => '8.10', 'due_date' => null,
         ]);
-        $invoice->lines()->create(['description' => 'Consulting', 'quantity' => '1.00', 'unit_price' => '100.00', 'amount' => '100.00', 'vat_amount' => '8.10']);
+        $invoice->lines()->create(['description' => 'Consulting', 'quantity' => '1.00', 'unit' => 'HUR', 'unit_price' => '125.00', 'discount_percent' => '20.00', 'amount' => '100.00', 'vat_amount' => '8.10']);
         $invoice->payments()->create(['organization_id' => $this->orgA->id, 'amount' => '30.00', 'payment_date' => '2026-11-10', 'payment_method' => PaymentMethod::Bank]);
         $before = $invoice->fresh()->getRawOriginal();
         $this->callTool($this->mcpToken(), 'get_invoice', ['id' => $invoice->id])->assertOk()
@@ -63,6 +63,8 @@ class DocumentConsultationTest extends McpTestCase
             ->assertJsonPath('result.structuredContent.data.amount_due', '78.10')
             ->assertJsonPath('result.structuredContent.data.due_date', null)
             ->assertJsonPath('result.structuredContent.data.lines.0.description', 'Consulting')
+            ->assertJsonPath('result.structuredContent.data.lines.0.unit', 'HUR')
+            ->assertJsonPath('result.structuredContent.data.lines.0.discount_percent', '20.00')
             ->assertJsonPath('result.structuredContent.data.payments.0.amount', '30.00');
         $this->assertSame($before, $invoice->fresh()->getRawOriginal());
         $this->assertDatabaseCount('invoice_payments', 1);

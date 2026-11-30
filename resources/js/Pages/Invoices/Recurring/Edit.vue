@@ -160,7 +160,6 @@ const vatOptions = computed(() => [
                     :id="`line-desc-${i}`"
                     v-model="line.description"
                     :label="t('description')"
-                    label-class="xl:sr-only"
                     :error="form.errors[`template_data.lines.${i}.description`]"
                     required
                   />
@@ -172,7 +171,6 @@ const vatOptions = computed(() => [
                       type="number"
                       step="0.01"
                       :label="t('qty')"
-                      label-class="xl:sr-only"
                       :error="form.errors[`template_data.lines.${i}.quantity`]"
                       required
                     />
@@ -182,9 +180,8 @@ const vatOptions = computed(() => [
                       :id="`line-unit-${i}`"
                       v-model="line.unit"
                       :label="t('line_unit')"
-                      label-class="xl:sr-only"
                       :options="unitOptions"
-                      :error="form.errors[`lines.${i}.unit`]"
+                      :error="form.errors[`template_data.lines.${i}.unit`]"
                     />
                 </div>
                 <div class="min-w-0 sm:col-span-1 xl:col-span-1">
@@ -194,7 +191,6 @@ const vatOptions = computed(() => [
                       type="number"
                       step="0.01"
                       :label="t('unit_price')"
-                      label-class="xl:sr-only"
                       :error="form.errors[`template_data.lines.${i}.unit_price`]"
                       required
                     />
@@ -207,7 +203,6 @@ const vatOptions = computed(() => [
                       step="0.01"
                       placeholder="0"
                       :label="t('line_discount_percent')"
-                      label-class="xl:sr-only"
                       :error="form.errors[`template_data.lines.${i}.discount_percent`]"
                     />
                 </div>
@@ -216,7 +211,6 @@ const vatOptions = computed(() => [
                       :id="`line-vat-${i}`"
                       v-model="line.vat_rate_id"
                       :label="t('vat')"
-                      label-class="xl:sr-only"
                       :options="vatOptions"
                     />
                 </div>

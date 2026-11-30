@@ -65,7 +65,7 @@ class InvoiceApiUpdateTest extends SecurityTestCase
         $customer = Contact::create(['organization_id' => $this->orgA->id, 'name' => 'Discounted invoice client']);
         $invoice = Invoice::factory()->create(['organization_id' => $this->orgA->id, 'customer_id' => $customer->id, 'status' => 'draft']);
         $invoice->lines()->createMany([
-            ['type' => 'item', 'description' => 'Work', 'quantity' => 1, 'unit_price' => 100, 'discount_percent' => 10, 'amount' => 90, 'vat_amount' => 0, 'sort_order' => 0],
+            ['type' => 'item', 'description' => 'Work', 'quantity' => 1, 'unit_price' => 100, 'discount_percent' => 10, 'unit' => 'HUR', 'amount' => 90, 'vat_amount' => 0, 'sort_order' => 0],
             ['type' => 'discount', 'discount_type' => 'percentage', 'description' => 'Loyalty', 'quantity' => 1, 'unit_price' => 10, 'amount' => 9, 'vat_amount' => 0, 'sort_order' => 1],
             ['type' => 'text', 'description' => 'Note', 'quantity' => 0, 'unit_price' => 0, 'amount' => 0, 'vat_amount' => 0, 'sort_order' => 2],
         ]);
@@ -74,8 +74,31 @@ class InvoiceApiUpdateTest extends SecurityTestCase
         $this->withToken($this->createApiToken($this->ownerA, $this->orgA))
             ->putJson("/api/v1/invoices/{$invoice->id}", ['notes' => 'Revised'])
             ->assertOk()->assertJsonPath('data.notes', 'Revised')->assertJsonPath('data.total', '81.00')
-            ->assertJsonFragment(['description' => 'Work', 'discount_percent' => '10.00']);
+            ->assertJsonFragment(['description' => 'Work', 'discount_percent' => '10.00', 'unit' => 'HUR']);
         $this->assertSame($before, $invoice->lines()->orderBy('id')->get()->toArray());
+    }
+
+    public function test_upsert_replays_an_unchanged_unit_and_allows_a_draft_unit_change(): void
+    {
+        config(['features.api_access' => true]);
+        app(CurrentOrganization::class)->set($this->orgA);
+        $customer = Contact::create(['name' => 'Workshop AG']);
+        $this->withToken($this->createApiToken($this->ownerA, $this->orgA));
+        $url = '/api/v1/invoices/upsert';
+        $payload = [
+            'external_source' => 'workshop', 'external_id' => 'invoice-7',
+            'issue_date' => '2026-11-30', 'customer_id' => $customer->uuid,
+            'lines' => [['description' => 'Work', 'quantity' => 2, 'unit_price' => '15.00', 'discount_percent' => 10, 'unit' => 'HUR']],
+        ];
+        $created = $this->postJson($url, $payload)->assertCreated()->assertJsonPath('data.lines.0.unit', 'HUR');
+        $this->withHeader('Idempotency-Key', 'replay-unit')->postJson($url, $payload)->assertOk()
+            ->assertJsonPath('data.id', $created->json('data.id'))->assertJsonPath('data.lines.0.id', $created->json('data.lines.0.id'));
+        $payload['lines'][0]['unit'] = 'DAY';
+        $this->withHeader('Idempotency-Key', 'update-unit')->postJson($url, $payload)->assertOk()
+            ->assertJsonPath('data.lines.0.unit', 'DAY')->assertJsonPath('data.total', '27.00');
+        $payload['lines'][0]['unit'] = 'UNKNOWN';
+        $this->withHeader('Idempotency-Key', 'invalid-unit')->postJson($url, $payload)->assertUnprocessable()
+            ->assertJsonValidationErrors('lines.0.unit');
     }
 
     public function test_sparse_update_resolves_organization_id_from_the_model(): void
