@@ -5,6 +5,7 @@ namespace App\Domains\Api\Controllers;
 use App\Domains\Invoicing\Actions\GenerateQrInvoicePdfAction;
 use App\Domains\Invoicing\Exceptions\QrBillValidationException;
 use App\Domains\Invoicing\Models\Invoice;
+use App\Domains\Invoicing\Services\InvoiceBankAccountResolver;
 use App\Domains\Invoicing\Support\QrBillValidationMessageFormatter;
 use App\Domains\Organizations\Services\CurrentOrganization;
 use App\Http\Controllers\Controller;
@@ -15,21 +16,21 @@ use Illuminate\Support\Str;
 class InvoicePdfApiController extends Controller
 {
     /**
-     * Download an invoice PDF with its Swiss QR payment slip.
+     * Download an invoice PDF with its payment part: a Swiss QR payment slip,
+     * or bank transfer details for accounts outside Switzerland/Liechtenstein.
      */
     public function __invoke(
         Invoice $invoice,
         GenerateQrInvoicePdfAction $action,
         CurrentOrganization $currentOrganization,
         QrBillValidationMessageFormatter $messageFormatter,
+        InvoiceBankAccountResolver $bankAccountResolver,
     ): HttpResponse|JsonResponse {
         $this->authorize('view', $invoice);
 
         $organization = $currentOrganization->get();
-        $bankAccount = $organization->defaultInvoicingBankAccount();
-        $paymentIban = $invoice->qr_iban ?: $bankAccount?->qr_iban ?: $bankAccount?->iban;
 
-        if (empty($paymentIban)) {
+        if ($bankAccountResolver->paymentIban($invoice, $organization) === '') {
             return response()->json([
                 'message' => __('app.qr_iban_required'),
                 'code' => 'qr_iban_required',
