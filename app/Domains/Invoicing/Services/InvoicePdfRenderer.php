@@ -300,7 +300,14 @@ class InvoicePdfRenderer
         }
     }
 
-    public function renderFooter(TCPDF $tcpdf): void
+    /**
+     * Draw the page footer: an optional "© Gäld" credit and the page number.
+     *
+     * The page numbers are passed in rather than taken from TCPDF's
+     * {pnb}/{nb} aliases, which TCPDF 7 only substitutes in its own
+     * Footer() and would otherwise be printed literally.
+     */
+    public function renderFooter(TCPDF $tcpdf, Organization $organization, int $page, int $totalPages): void
     {
         $footerY = $tcpdf->getPageHeight() - 12;
 
@@ -315,8 +322,8 @@ class InvoicePdfRenderer
         $tcpdf->SetXY(InvoicePdfStyle::MARGIN_LEFT, $footerY);
         $tcpdf->SetFont('Helvetica', '', 7);
         $tcpdf->SetTextColor(...InvoicePdfStyle::COLOR_LIGHT);
-        $tcpdf->Cell(70, 4, '© '.now()->year.' Gäld', 0, 0, 'L');
-        $tcpdf->Cell(InvoicePdfStyle::COL_TOTAL_WIDTH - 70, 4, $tcpdf->getAliasNumPage().'/'.$tcpdf->getAliasNbPages(), 0, 1, 'R');
+        $tcpdf->Cell(70, 4, $organization->invoice_show_branding ? '© '.now()->year.' Gäld' : '', 0, 0, 'L');
+        $tcpdf->Cell(InvoicePdfStyle::COL_TOTAL_WIDTH - 70, 4, $page.'/'.$totalPages, 0, 1, 'R');
         $tcpdf->SetTextColor(...InvoicePdfStyle::COLOR_BLACK);
         $tcpdf->SetLineWidth(0.2);
     }

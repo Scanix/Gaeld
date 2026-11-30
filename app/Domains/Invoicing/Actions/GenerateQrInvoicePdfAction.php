@@ -45,7 +45,7 @@ class GenerateQrInvoicePdfAction
         $this->pdfRenderer->renderInvoiceHeader($tcpdf, $invoice, $organization);
         $this->pdfRenderer->renderLineItems($tcpdf, $invoice);
         $this->pdfRenderer->renderTotals($tcpdf, $invoice, $organization);
-        $this->pdfRenderer->renderFooter($tcpdf);
+        $contentPages = $tcpdf->getNumPages();
 
         // --- QR PAYMENT SLIP (bottom of page) ---
         $violations = $this->qrService->validate($invoice, $organization);
@@ -66,6 +66,9 @@ class GenerateQrInvoicePdfAction
         $displayOptions = (new DisplayOptions)->setPrintable(false);
         $output->setDisplayOptions($displayOptions)->getPaymentPart();
 
+        // The QR payment page is counted in the total but carries no footer.
+        $this->renderFooters($tcpdf, $organization, $contentPages);
+
         $bytes = $tcpdf->Output('', 'S');
         if ($invoice->status !== InvoiceStatus::Draft) {
             app(IssuedDocumentPreservation::class)
@@ -73,5 +76,16 @@ class GenerateQrInvoicePdfAction
         }
 
         return $bytes;
+    }
+
+    private function renderFooters(TCPDF $tcpdf, Organization $organization, int $contentPages): void
+    {
+        $currentPage = $tcpdf->getPage();
+        $totalPages = $tcpdf->getNumPages();
+        for ($page = 1; $page <= $contentPages; $page++) {
+            $tcpdf->setPage($page);
+            $this->pdfRenderer->renderFooter($tcpdf, $organization, $page, $totalPages);
+        }
+        $tcpdf->setPage($currentPage);
     }
 }

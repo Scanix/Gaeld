@@ -101,6 +101,26 @@ class GenerateQrInvoicePdfActionTest extends TestCase
         $this->assertGreaterThan(2000, strlen($pdf), 'Rendered PDF should contain the invoice content + QR payment slip pages');
     }
 
+    public function test_footer_gets_real_page_numbers_and_skips_the_qr_payment_page(): void
+    {
+        $invoice = $this->makeInvoice('INV-PDF-PAGES');
+        $footers = [];
+
+        $this->partialMock(InvoicePdfRenderer::class, function (MockInterface $mock) use (&$footers): void {
+            $mock->shouldReceive('renderFooter')
+                ->withArgs(function (\TCPDF $tcpdf, Organization $organization, int $page, int $total) use (&$footers): bool {
+                    $footers[] = "{$page}/{$total}";
+
+                    return true;
+                })
+                ->passthru();
+        });
+
+        app(GenerateQrInvoicePdfAction::class)->execute($invoice, $this->org, 'en');
+
+        $this->assertSame(['1/2'], $footers);
+    }
+
     public function test_missing_due_date_does_not_cause_a_renderer_error(): void
     {
         $invoice = $this->makeInvoice('INV-PDF-NO-DUE-DATE');
