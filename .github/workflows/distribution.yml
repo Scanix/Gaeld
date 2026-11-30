@@ -6,6 +6,7 @@ on:
       - 'release/v3.11.0-rc.*'
       - 'release/v3.12.0-rc.*'
       - 'release/v3.12.1-rc.*'
+      - 'release/v3.12.2-rc.*'
       - 'release/v3.13.0-rc.*'
       - 'release/v3.14.0-rc.*'
   workflow_dispatch:
@@ -29,6 +30,7 @@ jobs:
       version: ${{ steps.ref.outputs.version }}
       matrix: ${{ steps.ref.outputs.matrix }}
       managed_redis: ${{ steps.ref.outputs.managed_redis }}
+      managed_postgres: ${{ steps.ref.outputs.managed_postgres }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -41,7 +43,7 @@ jobs:
           set -euo pipefail
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             version=${GITHUB_REF#refs/heads/release/v}
-            [[ "$version" =~ ^3\.((11|12|13|14)\.0|12\.1)-rc\.[1-9][0-9]*$ ]]
+            [[ "$version" =~ ^3\.((11|12|13|14)\.0|12\.[12])-rc\.[1-9][0-9]*$ ]]
           else
             version="$REQUESTED"
             [[ "$GITHUB_SHA" == "$EXPECTED" ]]
@@ -50,6 +52,7 @@ jobs:
           [[ "$GITHUB_REF" == "refs/tags/v$version" || "$GITHUB_REF" == "refs/heads/release/v$version" ]]
           printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
           PYTHONPATH=scripts/distribution python3 -c 'import sys; from manage import supports_managed_redis; print("managed_redis=" + str(supports_managed_redis(sys.argv[1])).lower())' "$version" >> "$GITHUB_OUTPUT"
+          PYTHONPATH=scripts/distribution python3 -c 'import sys; from manage import supports_managed_postgres; print("managed_postgres=" + str(supports_managed_postgres(sys.argv[1])).lower())' "$version" >> "$GITHUB_OUTPUT"
 
           printf 'matrix=%s\n' "$(python3 scripts/distribution/qualify_native.py matrix "$version")" >> "$GITHUB_OUTPUT"
 
@@ -67,7 +70,7 @@ jobs:
       attempt: ${{ steps.databases.outputs.attempt }}
       app: ${{ steps.app.outputs.digest }}
       web: ${{ steps.web.outputs.digest }}
-      postgres: ${{ steps.databases.outputs.postgres }}
+      postgres: ${{ steps.postgres.outputs.digest || steps.databases.outputs.postgres }}
       redis: ${{ steps.redis.outputs.digest || steps.databases.outputs.redis }}
     permissions:
       contents: read
@@ -129,6 +132,25 @@ jobs:
           subject-name: ghcr.io/scanix/gaeld-redis
           subject-digest: ${{ steps.redis.outputs.digest }}
           push-to-registry: true
+      - name: Build PostgreSQL with the Debian security updates on both platforms
+        if: needs.metadata.outputs.managed_postgres == 'true'
+        id: postgres
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: docker/production
+          file: docker/production/postgres.Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ghcr.io/scanix/gaeld-postgres:candidate-${{ needs.metadata.outputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
+          provenance: mode=max
+          sbom: true
+      - name: Sign PostgreSQL provenance with the release workflow identity
+        if: needs.metadata.outputs.managed_postgres == 'true'
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-name: ghcr.io/scanix/gaeld-postgres
+          subject-digest: ${{ steps.postgres.outputs.digest }}
+          push-to-registry: true
       - name: Build immutable multiarch application with SBOM and provenance
         id: app
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -169,7 +191,7 @@ jobs:
         env:
           APP_DIGEST: ${{ steps.app.outputs.digest }}
           WEB_DIGEST: ${{ steps.web.outputs.digest }}
-          POSTGRES_DIGEST: ${{ steps.databases.outputs.postgres }}
+          POSTGRES_DIGEST: ${{ steps.postgres.outputs.digest || steps.databases.outputs.postgres }}
           REDIS_DIGEST: ${{ steps.redis.outputs.digest || steps.databases.outputs.redis }}
           RELEASE_VERSION: ${{ needs.metadata.outputs.version }}
         run: |

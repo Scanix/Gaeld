@@ -145,6 +145,10 @@ def main():
     }
     repositories = {role: reference.split("@")[0] for role, reference in images.items()}
     managed_redis = repositories["redis"] == "ghcr.io/scanix/gaeld-redis"
+    managed_postgres = repositories["postgres"] == "ghcr.io/scanix/gaeld-postgres"
+    if managed_postgres:
+        manifest["postgres_distribution"] = "gaeld"
+        repositories["postgres"] = "docker.io/library/postgres"
     if managed_redis:
         manifest["redis_distribution"] = "gaeld"
         repositories["redis"] = "docker.io/library/redis"
@@ -172,6 +176,7 @@ def main():
             "release_origin": origin,
             "release_key_sha256": digest(pub),
             "images": repositories,
+            **({"managed_postgres_repository": "ghcr.io/scanix/gaeld-postgres"} if managed_postgres else {}),
             **({"managed_redis_repository": "ghcr.io/scanix/gaeld-redis"} if managed_redis else {}),
         },
     )
