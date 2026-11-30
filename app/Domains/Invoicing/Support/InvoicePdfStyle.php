@@ -14,6 +14,8 @@ final class InvoicePdfStyle
 
     public const MARGIN_RIGHT = 15;
 
+    public const CONTENT_BOTTOM_MARGIN = 17;
+
     // Column widths (in mm)
     public const COL_DESCRIPTION = 80;
 

@@ -104,6 +104,32 @@ class GenerateQrInvoicePdfActionTest extends TestCase
         $this->assertGreaterThan(2000, strlen($pdf), 'Rendered PDF should contain the invoice content + QR payment slip pages');
     }
 
+    public function test_footer_gets_real_page_numbers_and_skips_the_qr_payment_page(): void
+    {
+        $invoice = $this->makeInvoice('INV-PDF-PAGES');
+        $line = $invoice->lines->sole();
+        for ($number = 1; $number <= 45; $number++) {
+            $line->replicate()->fill(['description' => "Page test line {$number}"])->save();
+        }
+        $invoice->unsetRelation('lines');
+
+        $pdf = app(GenerateQrInvoicePdfAction::class)->execute($invoice, $this->org, 'en');
+        $pageCount = preg_match_all('/\/Type\s*\/Page\b/', $pdf);
+        $this->assertGreaterThan(2, $pageCount);
+
+        preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s', $pdf, $streams);
+        $numbers = [];
+        foreach ($streams[1] as $stream) {
+            $contents = @gzuncompress($stream);
+            if ($contents !== false) {
+                preg_match_all('/\((\d+\/\d+)\)\s*Tj/', $contents, $labels);
+                array_push($numbers, ...$labels[1]);
+            }
+        }
+
+        $this->assertSame(array_map(fn (int $page): string => "{$page}/{$pageCount}", range(1, $pageCount - 1)), $numbers);
+    }
+
     public function test_renders_the_qr_payment_slip_from_the_public_directory(): void
     {
         // Without a debtor address the payment slip prints placeholder corner

@@ -148,6 +148,7 @@ const invoiceForm = useForm({
   invoice_header_text: props.organization.invoice_header_text || '',
   invoice_footer_text: props.organization.invoice_footer_text || '',
   default_invoice_notes: props.organization.default_invoice_notes || '',
+  invoice_show_branding: props.organization.invoice_show_branding ?? true,
 })
 
 function submitInvoice() {
@@ -668,6 +669,19 @@ const businessTypeOptions = [
                 :placeholder="t('settings_default_invoice_notes_placeholder')"
                 :error="invoiceForm.errors.default_invoice_notes"
               />
+
+              <div class="flex items-start gap-3">
+                <input
+                  id="invoice_show_branding"
+                  v-model="invoiceForm.invoice_show_branding"
+                  type="checkbox"
+                  class="mt-0.5 h-4 w-4 rounded border-[hsl(var(--input))] text-[hsl(var(--primary))] focus:ring-[hsl(var(--ring))]"
+                >
+                <div>
+                  <label for="invoice_show_branding" class="text-sm font-medium">{{ t('settings_invoice_show_branding') }}</label>
+                  <p class="text-xs text-[hsl(var(--muted-foreground))]">{{ t('settings_invoice_show_branding_desc') }}</p>
+                </div>
+              </div>
 
               <div class="rounded-md border border-[hsl(var(--border))] bg-[hsl(var(--muted)/0.3)] p-3 text-sm">
                 <p class="font-medium">{{ t('qr_iban_moved_title') }}</p>

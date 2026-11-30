@@ -1708,6 +1708,8 @@ return [
     'settings_invoice_header_placeholder' => 'p.ex. Merci de votre confiance.',
     'settings_invoice_footer' => 'Pied de page',
     'settings_invoice_footer_placeholder' => 'p.ex. Règlement à 30 jours. Coordonnées bancaires : …',
+    'settings_invoice_show_branding' => 'Afficher « © Gäld » dans le pied de page du PDF',
+    'settings_invoice_show_branding_desc' => 'Imprime une petite mention Gäld à côté du numéro de page sur les factures PDF.',
     'settings_default_invoice_notes' => 'Notes par défaut sur la facture',
     'settings_default_invoice_notes_placeholder' => 'p.ex. Merci pour votre collaboration.',
     'qr_iban' => 'QR-IBAN',

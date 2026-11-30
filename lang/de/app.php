@@ -1592,6 +1592,8 @@ return [
     'settings_invoice_header_placeholder' => 'z.B. Herzlichen Dank für Ihr Vertrauen.',
     'settings_invoice_footer' => 'Fusszeile',
     'settings_invoice_footer_placeholder' => 'z.B. Zahlung innerhalb 30 Tagen. Bankverbindung: …',
+    'settings_invoice_show_branding' => '«© Gäld» in der PDF-Fusszeile anzeigen',
+    'settings_invoice_show_branding_desc' => 'Druckt neben der Seitenzahl einen kleinen Gäld-Hinweis auf Rechnungs-PDFs.',
     'settings_default_invoice_notes' => 'Standard-Rechnungsnotiz',
     'settings_default_invoice_notes_placeholder' => 'z.B. Vielen Dank für die Zusammenarbeit.',
     'qr_iban' => 'QR-IBAN',

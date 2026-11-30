@@ -218,9 +218,8 @@ class InvoicePdfRenderer
         return $height;
     }
 
-    public function renderLineItems(TCPDF $tcpdf, Invoice $invoice): void
+    private function renderLineItemHeadings(TCPDF $tcpdf): void
     {
-        // Table header
         $tcpdf->SetFont('Helvetica', 'B', InvoicePdfStyle::FONT_TABLE_HEADER);
         $tcpdf->SetFillColor(...InvoicePdfStyle::COLOR_FILL);
         $tcpdf->Cell(InvoicePdfStyle::COL_DESCRIPTION, 6, $this->t('pdf_description'), 0, 0, 'L', true);
@@ -228,9 +227,13 @@ class InvoicePdfRenderer
         $tcpdf->Cell(InvoicePdfStyle::COL_UNIT_PRICE, 6, $this->t('pdf_unit_price'), 0, 0, 'R', true);
         $tcpdf->Cell(InvoicePdfStyle::COL_VAT, 6, $this->t('pdf_vat'), 0, 0, 'R', true);
         $tcpdf->Cell(InvoicePdfStyle::COL_AMOUNT, 6, $this->t('pdf_amount'), 0, 1, 'R', true);
-
-        // Lines
         $tcpdf->SetFont('Helvetica', '', InvoicePdfStyle::FONT_TABLE_ROW);
+    }
+
+    public function renderLineItems(TCPDF $tcpdf, Invoice $invoice): void
+    {
+        $this->renderLineItemHeadings($tcpdf);
+
         foreach ($invoice->lines as $line) {
             if ($line->type === InvoiceLineType::Discount && $line->discount_type === 'percentage') {
                 $lineTotal = '-'.$line->amount;
@@ -251,6 +254,11 @@ class InvoicePdfRenderer
             $rowY = $tcpdf->GetY();
             $lineCount = max(1, $tcpdf->getNumLines($descText, InvoicePdfStyle::COL_DESCRIPTION));
             $rowHeight = max(5.0, $lineCount * 4.0);
+            if ($rowY + $rowHeight > $tcpdf->getPageHeight() - $tcpdf->getBreakMargin()) {
+                $tcpdf->AddPage();
+                $this->renderLineItemHeadings($tcpdf);
+                $rowY = $tcpdf->GetY();
+            }
 
             $tcpdf->MultiCell(InvoicePdfStyle::COL_DESCRIPTION, 4, $descText, 0, 'L', false, 0);
             $tcpdf->SetXY(InvoicePdfStyle::MARGIN_LEFT + InvoicePdfStyle::COL_DESCRIPTION, $rowY);
@@ -423,7 +431,8 @@ class InvoicePdfRenderer
         return (string) ($invoice->number ?? '');
     }
 
-    public function renderFooter(TCPDF $tcpdf): void
+    /** Draw an optional Gäld credit and the page number. */
+    public function renderFooter(TCPDF $tcpdf, Organization $organization, int $page, int $totalPages): void
     {
         $footerY = $tcpdf->getPageHeight() - 12;
 
@@ -438,8 +447,8 @@ class InvoicePdfRenderer
         $tcpdf->SetXY(InvoicePdfStyle::MARGIN_LEFT, $footerY);
         $tcpdf->SetFont('Helvetica', '', 7);
         $tcpdf->SetTextColor(...InvoicePdfStyle::COLOR_LIGHT);
-        $tcpdf->Cell(70, 4, '© '.now()->year.' Gäld', 0, 0, 'L');
-        $tcpdf->Cell(InvoicePdfStyle::COL_TOTAL_WIDTH - 70, 4, $tcpdf->getAliasNumPage().'/'.$tcpdf->getAliasNbPages(), 0, 1, 'R');
+        $tcpdf->Cell(70, 4, $organization->invoice_show_branding ? '© '.now()->year.' Gäld' : '', 0, 0, 'L');
+        $tcpdf->Cell(InvoicePdfStyle::COL_TOTAL_WIDTH - 70, 4, $page.'/'.$totalPages, 0, 1, 'R');
         $tcpdf->SetTextColor(...InvoicePdfStyle::COLOR_BLACK);
         $tcpdf->SetLineWidth(0.2);
     }
