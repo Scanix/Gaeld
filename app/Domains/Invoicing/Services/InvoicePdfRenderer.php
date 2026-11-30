@@ -321,7 +321,8 @@ class InvoicePdfRenderer
 
         $beneficiary = (string) ($organization->legal_name ?? $organization->name);
         $reference = $this->bankTransferReference($invoice);
-        $showEpcQr = EpcQrPayload::supports($iban, $currency, $amount);
+        $epcQrPayload = $this->epcQrPayload($invoice, $organization, $bankAccount, $iban);
+        $showEpcQr = $epcQrPayload !== null;
 
         $rows = array_filter([
             [$this->t('pdf_beneficiary'), $beneficiary],
@@ -366,7 +367,7 @@ class InvoicePdfRenderer
 
         if ($showEpcQr) {
             $tcpdf->write2DBarcode(
-                EpcQrPayload::build($beneficiary, $iban, $bankAccount?->bic, $amount, $reference),
+                $epcQrPayload,
                 'QRCODE,M',
                 InvoicePdfStyle::MARGIN_LEFT + InvoicePdfStyle::COL_TOTAL_WIDTH - InvoicePdfStyle::EPC_QR_SIZE,
                 $blockY + 4,
@@ -379,6 +380,30 @@ class InvoicePdfRenderer
             $tcpdf->Cell(InvoicePdfStyle::COL_TOTAL_WIDTH, 4, $this->t('pdf_epc_qr_hint'), 0, 1, 'R');
             $tcpdf->SetTextColor(...InvoicePdfStyle::COLOR_BLACK);
         }
+    }
+
+    /**
+     * EPC QR code ("GiroCode") payload for a SEPA EUR transfer to the given
+     * IBAN, or null when the transfer cannot be expressed as an EPC QR code.
+     */
+    public function epcQrPayload(Invoice $invoice, Organization $organization, ?BankAccount $bankAccount, string $iban): ?string
+    {
+        $total = (string) $invoice->total;
+        if (! is_numeric($total)) {
+            return null;
+        }
+        $amount = bcadd($total, '0', 2);
+        if (! EpcQrPayload::supports($iban, (string) ($invoice->currency ?: 'CHF'), $amount)) {
+            return null;
+        }
+
+        return EpcQrPayload::build(
+            (string) ($organization->legal_name ?? $organization->name),
+            $iban,
+            $bankAccount?->bic,
+            $amount,
+            $this->bankTransferReference($invoice),
+        );
     }
 
     /**

@@ -40,6 +40,7 @@ class InvoiceAccountingService
         private LedgerQueryService $ledgerQuery,
         private VatPeriodLockService $vatPeriodLocks,
         private CurrencyConversionService $currencies,
+        private InvoiceBankAccountResolver $bankAccountResolver,
     ) {}
 
     /**
@@ -166,6 +167,7 @@ class InvoiceAccountingService
             $invoice->update([
                 'status' => InvoiceStatus::Sent,
                 'journal_entry_id' => $journalEntry->id,
+                'bank_account_id' => $this->bankAccountResolver->accountIdToPinOnIssue($invoice, $invoice->organization),
             ]);
 
             $this->webhooks->dispatchInvoice($invoice, WebhookEvent::InvoiceFinalized);

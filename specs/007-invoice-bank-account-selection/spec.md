@@ -83,6 +83,14 @@ combination the PDF must still be generated.
 - **FR-006**: The EPC QR payload follows EPC069-12 version 002 and is only
   printed for EUR amounts between 0.01 and 999 999 999.99 to SEPA IBANs.
 - **FR-007**: Deleting a bank account sets the references to null (automatic).
+- **FR-008**: A bank transfer always prints the account's regular IBAN, in the
+  details and in the EPC QR code. A QR-IBAN is only used on a Swiss QR-bill;
+  an account whose regular IBAN is outside CH/LI is paid by bank transfer even
+  when it also stores a QR-IBAN.
+- **FR-009**: When an invoice is issued, the resolved account is stored on the
+  invoice. Later changes to the customer or organization default, or archiving
+  the account, do not change the payment details of an issued invoice. Drafts
+  keep following the automatic resolution.
 
 ## Out of Scope
 

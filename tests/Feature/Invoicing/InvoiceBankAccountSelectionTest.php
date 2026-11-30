@@ -2,6 +2,9 @@
 
 namespace Tests\Feature\Invoicing;
 
+use App\Domains\Accounting\Enums\AccountType;
+use App\Domains\Accounting\Models\Account;
+use App\Domains\Accounting\Models\ExchangeRate;
 use App\Domains\Banking\Models\BankAccount;
 use App\Domains\Contacts\Models\Contact;
 use App\Domains\Invoicing\Actions\GenerateQrInvoicePdfAction;
@@ -147,6 +150,77 @@ class InvoiceBankAccountSelectionTest extends TestCase
         $this->assertStringStartsWith('%PDF-', $pdf);
     }
 
+    public function test_eur_bank_transfer_uses_the_regular_iban_when_the_account_also_has_a_qr_iban(): void
+    {
+        $account = $this->account('Sparkasse EUR', 'EUR', [
+            'iban' => 'DE89370400440532013000',
+            'qr_iban' => 'CH4431999123000889012',
+            'bic' => 'COBADEFFXXX',
+        ]);
+        $invoice = $this->invoice('EUR', ['bank_account_id' => $account->id], withLine: true);
+
+        $this->assertSame(InvoicePaymentSlip::BankTransfer, $this->resolver()->paymentSlip($invoice));
+        $this->assertSame('DE89370400440532013000', $this->resolver()->paymentIban($invoice));
+
+        $epcPayload = app(InvoicePdfRenderer::class)
+            ->epcQrPayload($invoice, $this->organization, $account, $this->resolver()->paymentIban($invoice));
+        $this->assertNotNull($epcPayload);
+        $this->assertSame('DE89370400440532013000', explode("\n", $epcPayload)[6]);
+        $this->assertStringNotContainsString('CH4431999123000889012', $epcPayload);
+
+        $text = $this->downloadPdfText($invoice);
+        $this->assertStringContainsString('DE89 3704 0044 0532 0130 00', $text);
+        $this->assertStringNotContainsString('CH44 3199 9123 0008 8901 2', $text);
+    }
+
+    public function test_issued_invoice_keeps_its_payment_details_after_the_customer_default_changes(): void
+    {
+        $this->createLedgerAccounts();
+        $this->customer->update(['default_bank_account_id' => $this->eurAccount->id]);
+        $invoice = $this->invoice('EUR', ['status' => InvoiceStatus::Draft], withLine: true);
+
+        $this->actAsOrg()->post(route('invoices.finalize', $invoice))->assertSessionHasNoErrors();
+        $invoice->refresh();
+        $this->assertSame(InvoiceStatus::Sent, $invoice->status);
+        $this->assertSame($this->eurAccount->id, $invoice->bank_account_id);
+        $this->assertStringContainsString('LT12 3250 0123 4567 8901', $this->downloadPdfText($invoice));
+
+        $otherEurAccount = $this->account('Wise EUR', 'EUR', ['iban' => 'BE68539007547034']);
+        $this->customer->update(['default_bank_account_id' => $otherEurAccount->id]);
+        $this->eurAccount->delete();
+
+        $text = $this->downloadPdfText($invoice->fresh());
+        $this->assertStringContainsString('LT12 3250 0123 4567 8901', $text);
+        $this->assertStringNotContainsString('BE68 5390 0754 7034', $text);
+    }
+
+    public function test_issued_invoice_keeps_its_payment_details_after_the_organization_default_changes(): void
+    {
+        $this->createLedgerAccounts();
+        $invoice = $this->invoice('CHF', ['status' => InvoiceStatus::Draft], withLine: true);
+
+        $this->actAsOrg()->post(route('invoices.finalize', $invoice))->assertSessionHasNoErrors();
+        $this->assertSame($this->chfAccount->id, $invoice->refresh()->bank_account_id);
+        $this->assertStringContainsString('CH93 0076 2011 6238 5295 7', $this->downloadPdfText($invoice));
+
+        $this->chfAccount->update(['is_default_for_invoicing' => false]);
+        $this->account('PostFinance CHF', 'CHF', ['iban' => 'CH5604835012345678009', 'is_default_for_invoicing' => true]);
+
+        $text = $this->downloadPdfText($invoice->fresh());
+        $this->assertStringContainsString('CH93 0076 2011 6238 5295 7', $text);
+        $this->assertStringNotContainsString('CH56 0483 5012 3456 7800 9', $text);
+    }
+
+    public function test_draft_invoice_follows_the_current_default(): void
+    {
+        $invoice = $this->invoice('CHF', ['status' => InvoiceStatus::Draft]);
+        $this->chfAccount->update(['is_default_for_invoicing' => false]);
+        $postFinance = $this->account('PostFinance CHF', 'CHF', ['iban' => 'CH5604835012345678009', 'is_default_for_invoicing' => true]);
+
+        $this->assertNull($invoice->bank_account_id);
+        $this->assertTrue($this->resolver()->resolve($invoice)->is($postFinance));
+    }
+
     public function test_invoice_can_be_created_with_a_bank_account(): void
     {
         $this->actAsOrg()->post(route('invoices.store'), [
@@ -222,6 +296,49 @@ class InvoiceBankAccountSelectionTest extends TestCase
             'name' => 'Client GmbH',
             'default_bank_account_id' => $foreign->id,
         ])->assertSessionHasErrors('default_bank_account_id');
+    }
+
+    /** Downloads the invoice PDF and returns the text drawn on its pages. */
+    private function downloadPdfText(Invoice $invoice): string
+    {
+        $response = $this->actAsOrg()->get(route('invoices.qr-pdf', $invoice));
+        $response->assertOk();
+        $pdf = (string) $response->getContent();
+        $this->assertStringStartsWith('%PDF-', $pdf);
+
+        preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s', $pdf, $streams);
+        $text = '';
+        foreach ($streams[1] as $stream) {
+            $content = @gzuncompress($stream);
+            if ($content === false) {
+                continue;
+            }
+            preg_match_all('/\((.*?)(?<!\\\\)\)\s*Tj/s', $content, $strings);
+            $text .= implode(' ', $strings[1]).' ';
+        }
+
+        return $text;
+    }
+
+    private function createLedgerAccounts(): void
+    {
+        foreach ([['1100', 'Accounts Receivable', AccountType::Asset], ['3000', 'Revenue', AccountType::Revenue]] as [$code, $name, $type]) {
+            Account::create([
+                'organization_id' => $this->organization->id,
+                'code' => $code,
+                'name' => $name,
+                'type' => $type->value,
+            ]);
+        }
+
+        ExchangeRate::create([
+            'organization_id' => $this->organization->id,
+            'currency_from' => 'EUR',
+            'currency_to' => 'CHF',
+            'rate' => '0.94000000',
+            'date' => '2026-11-01',
+            'source' => 'manual',
+        ]);
     }
 
     private function resolver(): InvoiceBankAccountResolver
