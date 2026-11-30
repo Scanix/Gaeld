@@ -13,7 +13,15 @@ from verify_adoption_receipt import verify as verify_adoption_receipt
 
 
 RELEASE_PUBLIC_KEY = Path(__file__).resolve().parents[2] / 'docs/keys/release.pub'
-PRESERVATION_BASELINES = ['3.12.0', '3.12.1']
+PRESERVATION_BASELINES = ['3.12.0', '3.12.1', '3.12.2', '3.12.3']
+LEGACY_PRESERVATION_BASELINES = PRESERVATION_BASELINES[:2]
+
+
+def preservation_paths(version):
+    candidate = re.fullmatch(r'3\.13\.0-rc\.([1-9][0-9]*)', version)
+    if candidate and int(candidate[1]) <= 12:
+        return (['3.12.0'], LEGACY_PRESERVATION_BASELINES)
+    return (PRESERVATION_BASELINES,)
 
 
 def sha256(path):
@@ -49,7 +57,7 @@ def verify_archive_upgrade(args, allowed, images, ee):
     baselines = {
         '3.12.0': ['3.11.0'],
         '3.12.1': ['3.11.0', '3.12.0'],
-        '3.13.0': ['3.12.0'] if allowed == ['3.12.0'] else PRESERVATION_BASELINES,
+        '3.13.0': allowed if allowed in preservation_paths(args.version) else PRESERVATION_BASELINES,
     }[stage]
     if allowed != baselines or not ee:
         raise ValueError('Archive packages require the qualified predecessor releases and a verified EE pair.')
@@ -61,7 +69,7 @@ def verify_archive_upgrade(args, allowed, images, ee):
     if len(baselines) > 1:
         paths = receipt.get('archive_paths')
         if not isinstance(paths, dict) or set(paths) != set(baselines):
-            raise ValueError('Qualification requires both published upgrade paths.')
+            raise ValueError('Qualification requires all published upgrade paths.')
     else:
         paths = {baselines[0]: receipt}
     manifests = args.baseline_manifest
@@ -125,12 +133,12 @@ HOSTED_CHECKS = ('tenant_enrollment', 'clock_failure', 'key_rotation_and_revocat
 def verify_preservation_candidate(args, allowed, images, ee):
     if not re.fullmatch(r'3\.13\.0-rc\.[1-9][0-9]*', args.version):
         raise ValueError('The preservation profile is in qualification. Stable publication requires provider, operational and accounting/legal approval.')
-    if allowed not in (['3.12.0'], PRESERVATION_BASELINES) or not ee or not args.ee_receipt:
+    if allowed not in preservation_paths(args.version) or not ee or not args.ee_receipt:
         raise ValueError('Preservation qualification requires the archive predecessor and the signed exact EE pair.')
     receipt = json.loads(Path(args.ee_receipt).read_text())
     if receipt.get('source_sha256') != sha256(args.source) or receipt.get('candidate_images') != images:
         raise ValueError('Preservation qualification must cover the selected source artifact and images.')
-    if allowed == PRESERVATION_BASELINES:
+    if len(allowed) > 1:
         verify_archive_upgrade(args, allowed, images, ee)
     proof = receipt.get('preservation_qualification', {})
     previous = subprocess.check_output(['git', 'rev-parse', 'refs/tags/v3.12.0^{commit}'], text=True).strip()
@@ -153,7 +161,11 @@ def verify_preservation_acceptance(args, allowed, images, ee):
         raise ValueError('Stable publication requires Gäld hosted provider acceptance.')
 
     verify_archive_upgrade(args, allowed, images, ee)
-    if proof.get('baseline_commit') != json.loads(Path(args.baseline_manifest[0]).read_text())['commit']:
+    predecessors = {
+        version: json.loads(Path(manifest).read_text())['commit']
+        for version, manifest in zip(allowed, args.baseline_manifest, strict=True)
+    }
+    if proof.get('baseline_commit') != predecessors[allowed[0]] or proof.get('baseline_commits') != predecessors:
         raise ValueError('Preservation acceptance has a different predecessor.')
     rc = proof.get('released_candidate', '')
     if not re.fullmatch(r'3\.13\.0-rc\.[1-9][0-9]*', rc):

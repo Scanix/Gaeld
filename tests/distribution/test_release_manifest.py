@@ -9,22 +9,22 @@ import unittest
 BUILDER = Path(__file__).resolve().parents[2] / 'scripts/distribution/release_manifest.py'
 sys.path.insert(0, str(BUILDER.parent))
 from adopt import SAIL_RELEASES
-from release_manifest import (HOSTED_CHECKS, PRESERVATION_CHECKS, main, verify_archive_upgrade,
+from release_manifest import (HOSTED_CHECKS, PRESERVATION_BASELINES, PRESERVATION_CHECKS, main, verify_archive_upgrade,
                               verify_preservation_acceptance, verify_preservation_candidate)
 from unittest.mock import patch
 from verify_adoption_receipt import CHECKS, sha256
 
 
 class ReleaseManifestTest(unittest.TestCase):
-    def test_preservation_patch_predecessor_requires_both_signed_manifests_and_both_edition_paths(self):
+    def test_new_preservation_candidate_requires_every_signed_patch_and_both_editions(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / 'archive.tar.gz'
             source.write_bytes(b'qualification')
             receipt = root / 'acceptance.json'
             pair = ['2.10.2']
-            baselines = ['3.12.0', '3.12.1']
-            args = SimpleNamespace(version='3.13.0-rc.10', commit='c' * 40, source=source,
+            baselines = PRESERVATION_BASELINES
+            args = SimpleNamespace(version='3.13.0-rc.13', commit='c' * 40, source=source,
                                    ee_receipt=receipt, ee_receipt_signature='receipt.sig', ee_receipt_key='key',
                                    baseline_manifest=[root / version / 'release.json' for version in baselines])
             paths = {version: {'baseline_version': version} for version in baselines}
@@ -43,10 +43,12 @@ class ReleaseManifestTest(unittest.TestCase):
                 args.baseline_manifest.pop()
                 with self.assertRaisesRegex(ValueError, 'every supported upgrade path'):
                     verify_preservation_candidate(args, baselines, {}, pair)
-                paths.pop('3.12.1')
+                paths.pop('3.12.3')
                 receipt.write_text(json.dumps(record))
-                with self.assertRaisesRegex(ValueError, 'both published upgrade paths'):
+                with self.assertRaisesRegex(ValueError, 'all published upgrade paths'):
                     verify_preservation_candidate(args, baselines, {}, pair)
+                with self.assertRaisesRegex(ValueError, 'archive predecessor'):
+                    verify_preservation_candidate(args, ['3.12.0', '3.12.1'], {}, pair)
 
     def test_preservation_qualification_excludes_stable_and_requires_independent_recovery(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -77,17 +79,23 @@ class ReleaseManifestTest(unittest.TestCase):
             source = root / 'source.tar.gz'
             source.write_bytes(b'stable test fixture')
             previous, current = 'a' * 40, 'b' * 40
-            baseline = root / 'release.json'
-            baseline.write_text(json.dumps({'version': '3.12.0', 'edition': 'ce', 'commit': previous,
-                                            'source': {'sha256': 'd' * 64}, 'images': {'app': 'previous'}}))
+            baselines = PRESERVATION_BASELINES
+            predecessor_commits = dict(zip(baselines, [previous, 'c' * 40, 'd' * 40, 'e' * 40], strict=True))
             key, public = root / 'fixture.key', root / 'fixture.pub'
             subprocess.run(['openssl', 'genpkey', '-algorithm', 'ED25519', '-out', key], check=True)
             subprocess.run(['openssl', 'pkey', '-in', key, '-pubout', '-out', public], check=True)
-            subprocess.run(['openssl', 'pkeyutl', '-sign', '-inkey', key, '-rawin', '-in', baseline,
-                            '-out', root / 'release.json.sig'], check=True)
+            manifests = []
+            for version, commit in predecessor_commits.items():
+                baseline = root / version / 'release.json'
+                baseline.parent.mkdir()
+                baseline.write_text(json.dumps({'version': version, 'edition': 'ce', 'commit': commit,
+                                                'source': {'sha256': 'd' * 64}, 'images': {'app': 'previous'}}))
+                subprocess.run(['openssl', 'pkeyutl', '-sign', '-inkey', key, '-rawin', '-in', baseline,
+                                '-out', baseline.with_suffix('.json.sig')], check=True)
+                manifests.append(baseline)
             target = root / 'receipt.json'
             args = SimpleNamespace(version='3.13.0', commit=current, source=source, ee_receipt=target,
-                                   ee_receipt_signature='fixture', ee_receipt_key='fixture', baseline_manifest=[baseline])
+                                   ee_receipt_signature='fixture', ee_receipt_key='fixture', baseline_manifest=manifests)
             checks = dict.fromkeys(('capture', 'deduplication', 'missing_source_incident', 'retry', 'export',
                                     'access_controls', 'existing_rows_unchanged', 'existing_files_unchanged',
                                     'recovery_rows_unchanged', 'recovery_files_unchanged'), True)
@@ -95,27 +103,35 @@ class ReleaseManifestTest(unittest.TestCase):
                    'candidate_commit': current, 'checks': checks}
             package = {'version': '2.10.2', 'commit': 'c' * 40, 'content_sha256': 'd' * 64}
             proof = {'profile': 'gaeld-sealed-package/1.0.0', 'provider': 'gaeld-hosted', 'qualification_only': False,
-                     'status': 'passed', 'baseline_commit': previous, 'released_candidate': '3.13.0-rc.6',
+                     'status': 'passed', 'baseline_commit': previous, 'baseline_commits': predecessor_commits,
+                     'released_candidate': '3.13.0-rc.13',
                      'evidence_sha256': 'e' * 64, 'provider_profile_sha256': 'f' * 64,
                      'checks': dict.fromkeys(PRESERVATION_CHECKS + HOSTED_CHECKS, True),
                      'signoffs': {role: 'a' * 64 for role in ('operations', 'accounting', 'legal')}}
             images = {key: reference + '@sha256:' + 'e' * 64 for key, reference in
                       {'app': 'ghcr.io/scanix/gaeld', 'web': 'ghcr.io/scanix/gaeld-web',
                        'postgres': 'docker.io/library/postgres', 'redis': 'ghcr.io/scanix/gaeld-redis'}.items()}
+            paths = {}
+            for version, commit in predecessor_commits.items():
+                edition_row = dict(row, baseline_version=version, baseline_commit=commit)
+                paths[version] = {
+                    'baseline_source_sha256': 'd' * 64, 'baseline_images': {'app': 'previous'},
+                    'archive_upgrades': [dict(edition_row, edition='CE'), dict(
+                        edition_row, edition='EE', ee_version=package['version'], ee_commit=package['commit'],
+                        ee_content_sha256=package['content_sha256'])],
+                }
             receipt = {'ce_commit': current, 'ce_version': '3.13.0', 'boundary_contract': '1.0.0',
                        'status': 'passed', 'ee_versions': [package['version']],
                        'source_sha256': sha256(source), 'candidate_images': images,
-                       'baseline_source_sha256': 'd' * 64, 'baseline_images': {'app': 'previous'},
-                       'ee_packages': [package], 'archive_upgrades': [dict(row, edition='CE'), dict(
-                           row, edition='EE', ee_version=package['version'], ee_commit=package['commit'],
-                           ee_content_sha256=package['content_sha256'])], 'preservation_acceptance': proof}
+                       'ee_packages': [package], 'archive_paths': paths, 'preservation_acceptance': proof}
 
             def verify(data):
                 target.write_text(json.dumps(data))
-                verify_preservation_acceptance(args, ['3.12.0'], images, [package['version']])
+                verify_preservation_acceptance(args, baselines, images, [package['version']])
 
             def commit_for_tag(argv, **kwargs):
-                return previous if argv[-1] == 'refs/tags/v3.12.0^{commit}' else current
+                version = argv[-1].removeprefix('refs/tags/v').removesuffix('^{commit}')
+                return predecessor_commits.get(version, current)
 
             with (patch('release_manifest.subprocess.check_output', side_effect=commit_for_tag),
                   patch('release_manifest.RELEASE_PUBLIC_KEY', public),
@@ -128,9 +144,11 @@ class ReleaseManifestTest(unittest.TestCase):
                 manifest = root / 'stable-manifest.json'
                 cli = [str(BUILDER), '--version', args.version, '--commit', args.commit, '--source', str(source),
                        '--provenance', str(source), '--sbom', str(source), '--output', str(manifest),
-                       '--compatible-ee-versions', json.dumps([package['version']]), '--allowed-from', '["3.12.0"]',
+                       '--compatible-ee-versions', json.dumps([package['version']]), '--allowed-from', json.dumps(baselines),
                        '--ee-receipt', str(target), '--ee-receipt-key', str(public),
-                       '--ee-receipt-signature', str(signature), '--baseline-manifest', str(baseline)]
+                       '--ee-receipt-signature', str(signature)]
+                for baseline in manifests:
+                    cli.extend(['--baseline-manifest', str(baseline)])
                 for role in images:
                     cli.extend(['--' + role + '-digest', 'sha256:' + 'e' * 64])
                 with patch.object(sys, 'argv', cli):
@@ -139,24 +157,30 @@ class ReleaseManifestTest(unittest.TestCase):
                     target.write_bytes(target.read_bytes() + b' ')
                     with self.assertRaises(subprocess.CalledProcessError):
                         main()
+                first = paths[baselines[0]]
                 cases = [
                     (dict(receipt, preservation_acceptance=None), 'hosted provider'),
                     (dict(receipt, preservation_acceptance=dict(proof, qualification_only=True)), 'hosted provider'),
                     (dict(receipt, preservation_acceptance=dict(proof, signoffs={'operations': 'a' * 64})), 'sign-offs'),
                     (dict(receipt, preservation_acceptance=dict(proof, checks=dict(proof['checks'], latest_renewal=False))), 'incomplete'),
-                    (dict(receipt, baseline_source_sha256='e' * 64), 'signed predecessor'),
-                    (dict(receipt, archive_upgrades=[dict(row, edition='CE', candidate_commit='d' * 40),
-                                                     receipt['archive_upgrades'][1]]), 'preservation build'),
-                    (dict(receipt, archive_upgrades=[dict(row, edition='CE')]), 'missing an exact'),
+                    (dict(receipt, archive_paths={**paths, baselines[0]: dict(first, baseline_source_sha256='e' * 64)}), 'signed predecessor'),
+                    (dict(receipt, archive_paths={**paths, baselines[0]: dict(first, archive_upgrades=[
+                        dict(row, edition='CE', candidate_commit='d' * 40), first['archive_upgrades'][1]])}), 'preservation build'),
+                    (dict(receipt, archive_paths={**paths, baselines[0]: dict(first, archive_upgrades=[dict(row, edition='CE')])}), 'missing an exact'),
+                    (dict(receipt, archive_paths={version: path for version, path in paths.items() if version != '3.12.3'}), 'all published'),
+                    (dict(receipt, preservation_acceptance=dict(proof, baseline_commits={'3.12.0': previous})), 'different predecessor'),
                     (dict(receipt, source_sha256='0' * 64), 'exact source'),
                     (dict(receipt, candidate_images={'app': 'different'}), 'exact source'),
                 ]
                 for data, message in cases:
                     with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
                         verify(data)
-                with (patch('release_manifest.subprocess.check_output', side_effect=[previous, 'c' * 40]),
+                with (patch('release_manifest.subprocess.check_output', side_effect=[*predecessor_commits.values(), 'c' * 40]),
                       self.assertRaisesRegex(ValueError, 'stable source commit')):
                     verify(receipt)
+                target.write_text(json.dumps(receipt))
+                with self.assertRaisesRegex(ValueError, 'qualified predecessor'):
+                    verify_preservation_acceptance(args, ['3.12.0'], images, [package['version']])
                 baseline.write_bytes(baseline.read_bytes() + b' ')
                 with self.assertRaises(subprocess.CalledProcessError):
                     verify(receipt)
@@ -270,7 +294,7 @@ class ReleaseManifestTest(unittest.TestCase):
                     verify()
                 args.baseline_manifest.reverse()
                 del report['archive_paths']['3.11.0']
-                with self.assertRaisesRegex(ValueError, 'both published'):
+                with self.assertRaisesRegex(ValueError, 'all published'):
                     verify()
 
     def test_requires_attestations_and_exact_ee_acceptance_before_declaring_compatibility(self):
