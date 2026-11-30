@@ -25,6 +25,7 @@
         "spatie/laravel-permission": "^8.3",
         "sprain/swiss-qr-bill": "^5.3",
         "stripe/stripe-php": "^23.1",
+        "symfony/intl": "^8.0",
         "tecnickcom/tcpdf": "^7.0"
     },
     "require-dev": {

@@ -82,9 +82,10 @@ class GenerateQrInvoicePdfAction
     {
         $currentPage = $tcpdf->getPage();
         $totalPages = $tcpdf->getNumPages();
+        $bankAccount = $organization->defaultInvoicingBankAccount();
         for ($page = 1; $page <= $contentPages; $page++) {
             $tcpdf->setPage($page);
-            $this->pdfRenderer->renderFooter($tcpdf, $organization, $page, $totalPages);
+            $this->pdfRenderer->renderFooter($tcpdf, $organization, $page, $totalPages, $bankAccount);
         }
         $tcpdf->setPage($currentPage);
     }
