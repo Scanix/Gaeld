@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Organizations;
 
+use App\Domains\Invoicing\Enums\InvoicePdfTemplate;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 use Tests\Traits\WithAuthenticatedOrganization;
@@ -60,5 +61,24 @@ class InvoiceBrandingSettingTest extends TestCase
         $this->actAsOrg()->put(route('settings.invoice'), ['invoice_footer_text' => null])
             ->assertSessionHasNoErrors();
         $this->assertNull($this->organization->fresh()->invoice_footer_text);
+    }
+
+    public function test_template_and_contact_details_are_saved(): void
+    {
+        $this->setUpOrganization();
+
+        $this->actAsOrg()->put(route('settings.invoice'), [
+            'invoice_pdf_template' => 'letter',
+            'phone' => '041 000 00 00',
+            'website' => 'www.example.ch',
+        ])->assertSessionHasNoErrors();
+
+        $organization = $this->organization->fresh();
+        $this->assertSame(InvoicePdfTemplate::Letter, $organization->invoice_pdf_template);
+        $this->assertSame('041 000 00 00', $organization->phone);
+        $this->assertSame('www.example.ch', $organization->website);
+
+        $this->actAsOrg()->put(route('settings.invoice'), ['invoice_pdf_template' => 'fancy'])
+            ->assertSessionHasErrors('invoice_pdf_template');
     }
 }
