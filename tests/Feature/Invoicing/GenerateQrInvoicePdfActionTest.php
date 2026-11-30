@@ -116,10 +116,11 @@ class GenerateQrInvoicePdfActionTest extends TestCase
         $invoice = $this->makeInvoice('INV-PDF-MIXED-DISCOUNTS');
         $vatId = (string) $this->vatRate->id;
         app(SyncInvoiceLinesAction::class)->replace($invoice, [
-            new InvoiceLineData('Consulting', '2', '75.00', vatRateId: $vatId, discountPercent: '12.50'),
-            new InvoiceLineData('Delivery', '1', '20.00'),
-            new InvoiceLineData('Volume rebate', '1', '10', InvoiceLineType::Discount, 'percentage', $vatId),
-            new InvoiceLineData('Goodwill', '1', '0.51', InvoiceLineType::Discount, 'flat'),
+            // Storage order differs from the author's sort order; percentage amounts are set in a later update.
+            new InvoiceLineData('Consulting', '2', '75.00', vatRateId: $vatId, sortOrder: 1, discountPercent: '12.50'),
+            new InvoiceLineData('Goodwill', '1', '0.51', InvoiceLineType::Discount, 'flat', sortOrder: 4),
+            new InvoiceLineData('Volume rebate', '1', '10', InvoiceLineType::Discount, 'percentage', $vatId, sortOrder: 3),
+            new InvoiceLineData('Delivery', '1', '20.00', sortOrder: 2),
         ]);
         $invoice->recalculate();
         $invoice->refresh();
@@ -131,6 +132,7 @@ class GenerateQrInvoicePdfActionTest extends TestCase
         $pages = $this->pdfTextPages($pdf);
         $this->assertCount(2, $pages);
         $this->assertStringContainsString('Description|Qty|Unit price|Disc.|VAT|Amount', $pages[0]);
+        $this->assertMatchesRegularExpression('/Consulting.*Delivery.*Volume rebate.*Goodwill/s', $pages[0]);
         $this->assertStringContainsString('Consulting|2.00|75.00|12.5%|8.10%|131.25', $pages[0]);
         $this->assertStringContainsString('Delivery|1.00|20.00|-|20.00', $pages[0]);
         $this->assertStringContainsString('Volume rebate|—|10.00%|8.10%|-15.13', $pages[0]);
