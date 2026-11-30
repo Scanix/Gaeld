@@ -163,7 +163,7 @@ class InvoiceBankAccountSelectionTest extends TestCase
         $this->assertSame('DE89370400440532013000', $this->resolver()->paymentIban($invoice));
 
         $epcPayload = app(InvoicePdfRenderer::class)
-            ->epcQrPayload($invoice, $this->organization, $account, $this->resolver()->paymentIban($invoice));
+            ->epcQrPayload($invoice, $this->organization, $this->resolver()->paymentIban($invoice), $account->bic);
         $this->assertNotNull($epcPayload);
         $this->assertSame('DE89370400440532013000', explode("\n", $epcPayload)[6]);
         $this->assertStringNotContainsString('CH4431999123000889012', $epcPayload);
@@ -219,6 +219,23 @@ class InvoiceBankAccountSelectionTest extends TestCase
 
         $this->assertNull($invoice->bank_account_id);
         $this->assertTrue($this->resolver()->resolve($invoice)->is($postFinance));
+    }
+
+    public function test_issued_transfer_details_survive_edits_to_the_linked_account(): void
+    {
+        $this->createLedgerAccounts();
+        $invoice = $this->invoice('EUR', ['status' => InvoiceStatus::Draft, 'bank_account_id' => $this->eurAccount->id], withLine: true);
+
+        $this->actAsOrg()->post(route('invoices.finalize', $invoice))->assertSessionHasNoErrors();
+        $this->eurAccount->update(['iban' => 'CH5604835012345678009', 'bic' => 'POFICHBEXXX', 'bank_name' => 'Edited Bank']);
+
+        $invoice->refresh();
+        $this->assertSame(InvoicePaymentSlip::BankTransfer, $this->resolver()->paymentSlip($invoice));
+        $text = $this->downloadPdfText($invoice);
+        foreach (['LT12 3250 0123 4567 8901', 'REVOLT21', 'Revolut Bank UAB'] as $originalDetail) {
+            $this->assertStringContainsString($originalDetail, $text);
+        }
+        $this->assertStringNotContainsString('Edited Bank', $text);
     }
 
     public function test_invoice_can_be_created_with_a_bank_account(): void

@@ -55,6 +55,7 @@ use Laravel\Scout\Searchable;
  * @property string|null $qr_type
  * @property string|null $qr_iban
  * @property int|null $bank_account_id
+ * @property array{slip: string, iban: string, bic: string|null, bank_name: string|null}|null $issued_payment_details
  * @property string|null $justificatif_path
  * @property int $reminder_count
  * @property Carbon|null $last_reminded_at
@@ -111,11 +112,14 @@ class Invoice extends Model
         'qr_type',
         'qr_iban',
         'bank_account_id',
+        'issued_payment_details',
         'justificatif_path',
         'reminder_count',
         'last_reminded_at',
         'archived_at',
     ];
+
+    protected $hidden = ['issued_payment_details'];
 
     protected static function booted(): void
     {
@@ -144,6 +148,7 @@ class Invoice extends Model
             'tax_treatment' => InvoiceTaxTreatment::class,
             'type' => InvoiceType::class,
             'customer_snapshot' => 'array',
+            'issued_payment_details' => 'array',
             'reminder_count' => 'integer',
             'last_reminded_at' => 'datetime',
             'archived_at' => 'datetime',

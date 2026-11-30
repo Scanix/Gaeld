@@ -67,18 +67,19 @@ class InvoiceBankAccountResolver
     }
 
     /**
-     * The account to store on an invoice when it is issued, so that later
-     * changes to customer or organization defaults do not alter the payment
-     * details of an invoice that was already sent. A legacy per-invoice
-     * QR-IBAN is already stored on the invoice and needs no account.
+     * Store document payment details at issuance, when the invoice is locked.
+     * The chosen account stays linked for display while its settings can change.
+     *
+     * @return array{bank_account_id: int|null, issued_payment_details: array{slip: string, iban: string, bic: string|null, bank_name: string|null}}
      */
-    public function accountIdToPinOnIssue(Invoice $invoice, ?Organization $organization = null): ?int
+    public function attributesForIssue(Invoice $invoice): array
     {
-        if ($invoice->bank_account_id !== null || filled($invoice->qr_iban)) {
-            return $invoice->bank_account_id;
-        }
+        $account = $this->resolve($invoice);
 
-        return $this->resolve($invoice, $organization)?->id;
+        return [
+            'bank_account_id' => $invoice->bank_account_id ?? (filled($invoice->qr_iban) ? null : $account?->id),
+            'issued_payment_details' => $this->describe($invoice, $account),
+        ];
     }
 
     /**
@@ -89,17 +90,34 @@ class InvoiceBankAccountResolver
      */
     public function paymentIban(Invoice $invoice, ?Organization $organization = null): string
     {
-        $account = $this->resolve($invoice, $organization);
-
-        return match ($this->slipFor($invoice, $account)) {
-            InvoicePaymentSlip::SwissQrBill => $this->qrBillIban($invoice, $account),
-            InvoicePaymentSlip::BankTransfer => $this->normalizeIban((string) $account?->iban),
-        };
+        return $this->paymentDetails($invoice, $organization)['iban'];
     }
 
     public function paymentSlip(Invoice $invoice, ?Organization $organization = null): InvoicePaymentSlip
     {
-        return $this->slipFor($invoice, $this->resolve($invoice, $organization));
+        return InvoicePaymentSlip::from($this->paymentDetails($invoice, $organization)['slip']);
+    }
+
+    /** @return array{slip: string, iban: string, bic: string|null, bank_name: string|null} */
+    public function paymentDetails(Invoice $invoice, ?Organization $organization = null): array
+    {
+        return $invoice->issued_payment_details ?? $this->describe($invoice, $this->resolve($invoice, $organization));
+    }
+
+    /** @return array{slip: string, iban: string, bic: string|null, bank_name: string|null} */
+    private function describe(Invoice $invoice, ?BankAccount $account): array
+    {
+        $slip = $this->slipFor($invoice, $account);
+
+        return [
+            'slip' => $slip->value,
+            'iban' => match ($slip) {
+                InvoicePaymentSlip::SwissQrBill => $this->qrBillIban($invoice, $account),
+                InvoicePaymentSlip::BankTransfer => $this->normalizeIban((string) $account?->iban),
+            },
+            'bic' => $account?->bic,
+            'bank_name' => $account?->bank_name,
+        ];
     }
 
     /**

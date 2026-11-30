@@ -41,6 +41,7 @@ class InvoiceAccountingService
         private VatPeriodLockService $vatPeriodLocks,
         private CurrencyConversionService $currencies,
         private InvoiceBankAccountResolver $bankAccountResolver,
+        private SwissQrInvoiceService $qrService,
     ) {}
 
     /**
@@ -167,8 +168,10 @@ class InvoiceAccountingService
             $invoice->update([
                 'status' => InvoiceStatus::Sent,
                 'journal_entry_id' => $journalEntry->id,
-                'bank_account_id' => $this->bankAccountResolver->accountIdToPinOnIssue($invoice, $invoice->organization),
+                ...$this->bankAccountResolver->attributesForIssue($invoice),
             ]);
+
+            $this->qrService->ensureQrReference($invoice, $invoice->organization);
 
             $this->webhooks->dispatchInvoice($invoice, WebhookEvent::InvoiceFinalized);
 

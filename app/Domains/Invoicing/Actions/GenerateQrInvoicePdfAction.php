@@ -52,15 +52,17 @@ class GenerateQrInvoicePdfAction
         $this->pdfRenderer->renderLineItems($tcpdf, $invoice);
         $this->pdfRenderer->renderTotals($tcpdf, $invoice, $organization);
 
-        $paymentSlip = $this->bankAccountResolver->paymentSlip($invoice, $organization);
+        $paymentDetails = $this->bankAccountResolver->paymentDetails($invoice, $organization);
+        $paymentSlip = InvoicePaymentSlip::from($paymentDetails['slip']);
         switch ($paymentSlip) {
             case InvoicePaymentSlip::BankTransfer:
                 $this->pdfRenderer->renderBankTransferDetails(
                     $tcpdf,
                     $invoice,
                     $organization,
-                    $this->bankAccountResolver->resolve($invoice, $organization),
-                    $this->bankAccountResolver->paymentIban($invoice, $organization),
+                    $paymentDetails['iban'],
+                    $paymentDetails['bic'],
+                    $paymentDetails['bank_name'],
                 );
                 $this->renderFooterOnEveryPage($tcpdf);
                 break;

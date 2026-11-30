@@ -10,6 +10,7 @@ return new class extends Migration
     {
         Schema::table('invoices', function (Blueprint $table) {
             $table->foreignId('bank_account_id')->nullable()->constrained('bank_accounts')->nullOnDelete();
+            $table->json('issued_payment_details')->nullable();
         });
 
         Schema::table('contacts', function (Blueprint $table) {
@@ -25,6 +26,7 @@ return new class extends Migration
 
         Schema::table('invoices', function (Blueprint $table) {
             $table->dropConstrainedForeignId('bank_account_id');
+            $table->dropColumn('issued_payment_details');
         });
     }
 };
