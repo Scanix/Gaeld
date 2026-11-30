@@ -5,6 +5,7 @@ namespace Tests\Feature\Invoicing;
 use App\Domains\Accounting\Models\VatRate;
 use App\Domains\Banking\Models\BankAccount;
 use App\Domains\Contacts\Models\Contact;
+use App\Domains\Invoicing\Actions\CreateCreditNoteAction;
 use App\Domains\Invoicing\Actions\GenerateQrInvoicePdfAction;
 use App\Domains\Invoicing\Actions\RefreshInvoiceCustomerSnapshotAction;
 use App\Domains\Invoicing\Actions\SyncInvoiceLinesAction;
@@ -125,16 +126,7 @@ class GenerateQrInvoicePdfActionTest extends TestCase
         $qr = app(SwissQrInvoiceService::class)->buildQrBill($invoice, $this->org);
         $this->assertSame(['145.01', 'CHF'], $qr->getPaymentAmountInformation()->getQrCodeData());
 
-        // Read the actual Helvetica text cells written by TCPDF on the invoice and payment slip.
-        [, $objects] = (new Parser)->parse($pdf);
-        $pages = [];
-        foreach ($objects as $object) {
-            foreach ($object as $token) {
-                if ($token[0] === 'stream' && preg_match_all('/\(([^()]*)\) Tj/', $token[3][0], $cells)) {
-                    $pages[] = mb_convert_encoding(implode('|', $cells[1]), 'UTF-8', 'Windows-1252');
-                }
-            }
-        }
+        $pages = $this->pdfTextPages($pdf);
         $this->assertCount(2, $pages);
         $this->assertStringContainsString('Description|Qty|Unit price|Disc.|VAT|Amount', $pages[0]);
         $this->assertStringContainsString('Consulting|2.00|75.00|12.5%|8.10%|131.25', $pages[0]);
@@ -144,6 +136,31 @@ class GenerateQrInvoicePdfActionTest extends TestCase
         $this->assertStringContainsString('Subtotal|135.61', $pages[0]);
         $this->assertStringContainsString('9.40|Total CHF|145.01', $pages[0]);
         $this->assertSame(2, substr_count($pages[1], 'CHF|Amount|145.01'), 'Both the receipt and payment part must show the payable total.');
+    }
+
+    public function test_credit_table_shows_positive_discount_reversals_and_negative_vat(): void
+    {
+        $invoice = $this->makeInvoice('INV-CREDIT-DISCOUNTS');
+        $vatId = (string) $this->vatRate->id;
+        app(SyncInvoiceLinesAction::class)->replace($invoice, [
+            new InvoiceLineData('Work', '1', '100', vatRateId: $vatId, discountPercent: '10'),
+            new InvoiceLineData('Loyalty', '1', '10', InvoiceLineType::Discount, 'percentage', $vatId),
+            new InvoiceLineData('Voucher', '1', '2', InvoiceLineType::Discount, 'flat'),
+        ]);
+        $invoice->recalculate();
+        $credit = app(CreateCreditNoteAction::class)->execute($invoice)->load('lines.vatRate');
+        $renderer = app(InvoicePdfRenderer::class);
+        $renderer->setLocale('en');
+        $document = new \TCPDF;
+        $document->setPrintHeader(false);
+        $document->setPrintFooter(false);
+        $document->AddPage();
+        $renderer->renderLineItems($document, $credit);
+        $renderer->renderTotals($document, $credit, $this->org);
+        [$page] = $this->pdfTextPages($document->Output('', 'S'));
+        $this->assertStringContainsString('Loyalty|—|10.00%|8.10%|9.00', $page);
+        $this->assertStringContainsString('Voucher|1.00|-2.00|-|2.00', $page);
+        $this->assertStringContainsString('-6.56|Total CHF|-85.56', $page);
     }
 
     public function test_renders_the_qr_payment_slip_from_the_public_directory(): void
@@ -337,6 +354,23 @@ class GenerateQrInvoicePdfActionTest extends TestCase
                 chdir($previousDirectory);
             }
         }
+    }
+
+    /** @return list<string> */
+    private function pdfTextPages(string $pdf): array
+    {
+        // Read the actual Helvetica text cells written by TCPDF on the invoice and payment slip.
+        [, $objects] = (new Parser)->parse($pdf);
+        $pages = [];
+        foreach ($objects as $object) {
+            foreach ($object as $token) {
+                if ($token[0] === 'stream' && preg_match_all('/\(([^()]*)\) Tj/', $token[3][0], $cells)) {
+                    $pages[] = mb_convert_encoding(implode('|', $cells[1]), 'UTF-8', 'Windows-1252');
+                }
+            }
+        }
+
+        return $pages;
     }
 
     private function makeInvoice(

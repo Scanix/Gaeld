@@ -243,11 +243,11 @@ class InvoicePdfRenderer
         foreach ($invoice->lines as $line) {
             $discountLabel = '';
             if ($line->type === InvoiceLineType::Discount && $line->discount_type === 'percentage') {
-                $lineTotal = '-'.$line->amount;
+                $lineTotal = Money::negate($line->amount);
                 $qtyLabel = '—';
                 $priceLabel = $line->unit_price.'%';
             } elseif ($line->type === InvoiceLineType::Discount) {
-                $lineTotal = '-'.Money::multiply2((string) $line->quantity, (string) $line->unit_price);
+                $lineTotal = Money::negate($line->amount);
                 $qtyLabel = number_format((float) $line->quantity, 2);
                 $priceLabel = number_format((float) $line->unit_price, 2);
             } else {
@@ -299,7 +299,7 @@ class InvoicePdfRenderer
         $tcpdf->Cell(InvoicePdfStyle::COL_AMOUNT, 5, number_format((float) $invoice->subtotal, 2), 0, 1, 'R');
 
         // VAT
-        if ((float) $invoice->vat_amount > 0) {
+        if ((float) $invoice->vat_amount !== 0.0) {
             $tcpdf->Cell(InvoicePdfStyle::TOTALS_LABEL_WIDTH, 5, $this->t('pdf_vat_total'), 0, 0, 'R');
             $tcpdf->Cell(InvoicePdfStyle::COL_AMOUNT, 5, number_format((float) $invoice->vat_amount, 2), 0, 1, 'R');
         }
