@@ -6,7 +6,6 @@ use App\Domains\Invoicing\Actions\CreateInvoiceAction;
 use App\Domains\Invoicing\DTOs\CreateInvoiceData;
 use App\Domains\Invoicing\Models\RecurringInvoice;
 use App\Domains\Invoicing\Services\InvoiceNumberGenerator;
-use App\Domains\Invoicing\Support\InvoiceDueDate;
 use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -71,7 +70,7 @@ class GenerateRecurringInvoicesJob implements ShouldQueue
     ): void {
         $template = $recurring->template_data;
         $issueDate = $recurring->next_issue_date->toDateString();
-        $dueDate = InvoiceDueDate::from($recurring->next_issue_date, $template['payment_terms'] ?? null, $recurring->customer, $recurring->organization);
+        $dueDate = $recurring->next_issue_date->copy()->addDays(30)->toDateString();
 
         $lines = array_map(fn (array $line) => [
             'description' => $line['description'],

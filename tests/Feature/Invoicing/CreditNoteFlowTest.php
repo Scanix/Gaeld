@@ -64,11 +64,13 @@ class CreditNoteFlowTest extends TestCase
 
     public function test_credit_note_created_from_finalized_invoice(): void
     {
+        $this->customer->update(['payment_terms' => 'Net 7']);
         $invoice = $this->createAndFinalizeInvoice();
 
         $action = app(CreateCreditNoteAction::class);
         $creditNote = $action->execute($invoice);
 
+        $this->assertSame($creditNote->issue_date->copy()->addDays(30)->toDateString(), $creditNote->due_date->toDateString());
         $this->assertEquals(InvoiceType::CreditNote, $creditNote->type);
         $this->assertEquals($invoice->id, $creditNote->related_invoice_id);
         $this->assertStringStartsWith('CN-', $creditNote->number);

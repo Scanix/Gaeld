@@ -153,6 +153,7 @@ class RecurringInvoiceFlowTest extends TestCase
             'next_issue_date' => '2026-03-15',
             'template_data' => [
                 'currency' => 'CHF',
+                'payment_terms' => 'Net 7',
                 'lines' => [
                     ['description' => 'Hosting', 'quantity' => 1, 'unit_price' => '200.00', 'sort_order' => 0],
                 ],
@@ -170,6 +171,8 @@ class RecurringInvoiceFlowTest extends TestCase
         $this->assertDatabaseCount('invoices', 1);
 
         $invoice = Invoice::first();
+        $this->assertSame('Net 7', $invoice->payment_terms);
+        $this->assertSame('2026-04-14', $invoice->due_date->toDateString());
         $this->assertEquals($this->customer->id, $invoice->customer_id);
         $this->assertEquals($this->org->id, $invoice->organization_id);
     }

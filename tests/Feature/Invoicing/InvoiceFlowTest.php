@@ -637,6 +637,38 @@ class InvoiceFlowTest extends TestCase
         $this->assertSame('2026-12-20', app(DuplicateInvoiceAction::class)->execute($invoice)->due_date->toDateString(), 'organization default last');
     }
 
+    /** @return array<string, array{string, string|null, int, string}> */
+    public static function duplicateTerms(): array
+    {
+        return [
+            'numeric zero' => ['0', '7', 18, '2026-11-30'],
+            'English prefix' => ['Net 15', null, 18, '2026-12-15'],
+            'German or Italian prefix' => ['Netto 45', null, 18, '2027-01-14'],
+            'French suffix' => ['30 jours net', null, 18, '2026-12-30'],
+            'English suffix' => ['7 days', null, 18, '2026-12-07'],
+            'German suffix' => ['5 Tage', null, 18, '2026-12-05'],
+            'Italian suffix' => ['8 giorni', null, 18, '2026-12-08'],
+            'custom text uses customer terms' => ['2% in 10 days, net 30', 'Net 12', 18, '2026-12-12'],
+            'invalid terms use organization' => ['on delivery', 'as agreed', 18, '2026-12-18'],
+            'unrepresentable day count uses organization' => [str_repeat('9', 24), null, 18, '2026-12-18'],
+        ];
+    }
+
+    #[DataProvider('duplicateTerms')]
+    public function test_duplicate_recognizes_unambiguous_terms_and_preserves_original(string $terms, ?string $customerTerms, int $defaultDays, string $expected): void
+    {
+        $this->travelTo('2026-11-30 10:00:00');
+        $this->org->update(['default_payment_terms_days' => $defaultDays]);
+        $this->customer->update(['payment_terms' => $customerTerms]);
+        $invoice = $this->createInvoice(['payment_terms' => $terms]);
+
+        $duplicate = app(DuplicateInvoiceAction::class)->execute($invoice);
+
+        $this->assertSame($expected, $duplicate->due_date->toDateString());
+        $this->assertSame($terms, $duplicate->payment_terms);
+        $this->assertSame('2026-04-15', $invoice->fresh()->due_date->toDateString());
+    }
+
     public function test_duplicate_invoice(): void
     {
         $invoice = $this->createInvoice();
