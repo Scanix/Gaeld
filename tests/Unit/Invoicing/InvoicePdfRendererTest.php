@@ -252,7 +252,24 @@ class InvoicePdfRendererTest extends TestCase
         ], $this->renderCustomerAddress($invoice, $organization));
     }
 
-    public function test_renders_a_light_gald_copyright_footer(): void
+    public function test_renders_a_light_gald_copyright_footer_with_page_numbers(): void
+    {
+        $cells = $this->renderFooterCells(new Organization(['invoice_show_branding' => true]));
+
+        $this->assertContains('© '.now()->year.' Gäld', $cells);
+        $this->assertContains('1/2', $cells);
+    }
+
+    public function test_footer_credit_can_be_turned_off(): void
+    {
+        $cells = $this->renderFooterCells(new Organization(['invoice_show_branding' => false]));
+
+        $this->assertNotContains('© '.now()->year.' Gäld', $cells);
+        $this->assertContains('1/2', $cells);
+    }
+
+    /** @return array<int, string> */
+    private function renderFooterCells(Organization $organization): array
     {
         $tcpdf = new class extends TCPDF
         {
@@ -270,9 +287,9 @@ class InvoicePdfRendererTest extends TestCase
         $tcpdf->setPrintFooter(false);
         $tcpdf->AddPage();
 
-        app(InvoicePdfRenderer::class)->renderFooter($tcpdf);
+        app(InvoicePdfRenderer::class)->renderFooter($tcpdf, $organization, 1, 2);
 
-        $this->assertContains('© '.now()->year.' Gäld', $tcpdf->cells);
+        return $tcpdf->cells;
     }
 
     /** @return list<string> */

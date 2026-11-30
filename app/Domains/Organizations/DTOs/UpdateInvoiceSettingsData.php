@@ -8,6 +8,7 @@ readonly class UpdateInvoiceSettingsData
         public ?string $invoiceHeaderText = null,
         public ?string $invoiceFooterText = null,
         public ?string $defaultInvoiceNotes = null,
+        public ?bool $invoiceShowBranding = null,
     ) {}
 
     /**
@@ -19,6 +20,7 @@ readonly class UpdateInvoiceSettingsData
             invoiceHeaderText: $data['invoice_header_text'] ?? null,
             invoiceFooterText: $data['invoice_footer_text'] ?? null,
             defaultInvoiceNotes: $data['default_invoice_notes'] ?? null,
+            invoiceShowBranding: array_key_exists('invoice_show_branding', $data) ? (bool) $data['invoice_show_branding'] : null,
         );
     }
 
@@ -31,6 +33,7 @@ readonly class UpdateInvoiceSettingsData
             'invoice_header_text' => $this->invoiceHeaderText,
             'invoice_footer_text' => $this->invoiceFooterText,
             'default_invoice_notes' => $this->defaultInvoiceNotes,
+            ...($this->invoiceShowBranding !== null ? ['invoice_show_branding' => $this->invoiceShowBranding] : []),
         ];
     }
 }

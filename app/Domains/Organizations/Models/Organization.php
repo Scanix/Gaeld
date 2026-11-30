@@ -78,6 +78,7 @@ class Organization extends Model
         'logo_path',
         'invoice_header_text',
         'invoice_footer_text',
+        'invoice_show_branding',
         'invoice_email_subject',
         'invoice_email_body',
         'enabled_modules',
@@ -91,6 +92,7 @@ class Organization extends Model
     {
         return [
             'require_two_factor' => 'boolean',
+            'invoice_show_branding' => 'boolean',
             'default_payment_terms_days' => 'integer',
             'closed_fiscal_years' => 'array',
             'enabled_modules' => 'array',
