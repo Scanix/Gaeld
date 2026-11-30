@@ -16,7 +16,10 @@ use App\Domains\Accounting\Models\JournalEntry;
 use App\Domains\Accounting\Services\ArchiveAccessLog;
 use App\Domains\Accounting\Services\ArchivePackageService;
 use App\Domains\Accounting\Services\LedgerService;
+use App\Domains\Banking\Models\BankAccount;
+use App\Domains\Contacts\Models\Contact;
 use App\Domains\Expenses\Models\Expense;
+use App\Domains\Invoicing\Models\Invoice;
 use App\Domains\Organizations\Models\Organization;
 use App\Domains\Organizations\Services\OrganizationDocumentStorageService;
 use App\Domains\Payroll\Models\Employee;
@@ -93,6 +96,43 @@ class ArchivePackageTest extends TestCase
         $new = $service->request($this->organization, $this->year);
         $this->assertSame(2, $new->version);
         $this->assertTrue($service->verify($package)['valid']);
+    }
+
+    public function test_bank_selection_migration_keeps_existing_archive_bytes_until_payment_details_change(): void
+    {
+        $contact = Contact::factory()->for($this->organization)->create();
+        $invoice = Invoice::factory()->for($this->organization)->for($contact, 'customer')->create([
+            'issue_date' => '2026-08-01',
+        ]);
+        $bank = BankAccount::factory()->for($this->organization)->create();
+        $service = app(ArchivePackageService::class);
+        $migration = require database_path('migrations/2026_11_30_090000_add_invoice_bank_account_selection.php');
+
+        $migration->down();
+        try {
+            $package = $service->request($this->organization, $this->year);
+            $service->prepare($package);
+        } finally {
+            $migration->up();
+        }
+
+        $package->refresh();
+        $originalManifest = $package->manifest_sha256;
+        $this->assertNotNull($originalManifest);
+        $same = $service->request($this->organization, $this->year);
+        $this->assertSame($package->id, $same->id);
+        $this->assertSame($package->snapshot_sha256, $same->snapshot_sha256);
+
+        $contact->update(['default_bank_account_id' => $bank->id]);
+        $invoice->update(['bank_account_id' => $bank->id]);
+        $next = $service->request($this->organization, $this->year);
+        $this->assertNotSame($package->id, $next->id);
+        $this->assertSame((string) $bank->id, $next->snapshot['invoices'][0]['bank_account_id']);
+        $this->assertSame((string) $bank->id, $next->snapshot['contacts'][0]['default_bank_account_id']);
+        $service->prepare($next);
+        $this->assertTrue($service->verify($next)['valid']);
+        $this->assertTrue($service->verify($package)['valid']);
+        $this->assertSame($originalManifest, $package->fresh()->manifest_sha256);
     }
 
     public function test_failed_zip_finalization_removes_only_the_export_and_allows_retry(): void
