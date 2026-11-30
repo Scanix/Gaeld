@@ -13,6 +13,7 @@ import FormSelect from '@/Components/UI/FormSelect.vue'
 import SearchableSelect from '@/Components/UI/SearchableSelect.vue'
 import Breadcrumb from '@/Components/UI/Breadcrumb.vue'
 import { useTranslations } from '@/lib/useTranslations'
+import { invoiceUnitOptions } from '@/lib/invoiceUnits'
 import { currencyOptions } from '@/lib/contactOptions'
 import { Plus, Trash2 } from 'lucide-vue-next'
 
@@ -22,6 +23,7 @@ const props = defineProps({
 })
 
 const { t } = useTranslations()
+const unitOptions = computed(() => invoiceUnitOptions(t))
 
 const form = useForm({
   customer_id: '',
@@ -31,11 +33,11 @@ const form = useForm({
   currency: 'CHF',
   notes: '',
   payment_terms: '',
-  lines: [{ description: '', quantity: 1, unit_price: 0, discount_percent: 0, vat_rate_id: '' }],
+  lines: [{ description: '', quantity: 1, unit_price: 0, discount_percent: 0, unit: '', vat_rate_id: '' }],
 })
 
 function addLine() {
-  form.lines.push({ description: '', quantity: 1, unit_price: 0, discount_percent: 0, vat_rate_id: '' })
+  form.lines.push({ description: '', quantity: 1, unit_price: 0, discount_percent: 0, unit: '', vat_rate_id: '' })
 }
 
 function removeLine(index) {
@@ -141,7 +143,7 @@ const vatOptions = computed(() => [
               <div
                 v-for="(line, i) in form.lines"
                 :key="i"
-                class="grid grid-cols-1 gap-4 rounded-lg border border-[hsl(var(--border))] p-4 sm:grid-cols-2 sm:items-end sm:gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(6rem,.7fr)_minmax(9rem,1fr)_minmax(6rem,.6fr)_minmax(9rem,1fr)_auto]"
+                class="grid grid-cols-1 gap-4 rounded-lg border border-[hsl(var(--border))] p-4 sm:grid-cols-2 sm:items-end sm:gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(6rem,.7fr)_minmax(8rem,.8fr)_minmax(9rem,1fr)_minmax(6rem,.6fr)_minmax(9rem,1fr)_auto]"
               >
                 <div class="min-w-0 sm:col-span-2 xl:col-span-1">
                   <FormInput
@@ -163,6 +165,16 @@ const vatOptions = computed(() => [
                       label-class="xl:sr-only"
                       :error="form.errors[`template_data.lines.${i}.quantity`]"
                       required
+                    />
+                </div>
+                <div class="min-w-0 sm:col-span-1 xl:col-span-1">
+                    <FormSelect
+                      :id="`line-unit-${i}`"
+                      v-model="line.unit"
+                      :label="t('line_unit')"
+                      label-class="xl:sr-only"
+                      :options="unitOptions"
+                      :error="form.errors[`lines.${i}.unit`]"
                     />
                 </div>
                 <div class="min-w-0 sm:col-span-1 xl:col-span-1">

@@ -4,6 +4,7 @@ namespace App\Domains\Api\Requests;
 
 use App\Domains\Api\Support\ExternalReference;
 use App\Domains\Contacts\Models\Contact;
+use App\Domains\Invoicing\Enums\InvoiceLineUnit;
 use App\Domains\Invoicing\Enums\InvoiceTaxTreatment;
 use App\Domains\Invoicing\Models\Invoice;
 use App\Domains\Organizations\Services\CurrentOrganization;
@@ -72,6 +73,7 @@ class StoreInvoiceApiRequest extends FormRequest
             'lines.*.quantity' => 'required|numeric|min:0.01',
             'lines.*.unit_price' => 'required|numeric|min:0',
             'lines.*.discount_percent' => 'nullable|numeric|decimal:0,2|min:0|max:100',
+            'lines.*.unit' => ['nullable', Rule::enum(InvoiceLineUnit::class)],
             'lines.*.vat_rate_id' => [
                 'nullable',
                 'uuid',

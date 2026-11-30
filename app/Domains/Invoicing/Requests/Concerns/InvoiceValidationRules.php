@@ -5,6 +5,7 @@ namespace App\Domains\Invoicing\Requests\Concerns;
 use App\Domains\Accounting\Models\VatRate;
 use App\Domains\Contacts\Models\Contact;
 use App\Domains\Invoicing\Enums\InvoiceLineType;
+use App\Domains\Invoicing\Enums\InvoiceLineUnit;
 use App\Domains\Invoicing\Enums\InvoiceTaxTreatment;
 use App\Domains\Invoicing\Models\InvoiceLine;
 use App\Support\Money;
@@ -62,6 +63,7 @@ trait InvoiceValidationRules
             'lines.*.quantity' => 'required_unless:lines.*.type,text|numeric|min:0.01',
             'lines.*.unit_price' => 'required_unless:lines.*.type,text|numeric',
             'lines.*.discount_percent' => 'nullable|numeric|decimal:0,2|min:0|max:100',
+            'lines.*.unit' => ['nullable', Rule::enum(InvoiceLineUnit::class)],
             'customer_id' => [
                 $finalize ? 'required' : 'nullable',
                 Rule::exists('contacts', 'id')

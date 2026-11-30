@@ -49,7 +49,7 @@ const form = useForm({
   notes: props.defaultNotes,
   payment_terms: '',
   tax_treatment: 'standard',
-  lines: [{ type: 'item', discount_type: 'flat', description: '', quantity: 1, unit_price: 0, discount_percent: 0, vat_rate_id: props.defaultVatRateId ? String(props.defaultVatRateId) : '' }],
+  lines: [{ type: 'item', discount_type: 'flat', description: '', quantity: 1, unit_price: 0, discount_percent: 0, unit: '', vat_rate_id: props.defaultVatRateId ? String(props.defaultVatRateId) : '' }],
   justificatif: null,
   finalize: false,
 })

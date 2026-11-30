@@ -98,9 +98,9 @@ class OrganizationExportService
         $lines = InvoiceLine::whereIn('invoice_id', $invoiceIds)->get();
         $zip->addFromString('invoice_lines.json', $this->toJson($lines->toArray()));
         $zip->addFromString('invoice_lines.csv', $this->toCsv(
-            ['ID', 'Invoice ID', 'Description', 'Quantity', 'Unit Price', 'VAT Rate ID', 'Amount', 'Sort Order', 'Discount %'],
+            ['ID', 'Invoice ID', 'Description', 'Quantity', 'Unit Price', 'VAT Rate ID', 'Amount', 'Sort Order', 'Discount %', 'Unit'],
             $lines->map(fn (InvoiceLine $l): array => [
-                $l->id, $l->invoice_id, $l->description, $l->quantity, $l->unit_price, $l->vat_rate_id, $l->amount, $l->sort_order, $l->discount_percent,
+                $l->id, $l->invoice_id, $l->description, $l->quantity, $l->unit_price, $l->vat_rate_id, $l->amount, $l->sort_order, $l->discount_percent, $l->unit?->value,
             ])->toArray(),
         ));
 

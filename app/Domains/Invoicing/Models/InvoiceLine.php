@@ -4,6 +4,7 @@ namespace App\Domains\Invoicing\Models;
 
 use App\Domains\Accounting\Models\VatRate;
 use App\Domains\Invoicing\Enums\InvoiceLineType;
+use App\Domains\Invoicing\Enums\InvoiceLineUnit;
 use App\Support\Money;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -18,6 +19,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property InvoiceLineType $type
  * @property string|null $description
  * @property string $quantity
+ * @property InvoiceLineUnit|null $unit
  * @property string $unit_price
  * @property string $discount_percent
  * @property string $amount
@@ -39,6 +41,7 @@ class InvoiceLine extends Model
         'discount_type',
         'description',
         'quantity',
+        'unit',
         'unit_price',
         'discount_percent',
         'amount',
@@ -52,6 +55,7 @@ class InvoiceLine extends Model
         return [
             'type' => InvoiceLineType::class,
             'quantity' => 'decimal:2',
+            'unit' => InvoiceLineUnit::class,
             'unit_price' => 'decimal:2',
             'discount_percent' => 'decimal:2',
             'amount' => 'decimal:2',

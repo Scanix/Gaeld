@@ -224,13 +224,17 @@ class InvoicePdfRenderer
         // per-line discount; it borrows its width from the description column
         // so the table keeps its total width and existing invoices look the same.
         $showDiscount = $invoice->lines->contains(fn (InvoiceLine $line) => $line->hasLineDiscount());
-        $descriptionWidth = InvoicePdfStyle::COL_DESCRIPTION - ($showDiscount ? InvoicePdfStyle::COL_DISCOUNT : 0);
+        $showUnits = $invoice->lines->contains(fn (InvoiceLine $line) => $line->type === InvoiceLineType::Item && $line->unit !== null);
+        $quantityWidth = InvoicePdfStyle::COL_QUANTITY + ($showUnits ? InvoicePdfStyle::COL_UNIT_EXTRA : 0);
+        $descriptionWidth = InvoicePdfStyle::COL_DESCRIPTION
+            - ($showDiscount ? InvoicePdfStyle::COL_DISCOUNT : 0)
+            - ($showUnits ? InvoicePdfStyle::COL_UNIT_EXTRA : 0);
 
         // Table header
         $tcpdf->SetFont('Helvetica', 'B', InvoicePdfStyle::FONT_TABLE_HEADER);
         $tcpdf->SetFillColor(...InvoicePdfStyle::COLOR_FILL);
         $tcpdf->Cell($descriptionWidth, 6, $this->t('pdf_description'), 0, 0, 'L', true);
-        $tcpdf->Cell(InvoicePdfStyle::COL_QUANTITY, 6, $this->t('pdf_quantity'), 0, 0, 'R', true);
+        $tcpdf->Cell($quantityWidth, 6, $this->t('pdf_quantity'), 0, 0, 'R', true);
         $tcpdf->Cell(InvoicePdfStyle::COL_UNIT_PRICE, 6, $this->t('pdf_unit_price'), 0, 0, 'R', true);
         if ($showDiscount) {
             $tcpdf->Cell(InvoicePdfStyle::COL_DISCOUNT, 6, $this->t('pdf_line_discount'), 0, 0, 'R', true);
@@ -255,6 +259,9 @@ class InvoicePdfRenderer
                     ? (string) $line->amount
                     : Money::multiply2((string) $line->quantity, (string) $line->unit_price);
                 $qtyLabel = number_format((float) $line->quantity, 2);
+                if ($line->unit !== null) {
+                    $qtyLabel .= ' '.$line->unit->shortLabel($this->locale);
+                }
                 $priceLabel = number_format((float) $line->unit_price, 2);
                 if ($line->hasLineDiscount()) {
                     $discountLabel = $this->formatPercent((string) $line->discount_percent);
@@ -269,7 +276,7 @@ class InvoicePdfRenderer
 
             $tcpdf->MultiCell($descriptionWidth, 4, $descText, 0, 'L', false, 0);
             $tcpdf->SetXY(InvoicePdfStyle::MARGIN_LEFT + $descriptionWidth, $rowY);
-            $tcpdf->Cell(InvoicePdfStyle::COL_QUANTITY, $rowHeight, $qtyLabel, 0, 0, 'R');
+            $tcpdf->Cell($quantityWidth, $rowHeight, $qtyLabel, 0, 0, 'R');
             $tcpdf->Cell(InvoicePdfStyle::COL_UNIT_PRICE, $rowHeight, $priceLabel, 0, 0, 'R');
             if ($showDiscount) {
                 $tcpdf->Cell(InvoicePdfStyle::COL_DISCOUNT, $rowHeight, $discountLabel, 0, 0, 'R');
