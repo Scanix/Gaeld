@@ -8,7 +8,7 @@ import re
 import subprocess
 
 from adopt import SAIL_RELEASES
-from manage import EE_ACCEPTANCE_KEY_SHA256, RELEASE_KEY_SHA256, build_image_repositories, supports_managed_redis, version as version_order
+from manage import EE_ACCEPTANCE_KEY_SHA256, RELEASE_KEY_SHA256, build_image_repositories, supports_managed_postgres, supports_managed_redis, version as version_order
 from verify_adoption_receipt import verify as verify_adoption_receipt
 
 
@@ -179,6 +179,8 @@ def main():
               acceptance_name: {'url': base + Path(acceptance_file).name, 'sha256': sha256(acceptance_file)}}
     if supports_managed_redis(args.version):
         result['redis_distribution'] = 'gaeld'
+    if supports_managed_postgres(args.version):
+        result['postgres_distribution'] = 'gaeld'
     if compatible_ee:
         result['ee_acceptance'] = {'url': base + Path(args.ee_receipt).name, 'sha256': sha256(args.ee_receipt)}
     Path(args.output).write_text(json.dumps(result, sort_keys=True, indent=2) + '\n')

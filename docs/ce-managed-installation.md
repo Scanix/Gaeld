@@ -185,8 +185,8 @@ The failed managed installation remains stopped until explicitly recovered.
 For an update to v3.12.2 from v3.11.0, v3.12.0 or v3.12.1, run these commands
 from the verified v3.12.2 checkout. For an update to v3.12.1 from v3.11.0 or
 v3.12.0, use the verified v3.12.1 checkout. Keep the installed root and its
-enrolled public key. Each launcher verifies the Redis image specified by digest
-in the signed manifest. Use the same launcher when restoring the predecessor
+enrolled public key. The v3.12.2 launcher verifies the signed manifest’s Redis and PostgreSQL image digests.
+It accepts the original database repositories when restoring a supported predecessor. Use the same launcher when restoring the predecessor
 backup.
 
 Replace `APPROVED_NEXT_VERSION` with an exact published version whose signed
