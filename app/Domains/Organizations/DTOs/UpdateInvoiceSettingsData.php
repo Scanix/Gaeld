@@ -4,24 +4,26 @@ namespace App\Domains\Organizations\DTOs;
 
 readonly class UpdateInvoiceSettingsData
 {
-    public function __construct(
-        public ?string $invoiceHeaderText = null,
-        public ?string $invoiceFooterText = null,
-        public ?string $defaultInvoiceNotes = null,
-        public ?bool $invoiceShowBranding = null,
-    ) {}
+    /** @param array<string, mixed> $attributes */
+    private function __construct(private array $attributes) {}
 
     /**
      * @param  array<string, mixed>  $data
      */
     public static function fromArray(array $data): self
     {
-        return new self(
-            invoiceHeaderText: $data['invoice_header_text'] ?? null,
-            invoiceFooterText: $data['invoice_footer_text'] ?? null,
-            defaultInvoiceNotes: $data['default_invoice_notes'] ?? null,
-            invoiceShowBranding: array_key_exists('invoice_show_branding', $data) ? (bool) $data['invoice_show_branding'] : null,
-        );
+        $attributes = array_intersect_key($data, array_flip([
+            'invoice_header_text',
+            'invoice_footer_text',
+            'default_invoice_notes',
+            'invoice_show_branding',
+        ]));
+
+        if (array_key_exists('invoice_show_branding', $attributes)) {
+            $attributes['invoice_show_branding'] = (bool) $attributes['invoice_show_branding'];
+        }
+
+        return new self($attributes);
     }
 
     /**
@@ -29,11 +31,6 @@ readonly class UpdateInvoiceSettingsData
      */
     public function toArray(): array
     {
-        return [
-            'invoice_header_text' => $this->invoiceHeaderText,
-            'invoice_footer_text' => $this->invoiceFooterText,
-            'default_invoice_notes' => $this->defaultInvoiceNotes,
-            ...($this->invoiceShowBranding !== null ? ['invoice_show_branding' => $this->invoiceShowBranding] : []),
-        ];
+        return $this->attributes;
     }
 }

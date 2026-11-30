@@ -104,21 +104,27 @@ class GenerateQrInvoicePdfActionTest extends TestCase
     public function test_footer_gets_real_page_numbers_and_skips_the_qr_payment_page(): void
     {
         $invoice = $this->makeInvoice('INV-PDF-PAGES');
-        $footers = [];
+        $line = $invoice->lines->sole();
+        for ($number = 1; $number <= 45; $number++) {
+            $line->replicate()->fill(['description' => "Page test line {$number}"])->save();
+        }
+        $invoice->unsetRelation('lines');
 
-        $this->partialMock(InvoicePdfRenderer::class, function (MockInterface $mock) use (&$footers): void {
-            $mock->shouldReceive('renderFooter')
-                ->withArgs(function (\TCPDF $tcpdf, Organization $organization, int $page, int $total) use (&$footers): bool {
-                    $footers[] = "{$page}/{$total}";
+        $pdf = app(GenerateQrInvoicePdfAction::class)->execute($invoice, $this->org, 'en');
+        $pageCount = preg_match_all('/\/Type\s*\/Page\b/', $pdf);
+        $this->assertGreaterThan(2, $pageCount);
 
-                    return true;
-                })
-                ->passthru();
-        });
+        preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s', $pdf, $streams);
+        $numbers = [];
+        foreach ($streams[1] as $stream) {
+            $contents = @gzuncompress($stream);
+            if ($contents !== false) {
+                preg_match_all('/\((\d+\/\d+)\)\s*Tj/', $contents, $labels);
+                array_push($numbers, ...$labels[1]);
+            }
+        }
 
-        app(GenerateQrInvoicePdfAction::class)->execute($invoice, $this->org, 'en');
-
-        $this->assertSame(['1/2'], $footers);
+        $this->assertSame(array_map(fn (int $page): string => "{$page}/{$pageCount}", range(1, $pageCount - 1)), $numbers);
     }
 
     public function test_missing_due_date_does_not_cause_a_renderer_error(): void

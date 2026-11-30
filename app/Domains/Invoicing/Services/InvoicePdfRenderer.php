@@ -212,9 +212,8 @@ class InvoicePdfRenderer
         $tcpdf->Ln(4);
     }
 
-    public function renderLineItems(TCPDF $tcpdf, Invoice $invoice): void
+    private function renderLineItemHeadings(TCPDF $tcpdf): void
     {
-        // Table header
         $tcpdf->SetFont('Helvetica', 'B', InvoicePdfStyle::FONT_TABLE_HEADER);
         $tcpdf->SetFillColor(...InvoicePdfStyle::COLOR_FILL);
         $tcpdf->Cell(InvoicePdfStyle::COL_DESCRIPTION, 6, $this->t('pdf_description'), 0, 0, 'L', true);
@@ -222,9 +221,13 @@ class InvoicePdfRenderer
         $tcpdf->Cell(InvoicePdfStyle::COL_UNIT_PRICE, 6, $this->t('pdf_unit_price'), 0, 0, 'R', true);
         $tcpdf->Cell(InvoicePdfStyle::COL_VAT, 6, $this->t('pdf_vat'), 0, 0, 'R', true);
         $tcpdf->Cell(InvoicePdfStyle::COL_AMOUNT, 6, $this->t('pdf_amount'), 0, 1, 'R', true);
-
-        // Lines
         $tcpdf->SetFont('Helvetica', '', InvoicePdfStyle::FONT_TABLE_ROW);
+    }
+
+    public function renderLineItems(TCPDF $tcpdf, Invoice $invoice): void
+    {
+        $this->renderLineItemHeadings($tcpdf);
+
         foreach ($invoice->lines as $line) {
             if ($line->type === InvoiceLineType::Discount && $line->discount_type === 'percentage') {
                 $lineTotal = '-'.$line->amount;
@@ -245,6 +248,11 @@ class InvoicePdfRenderer
             $rowY = $tcpdf->GetY();
             $lineCount = max(1, $tcpdf->getNumLines($descText, InvoicePdfStyle::COL_DESCRIPTION));
             $rowHeight = max(5.0, $lineCount * 4.0);
+            if ($rowY + $rowHeight > $tcpdf->getPageHeight() - $tcpdf->getBreakMargin()) {
+                $tcpdf->AddPage();
+                $this->renderLineItemHeadings($tcpdf);
+                $rowY = $tcpdf->GetY();
+            }
 
             $tcpdf->MultiCell(InvoicePdfStyle::COL_DESCRIPTION, 4, $descText, 0, 'L', false, 0);
             $tcpdf->SetXY(InvoicePdfStyle::MARGIN_LEFT + InvoicePdfStyle::COL_DESCRIPTION, $rowY);

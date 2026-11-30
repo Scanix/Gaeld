@@ -34,7 +34,7 @@ class GenerateQrInvoicePdfAction
         $tcpdf->setPrintHeader(false);
         $tcpdf->setPrintFooter(false);
         $tcpdf->SetMargins(InvoicePdfStyle::MARGIN_LEFT, InvoicePdfStyle::MARGIN_TOP, InvoicePdfStyle::MARGIN_RIGHT);
-        $tcpdf->SetAutoPageBreak(false);
+        $tcpdf->SetAutoPageBreak(true, InvoicePdfStyle::CONTENT_BOTTOM_MARGIN);
         $tcpdf->AddPage();
         $tcpdf->SetFillColor(255, 255, 255);
         $tcpdf->Rect(0, 0, $tcpdf->getPageWidth(), $tcpdf->getPageHeight(), 'F');
@@ -46,6 +46,7 @@ class GenerateQrInvoicePdfAction
         $this->pdfRenderer->renderLineItems($tcpdf, $invoice);
         $this->pdfRenderer->renderTotals($tcpdf, $invoice, $organization);
         $contentPages = $tcpdf->getNumPages();
+        $tcpdf->SetAutoPageBreak(false);
 
         // --- QR PAYMENT SLIP (bottom of page) ---
         $violations = $this->qrService->validate($invoice, $organization);
