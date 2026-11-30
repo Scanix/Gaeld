@@ -9,7 +9,7 @@ import unittest
 BUILDER = Path(__file__).resolve().parents[2] / 'scripts/distribution/release_manifest.py'
 sys.path.insert(0, str(BUILDER.parent))
 from adopt import SAIL_RELEASES
-from release_manifest import verify_archive_upgrade
+from release_manifest import EE_2_10_2, verify_archive_upgrade
 from unittest.mock import patch
 from verify_adoption_receipt import CHECKS, sha256
 
@@ -64,7 +64,14 @@ class ReleaseManifestTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,'missing an exact'):
                     verify_archive_upgrade(args,['3.11.0'],images,['2.10.0'])
 
-    def test_patch_binds_both_signed_baselines_and_the_previous_stable_rollback(self):
+    def test_patch_binds_signed_baselines_and_the_previous_stable_rollback(self):
+        for target, allowed in [('3.12.1-rc.1', ['3.11.0', '3.12.0']),
+                                ('3.12.2-rc.1', ['3.11.0', '3.12.0', '3.12.1']),
+                                ('3.12.2', ['3.11.0', '3.12.0', '3.12.1'])]:
+            with self.subTest(target=target):
+                self.check_archive_patch(target, allowed)
+
+    def check_archive_patch(self, target, allowed):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / 'source'
@@ -72,26 +79,27 @@ class ReleaseManifestTest(unittest.TestCase):
             key, public = root / 'test.key', root / 'test.pub'
             subprocess.run(['openssl', 'genpkey', '-algorithm', 'ED25519', '-out', key], check=True)
             subprocess.run(['openssl', 'pkey', '-in', key, '-pubout', '-out', public], check=True)
-            allowed = ['3.11.0', '3.12.0']
             images = {'app': 'candidate@sha256:' + 'd' * 64}
-            package = {'version': '2.10.2', 'commit': 'c' * 40, 'content_sha256': 'd' * 64}
+            package = EE_2_10_2.copy()
             report = {'source_sha256': sha256(source), 'candidate_images': images,
                       'ee_packages': [package], 'archive_paths': {}}
-            args = SimpleNamespace(version='3.12.1-rc.1', commit='e' * 40, source=source,
+            args = SimpleNamespace(version=target, commit='e' * 40, source=source,
                                    ee_receipt=root / 'receipt.json', ee_receipt_signature='sig',
                                    ee_receipt_key='key', baseline_manifest=[])
-            for version, prefix in zip(allowed, ('a', 'b'), strict=True):
+            revisions = {}
+            for version, prefix in zip(allowed, 'abc'[:len(allowed)], strict=True):
                 manifest = root / version
                 previous = {'version': version, 'commit': prefix * 40, 'edition': 'ce',
                             'source': {'sha256': prefix * 64}, 'images': {'app': 'published@sha256:' + prefix * 64}}
                 manifest.write_text(json.dumps(previous))
+                revisions[f'refs/tags/v{version}^{{commit}}'] = previous['commit']
                 subprocess.run(['openssl', 'pkeyutl', '-sign', '-inkey', key, '-rawin', '-in', manifest,
                                 '-out', root / (version + '.sig')], check=True)
                 args.baseline_manifest.append(manifest)
                 checks = dict.fromkeys(('capture', 'deduplication', 'missing_source_incident', 'retry', 'export',
                                         'access_controls', 'existing_rows_unchanged', 'existing_files_unchanged',
                                         'recovery_rows_unchanged', 'recovery_files_unchanged'), True)
-                if version == '3.12.0':
+                if version in ('3.12.0', '3.12.1'):
                     checks.update(rollback_to_predecessor=True, rollback_login_and_data=True)
                 row = {'baseline_version': version, 'baseline_commit': previous['commit'], 'candidate_version': args.version,
                        'candidate_commit': args.commit, 'checks': checks}
@@ -105,16 +113,22 @@ class ReleaseManifestTest(unittest.TestCase):
                 args.ee_receipt.write_text(json.dumps(report))
                 verify_archive_upgrade(args, allowed, images, [package['version']])
 
-            revisions = {'refs/tags/v3.11.0^{commit}': 'a' * 40, 'refs/tags/v3.12.0^{commit}': 'b' * 40}
             with (patch('release_manifest.subprocess.check_output', side_effect=lambda cmd, **kwargs: revisions[cmd[-1]]),
                   patch('release_manifest.RELEASE_PUBLIC_KEY', public),
                   patch('release_manifest.RELEASE_KEY_SHA256', sha256(public))):
                 verify()
-                rows = report['archive_paths']['3.12.0']['archive_upgrades']
-                rows[1]['checks'] = dict(rows[1]['checks'], rollback_login_and_data=False)
-                with self.assertRaisesRegex(ValueError, 'incomplete'):
-                    verify()
-                rows[1]['checks']['rollback_login_and_data'] = True
+                for version in allowed[1:]:
+                    rows = report['archive_paths'][version]['archive_upgrades']
+                    rows[1]['checks'] = dict(rows[1]['checks'], rollback_login_and_data=False)
+                    with self.assertRaisesRegex(ValueError, 'incomplete'):
+                        verify()
+                    rows[1]['checks']['rollback_login_and_data'] = True
+                if target.startswith('3.12.2'):
+                    report['ee_packages'] = [dict(package, registry_zip_sha256='f' * 64)]
+                    with self.assertRaisesRegex(ValueError, 'published EE'):
+                        verify()
+                    report['ee_packages'] = [package]
+                rows = report['archive_paths'][allowed[-1]]['archive_upgrades']
                 rows[0]['candidate_commit'] = 'f' * 40
                 with self.assertRaisesRegex(ValueError, 'exact patch target'):
                     verify()
@@ -124,7 +138,7 @@ class ReleaseManifestTest(unittest.TestCase):
                     verify()
                 args.baseline_manifest.reverse()
                 del report['archive_paths']['3.11.0']
-                with self.assertRaisesRegex(ValueError, 'both published'):
+                with self.assertRaisesRegex(ValueError, 'all published'):
                     verify()
 
     def test_requires_attestations_and_exact_ee_acceptance_before_declaring_compatibility(self):

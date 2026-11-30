@@ -5,6 +5,11 @@ All notable changes to Gäld are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.12.2]
+
+- Updated Symfony HttpFoundation, HttpKernel and Serializer to 8.1.13, and Mailer and Routing to 8.1.12. The updated lock resolves seven security advisories without a database migration.
+- Managed upgrades support v3.11.0, v3.12.0 and v3.12.1. Enterprise installations use the signed EE v2.10.2 package. Keep the existing installation root and enrolled public keys when running the v3.12.2 launcher.
+
 ## [3.12.1]
 
 - Spreadsheet imports now check every workbook entry before the importer reads it.
