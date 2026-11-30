@@ -50,6 +50,7 @@ def verify_archive_upgrade(args, allowed, images, ee):
         '3.12.0': ['3.11.0'],
         '3.12.1': ['3.11.0', '3.12.0'],
         '3.13.0': ['3.12.0'] if allowed == ['3.12.0'] else PRESERVATION_BASELINES,
+        '3.14.0': ['3.13.0'],
     }[stage]
     if allowed != baselines or not ee:
         raise ValueError('Archive packages require the qualified predecessor releases and a verified EE pair.')
@@ -96,7 +97,7 @@ def verify_archive_predecessor(args, version, manifest, evidence, ee, packages):
     for row in attempts:
         if not isinstance(row, dict) or row.get('baseline_version') != version or row.get('baseline_commit') != previous:
             raise ValueError('Archive upgrades require the signed predecessor commit.')
-        if stage in ('3.12.1', '3.13.0') and (row.get('candidate_version') != args.version or row.get('candidate_commit') != args.commit):
+        if stage in ('3.12.1', '3.13.0', '3.14.0') and (row.get('candidate_version') != args.version or row.get('candidate_commit') != args.commit):
             raise ValueError('An upgrade row does not identify the exact patch target or preservation build.')
         if not isinstance(row.get('checks'), dict) or any(row['checks'].get(check) is not True for check in checks):
             raise ValueError('Archive upgrade or recovery evidence is incomplete.')
@@ -196,7 +197,7 @@ def main():
     if stage == '3.11.0' and args.adoption_receipt:
         verify_installer(args, allowed, images)
         acceptance_name, acceptance_file = 'adoption_acceptance', args.adoption_receipt
-    elif stage in ('3.12.0', '3.12.1'):
+    elif stage in ('3.12.0', '3.12.1', '3.14.0'):
         verify_archive_upgrade(args, allowed, images, compatible_ee)
         acceptance_name, acceptance_file = 'archive_upgrade_acceptance', args.ee_receipt
     elif args.version == '3.13.0':

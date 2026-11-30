@@ -7,6 +7,7 @@ on:
       - 'release/v3.12.0-rc.*'
       - 'release/v3.12.1-rc.*'
       - 'release/v3.13.0-rc.*'
+      - 'release/v3.14.0-rc.*'
   workflow_dispatch:
     inputs:
       version:
@@ -40,7 +41,7 @@ jobs:
           set -euo pipefail
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             version=${GITHUB_REF#refs/heads/release/v}
-            [[ "$version" =~ ^3\.((11|12|13)\.0|12\.1)-rc\.[1-9][0-9]*$ ]]
+            [[ "$version" =~ ^3\.((11|12|13|14)\.0|12\.1)-rc\.[1-9][0-9]*$ ]]
           else
             version="$REQUESTED"
             [[ "$GITHUB_SHA" == "$EXPECTED" ]]
@@ -251,7 +252,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/distribution/qualify_native.py run "$RUNNER_TEMP/qualified" "$RUNNER_TEMP/receipts"
       - name: Validate a real PDF/A-2b conversion on this native CPU
-        if: matrix.kind == 'smoke' && startsWith(needs.metadata.outputs.version, '3.13.0')
+        if: matrix.kind == 'smoke' && (startsWith(needs.metadata.outputs.version, '3.13.0') || startsWith(needs.metadata.outputs.version, '3.14.0'))
         run: |
           set -euo pipefail
           image="ghcr.io/scanix/gaeld@$APP_DIGEST"

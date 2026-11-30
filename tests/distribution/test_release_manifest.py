@@ -16,6 +16,25 @@ from verify_adoption_receipt import CHECKS, sha256
 
 
 class ReleaseManifestTest(unittest.TestCase):
+    def test_invoice_release_uses_the_signed_preservation_predecessor(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / 'archive.tar.gz'
+            source.write_bytes(b'invoice release fixture')
+            path = root / 'acceptance.json'
+            receipt = {'source_sha256': sha256(source), 'candidate_images': {}, 'archive_upgrades': []}
+            path.write_text(json.dumps(receipt))
+            manifest = root / 'stable-preservation-manifest.json'
+            args = SimpleNamespace(version='3.14.0', commit='c' * 40, source=source,
+                                   ee_receipt=path, ee_receipt_signature='sig', ee_receipt_key='key',
+                                   baseline_manifest=[manifest])
+            pair = ['2.10.3']
+            with self.assertRaisesRegex(ValueError, 'qualified predecessor'):
+                verify_archive_upgrade(args, ['3.12.3'], {}, pair)
+            with patch('release_manifest.verify_archive_predecessor') as verify:
+                verify_archive_upgrade(args, ['3.13.0'], {}, pair)
+                verify.assert_called_once_with(args, '3.13.0', manifest, receipt, pair, {})
+
     def test_preservation_patch_predecessor_requires_both_signed_manifests_and_both_edition_paths(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
