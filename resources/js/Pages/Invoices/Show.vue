@@ -38,6 +38,9 @@ const props = defineProps({
   reminderCount: { type: Number, default: 0 },
   lastRemindedAt: { type: String, default: null },
   hasQrIban: { type: Boolean, default: false },
+  paymentAccount: { type: Object, default: null },
+  paymentIban: { type: String, default: null },
+  paymentSlip: { type: String, default: 'swiss_qr_bill' },
 })
 
 const { t } = useTranslations()
@@ -241,11 +244,11 @@ const lineColumns = computed(() => [
   { key: 'vat_rate_id', label: t('vat'), class: 'text-right', format: (v, row) => {
     const vr = row.vat_rate ?? row.vatRate
     if (!vr) return '—'
-    const amount = row.vat_amount != null ? invoiceMoney(row.vat_amount) : null
+    const amount = row.vat_amount != null ? invoiceMoney(row.type === 'discount' ? -Number(row.vat_amount) : row.vat_amount) : null
     return amount ? `${vr.rate}% (${amount})` : `${vr.rate}%`
   } },
   { key: 'total', label: t('total'), class: 'text-right', format: (v, row) => {
-    if (row.type === 'discount') return invoiceMoney(-Math.abs(parseFloat(row.amount)))
+    if (row.type === 'discount') return invoiceMoney(-Number(row.amount))
     return invoiceMoney(row.amount)
   }},
 ])
@@ -344,7 +347,7 @@ const bankAccountOptions = computed(() =>
             size="sm"
           >
             <Download class="h-4 w-4 sm:mr-1" />
-            <span class="hidden sm:inline">{{ t('download_qr_invoice') }}</span>
+            <span class="hidden sm:inline">{{ paymentSlip === 'swiss_qr_bill' ? t('download_qr_invoice') : t('download_pdf') }}</span>
           </Button>
           <DropdownMenu>
             <template #default="{ close }">
@@ -445,11 +448,11 @@ const bankAccountOptions = computed(() =>
           </DataTable>
           <div class="mt-4 flex justify-end">
             <div class="w-full max-w-xs space-y-2 text-sm">
-              <div v-if="parseFloat(invoice?.vat_amount) > 0" class="flex justify-between text-[hsl(var(--muted-foreground))]">
+              <div v-if="Number(invoice?.vat_amount ?? 0) !== 0" class="flex justify-between text-[hsl(var(--muted-foreground))]">
                 <span>{{ t('subtotal') }}</span>
                 <span class="tabular-nums">{{ invoiceMoney(invoice?.subtotal) }}</span>
               </div>
-              <div v-if="parseFloat(invoice?.vat_amount) > 0" class="flex justify-between text-[hsl(var(--muted-foreground))]">
+              <div v-if="Number(invoice?.vat_amount ?? 0) !== 0" class="flex justify-between text-[hsl(var(--muted-foreground))]">
                 <span>{{ t('vat_total') }}</span>
                 <span class="tabular-nums">{{ invoiceMoney(invoice?.vat_amount) }}</span>
               </div>
@@ -471,6 +474,32 @@ const bankAccountOptions = computed(() =>
               </div>
             </div>
           </div>
+        </CardContent>
+      </Card>
+
+      <!-- Payment Details -->
+      <Card v-if="paymentIban">
+        <CardHeader>
+          <CardTitle>{{ t('invoice_payment_details') }}</CardTitle>
+          <CardDescription>
+            {{ paymentSlip === 'swiss_qr_bill' ? t('invoice_payment_slip_swiss_qr_bill') : t('invoice_payment_slip_bank_transfer') }}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <dl class="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+            <div v-if="paymentAccount">
+              <dt class="text-[hsl(var(--muted-foreground))]">{{ t('invoice_bank_account') }}</dt>
+              <dd class="font-medium">{{ paymentAccount.name }}<span v-if="paymentAccount.currency"> · {{ paymentAccount.currency }}</span></dd>
+            </div>
+            <div>
+              <dt class="text-[hsl(var(--muted-foreground))]">{{ t('pdf_iban') }}</dt>
+              <dd class="font-mono">{{ paymentIban }}</dd>
+            </div>
+            <div v-if="paymentAccount?.bank_name">
+              <dt class="text-[hsl(var(--muted-foreground))]">{{ t('pdf_bank') }}</dt>
+              <dd>{{ paymentAccount.bank_name }}</dd>
+            </div>
+          </dl>
         </CardContent>
       </Card>
 

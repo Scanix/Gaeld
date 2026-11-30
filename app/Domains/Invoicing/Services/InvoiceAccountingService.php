@@ -40,6 +40,8 @@ class InvoiceAccountingService
         private LedgerQueryService $ledgerQuery,
         private VatPeriodLockService $vatPeriodLocks,
         private CurrencyConversionService $currencies,
+        private InvoiceBankAccountResolver $bankAccountResolver,
+        private SwissQrInvoiceService $qrService,
     ) {}
 
     /**
@@ -69,6 +71,8 @@ class InvoiceAccountingService
             $invoice->load('lines.vatRate', 'organization');
 
             $isCreditNote = $invoice->type === InvoiceType::CreditNote;
+            // Legacy credits can store positive lines and a negative header total.
+            $reverseLineSigns = $isCreditNote && Money::isNegative(Money::add($invoice->subtotal, $invoice->vat_amount));
             $ledgerCurrency = strtoupper((string) ($invoice->organization->currency ?: 'CHF'));
             $documentCurrency = strtoupper((string) ($invoice->currency ?: $ledgerCurrency));
             $rate = $this->currencies->rate(
@@ -90,7 +94,7 @@ class InvoiceAccountingService
             $groupedByVat = $invoice->lines->groupBy(fn ($line) => $line->vat_rate_id ?? 'none');
 
             foreach ($groupedByVat as $vatRateId => $invoiceLines) {
-                ['netAmount' => $netAmount, 'vatAmount' => $vatAmount] = $this->calculateGroupTotals($invoiceLines, $isCreditNote);
+                ['netAmount' => $netAmount, 'vatAmount' => $vatAmount] = $this->calculateGroupTotals($invoiceLines, $reverseLineSigns);
                 $netAmount = $toLedger($netAmount);
                 $vatAmount = $toLedger($vatAmount);
 
@@ -148,7 +152,7 @@ class InvoiceAccountingService
                     continue;
                 }
 
-                ['netAmount' => $netAmount, 'vatAmount' => $vatAmount] = $this->calculateGroupTotals($invoiceLines, $isCreditNote);
+                ['netAmount' => $netAmount, 'vatAmount' => $vatAmount] = $this->calculateGroupTotals($invoiceLines, $reverseLineSigns);
                 $netAmount = $toLedger($netAmount);
                 $vatAmount = $toLedger($vatAmount);
 
@@ -166,7 +170,10 @@ class InvoiceAccountingService
             $invoice->update([
                 'status' => InvoiceStatus::Sent,
                 'journal_entry_id' => $journalEntry->id,
+                ...$this->bankAccountResolver->attributesForIssue($invoice),
             ]);
+
+            $this->qrService->ensureQrReference($invoice, $invoice->organization);
 
             $this->webhooks->dispatchInvoice($invoice, WebhookEvent::InvoiceFinalized);
 
@@ -178,7 +185,7 @@ class InvoiceAccountingService
      * @param  iterable<int, InvoiceLine>  $invoiceLines
      * @return array{netAmount: numeric-string, vatAmount: numeric-string}
      */
-    private function calculateGroupTotals(iterable $invoiceLines, bool $isCreditNote): array
+    private function calculateGroupTotals(iterable $invoiceLines, bool $reverseLineSigns): array
     {
         $netAmount = '0';
         $vatAmount = '0';
@@ -188,9 +195,9 @@ class InvoiceAccountingService
                 continue;
             }
 
-            $lineAmount = $isCreditNote ? Money::negate($line->amount) : $line->amount;
+            $lineAmount = $reverseLineSigns ? Money::negate($line->amount) : $line->amount;
             $lineVat = $line->vat_amount ?? '0';
-            $lineVatAmount = $isCreditNote ? Money::negate($lineVat) : $lineVat;
+            $lineVatAmount = $reverseLineSigns ? Money::negate($lineVat) : $lineVat;
 
             if ($line->type === InvoiceLineType::Discount) {
                 $netAmount = Money::subtract($netAmount, $lineAmount);

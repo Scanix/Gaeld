@@ -2,6 +2,7 @@
 
 namespace App\Domains\Contacts\Models;
 
+use App\Domains\Banking\Models\BankAccount;
 use App\Domains\Contacts\Enums\ContactType;
 use App\Domains\Expenses\Models\Expense;
 use App\Domains\Invoicing\Models\Invoice;
@@ -44,12 +45,14 @@ use Laravel\Scout\Searchable;
  * @property string|null $default_expense_category
  * @property string|null $currency
  * @property string|null $payment_terms
+ * @property int|null $default_bank_account_id
  * @property array<string, mixed>|null $notes
  * @property string|null $internal_notes
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
  * @property-read Organization $organization
+ * @property-read BankAccount|null $defaultBankAccount
  * @property-read Collection<int, Invoice> $invoices
  * @property-read Collection<int, Expense> $expenses
  * @property-read Collection<int, ContactPerson> $contactPersons
@@ -82,6 +85,7 @@ class Contact extends Model
         'default_expense_category',
         'currency',
         'payment_terms',
+        'default_bank_account_id',
         'notes',
         'internal_notes',
     ];
@@ -104,6 +108,12 @@ class Contact extends Model
     public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);
+    }
+
+    /** @return BelongsTo<BankAccount, $this> */
+    public function defaultBankAccount(): BelongsTo
+    {
+        return $this->belongsTo(BankAccount::class, 'default_bank_account_id')->withoutGlobalScope('organization');
     }
 
     /** @return HasMany<Invoice, $this> */

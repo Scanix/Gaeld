@@ -23,6 +23,7 @@ import UnsavedChangesDialog from '@/Components/UI/UnsavedChangesDialog.vue'
 import { useFormValidation, z } from '@/lib/useFormValidation'
 import FileUpload from '@/Components/UI/FileUpload.vue'
 import InvoiceLineItems from '@/Components/Invoices/InvoiceLineItems.vue'
+import InvoiceBankAccountSelect from '@/Components/Invoices/InvoiceBankAccountSelect.vue'
 import { Plus } from 'lucide-vue-next'
 
 const props = defineProps({
@@ -33,6 +34,7 @@ const props = defineProps({
   justificatifUrl: { type: String, default: null },
   defaultVatRateId: { type: [String, Number], default: null },
   taxTreatments: { type: Array, default: () => [] },
+  invoicingBankAccounts: { type: Array, default: () => [] },
 })
 
 const { t } = useTranslations()
@@ -49,6 +51,7 @@ const form = useForm({
   notes: props.invoice.notes ?? '',
   payment_terms: props.invoice.payment_terms ?? '',
   tax_treatment: props.invoice.tax_treatment ?? 'standard',
+  bank_account_id: props.invoice.bank_account_id != null ? String(props.invoice.bank_account_id) : '',
   lines: (props.invoice.lines ?? []).map(l => ({
     type: l.type ?? 'item',
     discount_type: l.discount_type ?? 'flat',
@@ -102,6 +105,7 @@ function onJustificatifChange(file) {
 }
 
 const customerList = reactive([...props.customers])
+const selectedCustomer = computed(() => customerList.find(c => String(c.id) === String(form.customer_id)) ?? null)
 const clientOptions = ref(customerList.map(c => ({ value: String(c.id), label: c.name })))
 
 const showCreateCustomer = ref(false)
@@ -182,6 +186,14 @@ function onCustomerCreated(customer) {
               :label="t('currency')"
               :options="currencyOptions(t)"
               :error="form.errors.currency"
+            />
+            <InvoiceBankAccountSelect
+              v-model="form.bank_account_id"
+              class="sm:col-span-2"
+              :accounts="invoicingBankAccounts"
+              :currency="form.currency"
+              :customer-default-id="selectedCustomer?.default_bank_account_id"
+              :error="form.errors.bank_account_id"
             />
             <div class="sm:col-span-2">
               <FormSelect

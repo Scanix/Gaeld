@@ -42,6 +42,7 @@ class CreateCreditNoteAction
                 'tax_treatment' => $invoice->tax_treatment,
                 'notes' => "Credit note for invoice {$invoice->number}",
                 'payment_terms' => $invoice->payment_terms,
+                'bank_account_id' => $invoice->bank_account_id,
                 'subtotal' => 0,
                 'vat_amount' => 0,
                 'total' => 0,
