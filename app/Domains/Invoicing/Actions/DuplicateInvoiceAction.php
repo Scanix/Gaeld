@@ -9,6 +9,7 @@ use App\Domains\Invoicing\Enums\InvoiceStatus;
 use App\Domains\Invoicing\Enums\InvoiceTaxTreatment;
 use App\Domains\Invoicing\Models\Invoice;
 use App\Domains\Invoicing\Services\InvoiceNumberGenerator;
+use App\Domains\Invoicing\Support\InvoiceDueDate;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -25,6 +26,7 @@ class DuplicateInvoiceAction
     public function execute(Invoice $invoice): Invoice
     {
         return DB::transaction(function () use ($invoice): Invoice {
+            $issueDate = now();
             $newInvoice = Invoice::create([
                 'organization_id' => $invoice->organization_id,
                 'customer_id' => $invoice->customer_id,
@@ -32,8 +34,8 @@ class DuplicateInvoiceAction
                 'number' => $this->numberGenerator->next($invoice->organization_id),
                 'status' => InvoiceStatus::Draft,
                 'tax_treatment' => $invoice->tax_treatment ?? InvoiceTaxTreatment::Standard,
-                'issue_date' => now()->toDateString(),
-                'due_date' => now()->addDays(30)->toDateString(),
+                'issue_date' => $issueDate->toDateString(),
+                'due_date' => InvoiceDueDate::from($issueDate, $invoice->payment_terms, $invoice->customer, $invoice->organization),
                 'currency' => $invoice->currency,
                 'notes' => $invoice->notes,
                 'payment_terms' => $invoice->payment_terms,
