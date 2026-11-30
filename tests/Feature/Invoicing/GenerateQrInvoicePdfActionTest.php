@@ -11,6 +11,7 @@ use App\Domains\Invoicing\Actions\RefreshInvoiceCustomerSnapshotAction;
 use App\Domains\Invoicing\Actions\SyncInvoiceLinesAction;
 use App\Domains\Invoicing\DTOs\InvoiceLineData;
 use App\Domains\Invoicing\Enums\InvoiceLineType;
+use App\Domains\Invoicing\Enums\InvoiceLineUnit;
 use App\Domains\Invoicing\Enums\InvoiceType;
 use App\Domains\Invoicing\Exceptions\QrBillValidationException;
 use App\Domains\Invoicing\Models\Invoice;
@@ -25,6 +26,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Mockery\MockInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 /**
@@ -161,6 +163,45 @@ class GenerateQrInvoicePdfActionTest extends TestCase
         $this->assertStringContainsString('Loyalty|—|10.00%|8.10%|9.00', $page);
         $this->assertStringContainsString('Voucher|1.00|-2.00|-|2.00', $page);
         $this->assertStringContainsString('-6.56|Total CHF|-85.56', $page);
+    }
+
+    #[TestWith(['classic'])]
+    #[TestWith(['letter'])]
+    public function test_footer_gets_real_page_numbers_and_skips_the_qr_payment_page(string $template): void
+    {
+        $this->org->update(['invoice_pdf_template' => $template]);
+        $invoice = $this->makeInvoice('INV-PDF-PAGES');
+        $line = $invoice->lines->sole();
+        $line->discount_percent = '10';
+        $line->unit = InvoiceLineUnit::Week;
+        $line->calculateAndSave();
+        for ($number = 1; $number <= 45; $number++) {
+            $line->replicate()->fill(['description' => "Page test line {$number}"])->save();
+        }
+        $invoice->unsetRelation('lines');
+        $invoice->recalculate();
+
+        $pdf = app(GenerateQrInvoicePdfAction::class)->execute($invoice, $this->org, 'en');
+        $pageCount = preg_match_all('/\/Type\s*\/Page\b/', $pdf);
+        $this->assertGreaterThan(2, $pageCount);
+        foreach ($this->pdfTextPages($pdf) as $page) {
+            if (str_contains($page, 'Page test line')) {
+                $this->assertStringContainsString('Description|Qty|Unit price|Disc.|VAT|Amount', $page);
+                $this->assertStringContainsString('1.00 wk|150.00|10%', $page);
+            }
+        }
+
+        preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s', $pdf, $streams);
+        $numbers = [];
+        foreach ($streams[1] as $stream) {
+            $contents = @gzuncompress($stream);
+            if ($contents !== false) {
+                preg_match_all('/\((\d+\/\d+)\)\s*Tj/', $contents, $labels);
+                array_push($numbers, ...$labels[1]);
+            }
+        }
+
+        $this->assertSame(array_map(fn (int $page): string => "{$page}/{$pageCount}", range(1, $pageCount - 1)), $numbers);
     }
 
     public function test_renders_the_qr_payment_slip_from_the_public_directory(): void

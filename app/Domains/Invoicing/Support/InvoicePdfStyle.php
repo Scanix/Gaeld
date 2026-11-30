@@ -14,6 +14,8 @@ final class InvoicePdfStyle
 
     public const MARGIN_RIGHT = 15;
 
+    public const CONTENT_BOTTOM_MARGIN = 17;
+
     // Column widths (in mm)
     public const COL_DESCRIPTION = 80;
 
@@ -120,6 +122,17 @@ final class InvoicePdfStyle
     public const BANK_TRANSFER_BOTTOM_GAP = 18;
 
     public const EPC_QR_SIZE = 32;
+
+    // Letter template
+    public const LETTER_LOGO_WIDTH = 40;
+
+    public const LETTER_RETURN_ADDRESS_Y = 45;
+
+    public const LETTER_DATE_Y = 85;
+
+    public const LETTER_DETAIL_LABEL_WIDTH = 32;
+
+    public const LETTER_FOOTER_HEIGHT = 24;
 
     // Language mapping for QR bill
     public const QR_LANGUAGE_MAP = ['en' => 'en', 'de' => 'de', 'fr' => 'fr', 'it' => 'it'];
