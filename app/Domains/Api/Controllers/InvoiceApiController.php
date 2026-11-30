@@ -113,6 +113,7 @@ class InvoiceApiController extends Controller
      * @bodyParam lines[].description string required Line description. Example: Consulting services
      * @bodyParam lines[].quantity number required Quantity (min 0.01). Example: 10
      * @bodyParam lines[].unit_price number required Unit price (min 0). Example: 100.00
+     * @bodyParam lines[].discount_percent number Per-line discount in percent (0–100). Example: 10
      * @bodyParam lines[].vat_rate_id string UUID of a VAT rate in your organisation.
      *
      * @response 201 scenario="Created" {"data":{"id":"9c8f...","number":"INV-2025-042","status":"draft","type":"invoice","total":"1081.00","currency":"CHF","created_at":"2025-01-15T10:00:00.000000Z","updated_at":"2025-01-15T10:00:00.000000Z","external_source":"shop","external_id":"invoice-937","customer_reference":"ACCOUNTS-7","purchase_order_reference":"PO-1032","delivery_reference":"DEL-88"}}
@@ -252,6 +253,7 @@ class InvoiceApiController extends Controller
      * @bodyParam lines[].description string required Line description.
      * @bodyParam lines[].quantity number required Quantity (min 0.01).
      * @bodyParam lines[].unit_price number required Unit price (min 0).
+     * @bodyParam lines[].discount_percent number Per-line discount in percent (0–100).
      * @bodyParam lines[].vat_rate_id string UUID of a VAT rate.
      *
      * @response 200 scenario="Updated" {"data":{"id":"9c8f...","number":"INV-2025-042","status":"draft","total":"2162.00","currency":"CHF","external_source":"shop","external_id":"invoice-937","customer_reference":"ACCOUNTS-7","purchase_order_reference":"PO-1032","delivery_reference":"DEL-88"}}
@@ -307,7 +309,8 @@ class InvoiceApiController extends Controller
                 || $existing->discount_type !== $line->discountType
                 || ($existing->vat_rate_id === null ? null : (string) $existing->vat_rate_id) !== $line->vatRateId
                 || $existing->sort_order !== ($line->sortOrder ?? $index)
-                || $existing->quantity !== Money::round($line->quantity) || $existing->unit_price !== Money::round($line->unitPrice)) {
+                || $existing->quantity !== Money::round($line->quantity) || $existing->unit_price !== Money::round($line->unitPrice)
+                || $existing->discount_percent !== Money::round($line->discountPercent)) {
                 return false;
             }
         }

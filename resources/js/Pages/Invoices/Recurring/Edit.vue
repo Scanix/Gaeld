@@ -37,13 +37,14 @@ const form = useForm({
         description: l.description,
         quantity: l.quantity,
         unit_price: l.unit_price,
+        discount_percent: l.discount_percent ?? 0,
         vat_rate_id: l.vat_rate_id ?? '',
       }))
-    : [{ description: '', quantity: 1, unit_price: 0, vat_rate_id: '' }],
+    : [{ description: '', quantity: 1, unit_price: 0, discount_percent: 0, vat_rate_id: '' }],
 })
 
 function addLine() {
-  form.lines.push({ description: '', quantity: 1, unit_price: 0, vat_rate_id: '' })
+  form.lines.push({ description: '', quantity: 1, unit_price: 0, discount_percent: 0, vat_rate_id: '' })
 }
 
 function removeLine(index) {
@@ -149,7 +150,7 @@ const vatOptions = computed(() => [
               <div
                 v-for="(line, i) in form.lines"
                 :key="i"
-                class="grid grid-cols-1 gap-4 rounded-lg border border-[hsl(var(--border))] p-4 sm:grid-cols-2 sm:items-end sm:gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(6rem,.7fr)_minmax(9rem,1fr)_minmax(9rem,1fr)_auto]"
+                class="grid grid-cols-1 gap-4 rounded-lg border border-[hsl(var(--border))] p-4 sm:grid-cols-2 sm:items-end sm:gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(6rem,.7fr)_minmax(9rem,1fr)_minmax(6rem,.6fr)_minmax(9rem,1fr)_auto]"
               >
                 <div class="min-w-0 sm:col-span-2 xl:col-span-1">
                   <FormInput
@@ -181,6 +182,17 @@ const vatOptions = computed(() => [
                       label-class="xl:sr-only"
                       :error="form.errors[`lines.${i}.unit_price`]"
                       required
+                    />
+                </div>
+                <div class="min-w-0 sm:col-span-1 xl:col-span-1">
+                    <FormInput
+                      :id="`line-discount-${i}`"
+                      v-model="line.discount_percent"
+                      type="number"
+                      placeholder="0"
+                      :label="t('line_discount_percent')"
+                      label-class="xl:sr-only"
+                      :error="form.errors[`lines.${i}.discount_percent`]"
                     />
                 </div>
                 <div class="min-w-0 sm:col-span-1 xl:col-span-1">

@@ -226,10 +226,17 @@ function executePurge() {
   })
 }
 
+const hasLineDiscounts = computed(() =>
+  (props.invoice.lines ?? []).some(l => l.type === 'item' && parseFloat(l.discount_percent) > 0)
+)
+
 const lineColumns = computed(() => [
   { key: 'description', label: t('description') },
   { key: 'quantity', label: t('qty'), class: 'text-right', format: (v, row) => row.type === 'discount' && row.discount_type === 'percentage' ? '—' : v },
   { key: 'unit_price', label: t('unit_price'), class: 'text-right', format: (v, row) => row.type === 'discount' && row.discount_type === 'percentage' ? `${v}%` : invoiceMoney(v) },
+  ...(hasLineDiscounts.value
+    ? [{ key: 'discount_percent', label: t('line_discount_percent'), class: 'text-right', format: (v, row) => row.type === 'item' && parseFloat(v) > 0 ? `${parseFloat(v)}%` : '' }]
+    : []),
   { key: 'vat_rate_id', label: t('vat'), class: 'text-right', format: (v, row) => {
     const vr = row.vat_rate ?? row.vatRate
     if (!vr) return '—'

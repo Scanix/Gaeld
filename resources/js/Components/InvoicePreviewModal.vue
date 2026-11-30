@@ -30,8 +30,18 @@ const vatRateMap = computed(() => {
 const itemSubtotal = computed(() =>
   props.form.lines.reduce((sum, line) => {
     if (line.type !== 'item') return sum
-    return sum + (parseFloat(line.quantity) || 0) * (parseFloat(line.unit_price) || 0)
+    return sum + itemNet(line)
   }, 0)
+)
+
+function itemNet(line) {
+  const gross = (parseFloat(line.quantity) || 0) * (parseFloat(line.unit_price) || 0)
+  const discount = Math.min(Math.max(parseFloat(line.discount_percent) || 0, 0), 100)
+  return gross * (100 - discount) / 100
+}
+
+const hasLineDiscounts = computed(() =>
+  props.form.lines.some(line => line.type === 'item' && (parseFloat(line.discount_percent) || 0) > 0)
 )
 
 const lineDetails = computed(() =>
@@ -41,6 +51,8 @@ const lineDetails = computed(() =>
     let rawAmount
     if (line.type === 'discount' && line.discount_type === 'percentage') {
       rawAmount = itemSubtotal.value * price / 100
+    } else if (line.type === 'item') {
+      rawAmount = itemNet(line)
     } else {
       rawAmount = qty * price
     }
@@ -81,6 +93,7 @@ const total = computed(() => subtotal.value + vatTotal.value)
             <th class="min-w-[14rem] whitespace-nowrap pb-2 pr-3">{{ t('description') }}</th>
             <th class="whitespace-nowrap pb-2 px-3 text-right">{{ t('qty') }}</th>
             <th class="whitespace-nowrap pb-2 px-3 text-right">{{ t('unit_price') }}</th>
+            <th v-if="hasLineDiscounts" class="whitespace-nowrap pb-2 px-3 text-right">{{ t('line_discount_percent') }}</th>
             <th class="whitespace-nowrap pb-2 px-3 text-right">{{ t('vat') }}</th>
             <th class="whitespace-nowrap pb-2 pl-3 text-right">{{ t('amount') }}</th>
           </tr>
@@ -95,6 +108,9 @@ const total = computed(() => subtotal.value + vatTotal.value)
             <td class="whitespace-nowrap py-2 px-3 text-right tabular-nums">
               <template v-if="line.type === 'discount' && line.discount_type === 'percentage'">{{ line.unit_price }}%</template>
               <template v-else>{{ formatCurrency(line.unit_price, form.currency) }}</template>
+            </td>
+            <td v-if="hasLineDiscounts" class="whitespace-nowrap py-2 px-3 text-right tabular-nums">
+              <template v-if="line.type === 'item' && (parseFloat(line.discount_percent) || 0) > 0">{{ parseFloat(line.discount_percent) }}%</template>
             </td>
             <td class="whitespace-nowrap py-2 px-3 text-right">{{ line.vat ? `${line.vat.rate}%` : '—' }}</td>
             <td class="whitespace-nowrap py-2 pl-3 text-right tabular-nums">{{ formatCurrency(line.amount, form.currency) }}</td>
