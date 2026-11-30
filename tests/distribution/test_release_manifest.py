@@ -67,7 +67,9 @@ class ReleaseManifestTest(unittest.TestCase):
     def test_patch_binds_signed_baselines_and_the_previous_stable_rollback(self):
         for target, allowed in [('3.12.1-rc.1', ['3.11.0', '3.12.0']),
                                 ('3.12.2-rc.1', ['3.11.0', '3.12.0', '3.12.1']),
-                                ('3.12.2', ['3.11.0', '3.12.0', '3.12.1'])]:
+                                ('3.12.2', ['3.11.0', '3.12.0', '3.12.1']),
+                                ('3.12.3-rc.1', ['3.11.0', '3.12.0', '3.12.1', '3.12.2']),
+                                ('3.12.3', ['3.11.0', '3.12.0', '3.12.1', '3.12.2'])]:
             with self.subTest(target=target):
                 self.check_archive_patch(target, allowed)
 
@@ -87,7 +89,7 @@ class ReleaseManifestTest(unittest.TestCase):
                                    ee_receipt=root / 'receipt.json', ee_receipt_signature='sig',
                                    ee_receipt_key='key', baseline_manifest=[])
             revisions = {}
-            for version, prefix in zip(allowed, 'abc'[:len(allowed)], strict=True):
+            for version, prefix in zip(allowed, 'abcd'[:len(allowed)], strict=True):
                 manifest = root / version
                 previous = {'version': version, 'commit': prefix * 40, 'edition': 'ce',
                             'source': {'sha256': prefix * 64}, 'images': {'app': 'published@sha256:' + prefix * 64}}
@@ -99,7 +101,7 @@ class ReleaseManifestTest(unittest.TestCase):
                 checks = dict.fromkeys(('capture', 'deduplication', 'missing_source_incident', 'retry', 'export',
                                         'access_controls', 'existing_rows_unchanged', 'existing_files_unchanged',
                                         'recovery_rows_unchanged', 'recovery_files_unchanged'), True)
-                if version in ('3.12.0', '3.12.1'):
+                if version != '3.11.0':
                     checks.update(rollback_to_predecessor=True, rollback_login_and_data=True)
                 row = {'baseline_version': version, 'baseline_commit': previous['commit'], 'candidate_version': args.version,
                        'candidate_commit': args.commit, 'checks': checks}
@@ -123,7 +125,7 @@ class ReleaseManifestTest(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, 'incomplete'):
                         verify()
                     rows[1]['checks']['rollback_login_and_data'] = True
-                if target.startswith('3.12.2'):
+                if target.startswith(('3.12.2', '3.12.3')):
                     report['ee_packages'] = [dict(package, registry_zip_sha256='f' * 64)]
                     with self.assertRaisesRegex(ValueError, 'published EE'):
                         verify()
