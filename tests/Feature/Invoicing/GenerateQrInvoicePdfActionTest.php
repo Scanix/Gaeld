@@ -15,6 +15,9 @@ use App\Domains\Invoicing\Services\InvoicePdfRenderer;
 use App\Domains\Invoicing\Services\SwissQrInvoiceService;
 use App\Domains\Organizations\Models\Organization;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Mockery\MockInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -99,6 +102,48 @@ class GenerateQrInvoicePdfActionTest extends TestCase
 
         $this->assertStringStartsWith('%PDF-', $pdf);
         $this->assertGreaterThan(2000, strlen($pdf), 'Rendered PDF should contain the invoice content + QR payment slip pages');
+    }
+
+    public function test_renders_the_qr_payment_slip_from_the_public_directory(): void
+    {
+        // Without a debtor address the payment slip prints placeholder corner
+        // marks, an SVG shipped with sprain/swiss-qr-bill. Web requests run
+        // from public/, where TCPDF 7 may not read it unless it is allowed
+        // explicitly ("Invalid SVG"). CLI runs start in the project root and
+        // would hide the problem.
+        $this->customer->update(['address' => null, 'postal_code' => null, 'city' => null]);
+        $invoice = $this->makeInvoice('INV-PDF-PUBLIC-CWD');
+
+        $pdf = $this->fromPublicDirectory(
+            fn (): string => app(GenerateQrInvoicePdfAction::class)->execute($invoice, $this->org, 'de'),
+        );
+
+        $this->assertStringStartsWith('%PDF-', $pdf);
+    }
+
+    public function test_embeds_the_organization_logo_from_the_public_directory(): void
+    {
+        $logoPath = 'logos/'.Str::uuid().'/logo.png';
+        $logo = UploadedFile::fake()->image('logo.png', 400, 100);
+        Storage::disk('local')->put($logoPath, (string) file_get_contents($logo->getPathname()));
+
+        try {
+            $withoutLogo = $this->fromPublicDirectory(
+                fn (): string => app(GenerateQrInvoicePdfAction::class)->execute($this->makeInvoice('INV-PDF-NO-LOGO'), $this->org, 'de'),
+            );
+            $this->org->update(['logo_path' => $logoPath]);
+            $withLogo = $this->fromPublicDirectory(
+                fn (): string => app(GenerateQrInvoicePdfAction::class)->execute($this->makeInvoice('INV-PDF-LOGO'), $this->org->fresh(), 'de'),
+            );
+        } finally {
+            Storage::disk('local')->deleteDirectory(dirname($logoPath));
+        }
+
+        $this->assertSame(
+            substr_count($withoutLogo, '/Subtype /Image') + 1,
+            substr_count($withLogo, '/Subtype /Image'),
+            'The organization logo should be embedded as an additional image',
+        );
     }
 
     public function test_missing_due_date_does_not_cause_a_renderer_error(): void
@@ -209,6 +254,30 @@ class GenerateQrInvoicePdfActionTest extends TestCase
     }
 
     private static int $referenceSequence = 1;
+
+    /**
+     * @template T
+     *
+     * @param  callable(): T  $callback
+     * @return T
+     */
+    private function fromPublicDirectory(callable $callback): mixed
+    {
+        // Mirror a web request: working directory and front controller in public/.
+        $previousDirectory = getcwd();
+        $previousScript = $_SERVER['SCRIPT_FILENAME'] ?? null;
+        chdir(public_path());
+        $_SERVER['SCRIPT_FILENAME'] = public_path('index.php');
+
+        try {
+            return $callback();
+        } finally {
+            $_SERVER['SCRIPT_FILENAME'] = $previousScript;
+            if ($previousDirectory !== false) {
+                chdir($previousDirectory);
+            }
+        }
+    }
 
     private function makeInvoice(
         string $number,
