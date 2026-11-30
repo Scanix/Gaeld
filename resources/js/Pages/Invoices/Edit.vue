@@ -141,7 +141,7 @@ function onCustomerCreated(customer) {
                   type="button"
                   variant="outline"
                   size="icon"
-                  class="mb-[2px] shrink-0"
+                  class="shrink-0"
                   :title="t('new_customer')"
                   @click="showCreateCustomer = true"
                 >
