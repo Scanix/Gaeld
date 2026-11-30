@@ -1805,6 +1805,8 @@ return [
     'settings_invoice_header_placeholder' => 'e.g. Thank you for your trust.',
     'settings_invoice_footer' => 'Footer Text',
     'settings_invoice_footer_placeholder' => 'e.g. Payment within 30 days. Bank details: …',
+    'settings_invoice_show_branding' => 'Show “© Gäld” in the PDF footer',
+    'settings_invoice_show_branding_desc' => 'Prints a small Gäld credit next to the page number on invoice PDFs.',
     'settings_default_invoice_notes' => 'Default Invoice Notes',
     'settings_default_invoice_notes_placeholder' => 'e.g. Thank you for your business.',
     'qr_iban' => 'QR-IBAN',
