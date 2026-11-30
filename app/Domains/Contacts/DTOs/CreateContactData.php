@@ -29,6 +29,7 @@ readonly class CreateContactData
         public ?string $notes = null,
         public ?string $salutation = null,
         public ?string $countryName = null,
+        public ?int $defaultBankAccountId = null,
     ) {}
 
     /** @param  array<string, mixed>  $data */
@@ -53,6 +54,7 @@ readonly class CreateContactData
             notes: $data['notes'] ?? null,
             salutation: $data['salutation'] ?? null,
             countryName: $data['country_name'] ?? null,
+            defaultBankAccountId: filled($data['default_bank_account_id'] ?? null) ? (int) $data['default_bank_account_id'] : null,
         );
     }
 
@@ -73,6 +75,7 @@ readonly class CreateContactData
             'iban' => $this->iban,
             'bic' => $this->bic,
             'payment_terms' => $this->paymentTerms,
+            'default_bank_account_id' => $this->defaultBankAccountId,
             'internal_notes' => $this->internalNotes,
             'notes' => $this->notes ? ['default' => $this->notes] : null,
         ] + ($this->addressData?->toArray() ?? AddressData::empty()->toArray());

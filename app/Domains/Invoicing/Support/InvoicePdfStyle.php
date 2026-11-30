@@ -108,6 +108,13 @@ final class InvoicePdfStyle
 
     public const LOGO_GAP = 3;
 
+    // Bank transfer details (non-Swiss accounts)
+    public const BANK_TRANSFER_LABEL_WIDTH = 32;
+
+    public const BANK_TRANSFER_BOTTOM_GAP = 18;
+
+    public const EPC_QR_SIZE = 32;
+
     // Language mapping for QR bill
     public const QR_LANGUAGE_MAP = ['en' => 'en', 'de' => 'de', 'fr' => 'fr', 'it' => 'it'];
 }

@@ -65,6 +65,14 @@ trait InvoiceValidationRules
                     ->where('organization_id', $orgId)
                     ->whereNull('deleted_at'),
             ],
+            'bank_account_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('bank_accounts', 'id')
+                    ->where('organization_id', $orgId)
+                    ->where('is_active', true)
+                    ->whereNull('deleted_at'),
+            ],
             'lines.*.vat_rate_id' => [
                 'nullable',
                 Rule::exists('vat_rates', 'id')->where('organization_id', $orgId),

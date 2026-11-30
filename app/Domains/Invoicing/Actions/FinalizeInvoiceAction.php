@@ -6,7 +6,6 @@ use App\Domains\Invoicing\Enums\InvoiceStatus;
 use App\Domains\Invoicing\Exceptions\InvalidInvoiceStateException;
 use App\Domains\Invoicing\Models\Invoice;
 use App\Domains\Invoicing\Services\InvoiceAccountingService;
-use App\Domains\Invoicing\Services\SwissQrInvoiceService;
 use App\Support\Money;
 use Illuminate\Support\Facades\Log;
 
@@ -17,7 +16,6 @@ class FinalizeInvoiceAction
 {
     public function __construct(
         private InvoiceAccountingService $accountingService,
-        private SwissQrInvoiceService $qrService,
     ) {}
 
     public function execute(Invoice $invoice): Invoice
@@ -37,8 +35,6 @@ class FinalizeInvoiceAction
         if (Money::isZero((string) $invoice->total)) {
             throw new InvalidInvoiceStateException(__('app.invoice_total_must_not_be_zero'));
         }
-
-        $this->qrService->ensureQrReference($invoice, $invoice->organization);
 
         $result = $this->accountingService->postToLedger($invoice);
 

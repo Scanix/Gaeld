@@ -35,6 +35,24 @@ class BankAccountQuery
     }
 
     /**
+     * Active accounts that can receive invoice payments (with an IBAN or QR-IBAN).
+     *
+     * @return Collection<int, BankAccount>
+     */
+    public static function forInvoicing(): Collection
+    {
+        return BankAccount::where('organization_id', app(CurrentOrganization::class)->id())
+            ->where('is_active', true)
+            ->where(fn ($query) => $query
+                ->where(fn ($query) => $query->whereNotNull('qr_iban')->where('qr_iban', '!=', ''))
+                ->orWhere(fn ($query) => $query->whereNotNull('iban')->where('iban', '!=', '')))
+            ->select('id', 'name', 'bank_name', 'iban', 'qr_iban', 'currency', 'is_default_for_invoicing')
+            ->orderByDesc('is_default_for_invoicing')
+            ->orderBy('name')
+            ->get();
+    }
+
+    /**
      * @return Collection<int, BankAccount>
      */
     public static function forSelect(): Collection
