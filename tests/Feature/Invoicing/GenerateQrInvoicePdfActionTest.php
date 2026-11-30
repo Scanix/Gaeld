@@ -190,10 +190,11 @@ class GenerateQrInvoicePdfActionTest extends TestCase
 
         preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s', $pdf, $streams);
         $numbers = [];
+        $prefix = $template === 'letter' ? 'Page ' : '';
         foreach ($streams[1] as $stream) {
             $contents = @gzuncompress($stream);
             if ($contents !== false) {
-                preg_match_all('/\((\d+\/\d+)\)\s*Tj/', $contents, $labels);
+                preg_match_all('/\('.$prefix.'(\d+\/\d+)\)\s*Tj/', $contents, $labels);
                 array_push($numbers, ...$labels[1]);
             }
         }
