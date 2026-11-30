@@ -29,6 +29,7 @@ class SyncInvoiceLinesAction
                 'quantity' => $lineData->quantity,
                 'unit_price' => $lineData->unitPrice,
                 'discount_percent' => $lineData->type === InvoiceLineType::Item ? $lineData->discountPercent : '0',
+                'unit' => $lineData->type === InvoiceLineType::Item ? $lineData->unit : null,
                 'vat_rate_id' => $applyVat ? $lineData->vatRateId : null,
                 'sort_order' => $lineData->sortOrder ?? $index,
             ]);

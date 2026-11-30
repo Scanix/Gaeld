@@ -56,13 +56,14 @@ const form = useForm({
     quantity: l.quantity,
     unit_price: l.unit_price,
     discount_percent: l.discount_percent ?? 0,
+    unit: l.unit ?? '',
     vat_rate_id: l.vat_rate_id ?? '',
   })),
   justificatif: null,
 })
 
 if (form.lines.length === 0) {
-  form.lines.push({ type: 'item', discount_type: 'flat', description: '', quantity: 1, unit_price: 0, discount_percent: 0, vat_rate_id: props.defaultVatRateId ? String(props.defaultVatRateId) : '' })
+  form.lines.push({ type: 'item', discount_type: 'flat', description: '', quantity: 1, unit_price: 0, discount_percent: 0, unit: '', vat_rate_id: props.defaultVatRateId ? String(props.defaultVatRateId) : '' })
 }
 
 function saveDraft() {

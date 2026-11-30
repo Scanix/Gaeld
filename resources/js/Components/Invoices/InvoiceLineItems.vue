@@ -7,6 +7,7 @@ import FormSelect from '@/Components/UI/FormSelect.vue'
 import SearchableSelect from '@/Components/UI/SearchableSelect.vue'
 import { useTranslations } from '@/lib/useTranslations'
 import { useFormatters } from '@/lib/useFormatters'
+import { invoiceUnitOptions } from '@/lib/invoiceUnits'
 import { Plus, Trash2, ArrowUp, ArrowDown, Copy } from 'lucide-vue-next'
 
 const props = defineProps({
@@ -39,6 +40,7 @@ function emptyLine(type = 'item') {
     quantity: 1,
     unit_price: 0,
     discount_percent: 0,
+    unit: '',
     vat_rate_id: type === 'item' && props.defaultVatRateId ? String(props.defaultVatRateId) : '',
   }
 }
@@ -73,6 +75,7 @@ function addLineFromCatalog(catalogItemId) {
     quantity: 1,
     unit_price: item.default_unit_price ?? 0,
     discount_percent: 0,
+    unit: '',
     vat_rate_id: item.default_vat_rate_id ? String(item.default_vat_rate_id) : (props.defaultVatRateId ? String(props.defaultVatRateId) : ''),
   })
   // Reset so the same catalog item can be picked again for another line.
@@ -115,6 +118,8 @@ const lineTypeOptions = computed(() => [
 function lineTypeLabel(type) {
   return lineTypeOptions.value.find(option => option.value === type)?.label ?? type
 }
+
+const unitOptions = computed(() => invoiceUnitOptions(t))
 
 const discountTypeOptions = computed(() => [
   { value: 'flat', label: t('discount_flat') },
@@ -246,19 +251,29 @@ defineExpose({ subtotal, vatTotal, total })
             :class="[
               'mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2',
               line.type === 'item'
-                ? 'xl:grid-cols-[minmax(6rem,.6fr)_minmax(10rem,1fr)_minmax(7rem,.6fr)_minmax(12rem,1.15fr)_minmax(10rem,.9fr)]'
+                ? 'xl:grid-cols-[minmax(14rem,1.2fr)_minmax(10rem,1fr)_minmax(7rem,.6fr)_minmax(12rem,1.15fr)_minmax(10rem,.9fr)]'
                 : 'xl:grid-cols-[minmax(7rem,.65fr)_minmax(11rem,1fr)_minmax(13rem,1.25fr)_minmax(10rem,.9fr)]',
             ]"
           >
-            <FormInput
-              :id="`line-qty-${i}`"
-              v-model="line.quantity"
-              type="number"
-              :label="t('qty')"
-              :error="errors[`lines.${i}.quantity`]"
-              :readonly="line.type === 'discount' && line.discount_type === 'percentage'"
-              required
-            />
+            <div :class="line.type === 'item' ? 'grid grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] gap-2' : ''">
+              <FormInput
+                :id="`line-qty-${i}`"
+                v-model="line.quantity"
+                type="number"
+                :label="t('qty')"
+                :error="errors[`lines.${i}.quantity`]"
+                :readonly="line.type === 'discount' && line.discount_type === 'percentage'"
+                required
+              />
+              <FormSelect
+                v-if="line.type === 'item'"
+                :id="`line-unit-${i}`"
+                v-model="line.unit"
+                :label="t('line_unit')"
+                :options="unitOptions"
+                :error="errors[`lines.${i}.unit`]"
+              />
+            </div>
             <FormInput
               :id="`line-price-${i}`"
               v-model="line.unit_price"

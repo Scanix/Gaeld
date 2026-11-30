@@ -52,6 +52,7 @@ class DuplicateInvoiceAction
                     vatRateId: $line->vat_rate_id,
                     sortOrder: $line->sort_order,
                     discountPercent: (string) $line->discount_percent,
+                    unit: $line->unit?->value,
                 )
             )->all(), ($invoice->tax_treatment ?? InvoiceTaxTreatment::Standard)->appliesSwissVat());
 
