@@ -101,6 +101,28 @@ class GenerateQrInvoicePdfActionTest extends TestCase
         $this->assertGreaterThan(2000, strlen($pdf), 'Rendered PDF should contain the invoice content + QR payment slip pages');
     }
 
+    public function test_renders_a_pdf_with_per_line_discounts(): void
+    {
+        $invoice = $this->makeInvoice('INV-PDF-LINE-DISCOUNT', unitPrice: '135.00');
+        $invoice->lines()->first()->update(['unit_price' => '150.00', 'discount_percent' => '10.00']);
+        InvoiceLine::create([
+            'invoice_id' => $invoice->id,
+            'description' => 'Hosting',
+            'quantity' => '1.00',
+            'unit_price' => '0.00',
+            'amount' => '0.00',
+            'vat_amount' => '0.00',
+            'sort_order' => 1,
+        ]);
+
+        $pdf = app(GenerateQrInvoicePdfAction::class)->execute($invoice->fresh(['customer', 'lines.vatRate']), $this->org, 'de');
+
+        $this->assertStringStartsWith('%PDF-', $pdf);
+        if ($path = env('GAELD_PDF_DUMP')) {
+            file_put_contents($path, $pdf);
+        }
+    }
+
     public function test_missing_due_date_does_not_cause_a_renderer_error(): void
     {
         $invoice = $this->makeInvoice('INV-PDF-NO-DUE-DATE');

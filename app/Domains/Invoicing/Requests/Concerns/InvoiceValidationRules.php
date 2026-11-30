@@ -59,6 +59,7 @@ trait InvoiceValidationRules
             'lines.*.description' => 'required|string',
             'lines.*.quantity' => 'required_unless:lines.*.type,text|numeric|min:0.01',
             'lines.*.unit_price' => 'required_unless:lines.*.type,text|numeric',
+            'lines.*.discount_percent' => 'nullable|numeric|min:0|max:100',
             'customer_id' => [
                 $finalize ? 'required' : 'nullable',
                 Rule::exists('contacts', 'id')

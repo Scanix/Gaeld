@@ -76,6 +76,7 @@ class GenerateRecurringInvoicesJob implements ShouldQueue
             'description' => $line['description'],
             'quantity' => (string) $line['quantity'],
             'unit_price' => (string) $line['unit_price'],
+            'discount_percent' => (string) ($line['discount_percent'] ?? '0'),
             'vat_rate_id' => $line['vat_rate_id'] ?? null,
             'sort_order' => $line['sort_order'] ?? 0,
         ], $template['lines'] ?? []);

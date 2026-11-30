@@ -54,6 +54,7 @@ class CreateCreditNoteAction
                     unitPrice: Money::negate((string) $line->unit_price),
                     vatRateId: $line->vat_rate_id,
                     sortOrder: $line->sort_order,
+                    discountPercent: (string) $line->discount_percent,
                 )
             )->all();
 
