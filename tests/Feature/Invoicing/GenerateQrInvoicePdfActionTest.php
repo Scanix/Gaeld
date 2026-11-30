@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Mockery\MockInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 /**
@@ -163,8 +164,11 @@ class GenerateQrInvoicePdfActionTest extends TestCase
         $this->assertStringContainsString('-6.56|Total CHF|-85.56', $page);
     }
 
-    public function test_footer_gets_real_page_numbers_and_skips_the_qr_payment_page(): void
+    #[TestWith(['classic'])]
+    #[TestWith(['letter'])]
+    public function test_footer_gets_real_page_numbers_and_skips_the_qr_payment_page(string $template): void
     {
+        $this->org->update(['invoice_pdf_template' => $template]);
         $invoice = $this->makeInvoice('INV-PDF-PAGES');
         $line = $invoice->lines->sole();
         $line->discount_percent = '10';

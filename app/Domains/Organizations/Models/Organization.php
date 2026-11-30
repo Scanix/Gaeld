@@ -7,6 +7,7 @@ use App\Domains\Accounting\Models\FiscalYear;
 use App\Domains\Banking\Models\BankAccount;
 use App\Domains\Contacts\Models\Contact;
 use App\Domains\Expenses\Models\ExpenseCategory;
+use App\Domains\Invoicing\Enums\InvoicePdfTemplate;
 use App\Domains\Organizations\Enums\BusinessType;
 use App\Domains\Users\Models\User;
 use App\Support\Contracts\SubscriptionContract;
@@ -41,6 +42,10 @@ use Illuminate\Support\Carbon;
  * @property array<string, bool>|null $enabled_modules
  * @property string|null $locale
  * @property string|null $contact_email
+ * @property string|null $phone
+ * @property string|null $website
+ * @property bool $invoice_show_branding
+ * @property InvoicePdfTemplate $invoice_pdf_template
  * @property BusinessType|null $business_type
  * @property string $setup_mode
  * @property Carbon|null $founded_at
@@ -79,6 +84,9 @@ class Organization extends Model
         'invoice_header_text',
         'invoice_footer_text',
         'invoice_show_branding',
+        'invoice_pdf_template',
+        'phone',
+        'website',
         'invoice_email_subject',
         'invoice_email_body',
         'enabled_modules',
@@ -93,6 +101,7 @@ class Organization extends Model
         return [
             'require_two_factor' => 'boolean',
             'invoice_show_branding' => 'boolean',
+            'invoice_pdf_template' => InvoicePdfTemplate::class,
             'default_payment_terms_days' => 'integer',
             'closed_fiscal_years' => 'array',
             'enabled_modules' => 'array',

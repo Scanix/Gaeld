@@ -9,6 +9,7 @@ use App\Domains\Banking\Models\BankAccount;
 use App\Domains\Contacts\Models\Contact;
 use App\Domains\Invoicing\Actions\GenerateQrInvoicePdfAction;
 use App\Domains\Invoicing\Enums\InvoicePaymentSlip;
+use App\Domains\Invoicing\Enums\InvoicePdfTemplate;
 use App\Domains\Invoicing\Enums\InvoiceStatus;
 use App\Domains\Invoicing\Models\Invoice;
 use App\Domains\Invoicing\Models\InvoiceLine;
@@ -236,6 +237,22 @@ class InvoiceBankAccountSelectionTest extends TestCase
             $this->assertStringContainsString($originalDetail, $text);
         }
         $this->assertStringNotContainsString('Edited Bank', $text);
+    }
+
+    public function test_letter_footer_uses_the_selected_qr_iban(): void
+    {
+        $this->organization->update(['invoice_pdf_template' => InvoicePdfTemplate::Letter]);
+        $account = $this->account('Selected CHF', 'CHF', [
+            'iban' => 'CH5604835012345678009',
+            'qr_iban' => 'CH4431999123000889012',
+        ]);
+        $invoice = $this->invoice('CHF', ['bank_account_id' => $account->id], withLine: true);
+
+        $text = $this->downloadPdfText($invoice);
+
+        $this->assertStringContainsString('IBAN CH44 3199 9123 0008 8901 2', $text);
+        $this->assertGreaterThanOrEqual(2, substr_count($text, 'CH44 3199 9123 0008 8901 2'));
+        $this->assertStringNotContainsString('CH56 0483 5012 3456 7800 9', $text);
     }
 
     public function test_invoice_can_be_created_with_a_bank_account(): void
