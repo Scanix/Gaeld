@@ -10,3 +10,16 @@ regexes = [
     '''wJalrXUtnFEMI''',
     '''9c8f1a2b-3c4d-5e6f-7a8b-9c0d1e2f3a4b''',
 ]
+
+[[rules]]
+id = "generic-api-key"
+
+    [[rules.allowlists]]
+    description = "Enrolled public signing key digests in v3 compatibility receipts"
+    condition = "AND"
+    paths = ['''(^|/)v3\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?/[0-9a-f]{40}/ee-acceptance\.json$''']
+    regexTarget = "line"
+    regexes = [
+        '''^\s*"release_key_sha256"\s*:\s*"a8fc25a937ba95210f64d75ae361ce20ed30c828b3712990c958f93224a3653c",?\s*$''',
+        '''^\s*"key_sha256"\s*:\s*"81c9d5e200e21fd0d6f0df020a5be0f97b31215d6237899e29e708fb56bf8f4c",?\s*$''',
+    ]

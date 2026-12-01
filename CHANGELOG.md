@@ -5,13 +5,35 @@ All notable changes to Gäld are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.14.0]
+
+### Invoicing
+
+- Choose the receiving bank account per draft invoice and set a default on each customer. Issued invoices keep their original IBAN, BIC and bank name.
+- Choose a classic invoice or a letter layout. Long invoices print page numbers on the invoice pages and keep the Swiss QR payment slip on its own page.
+- Apply a percentage discount and set a unit of measure per line. The invoice API accepts both fields and returns the stored values.
+- Managed installations upgrade from v3.13.0. Existing sealed archive versions and supporting originals remain available.
+
 ## [3.13.0]
 
 ### Accounting preservation
 
 - Optionally seal accounting archive packages with validated PDF/A-2b reports, CMS signatures and RFC 3161 timestamps. Retain originals, proof renewals and a versioned protected catalog.
-- Verify exports on an independent machine using trusted certificate material and the expected inventory. Existing v3.12.0 archives retain their original content and capture dates.
+- Verify exports on an independent machine using trusted certificate material and the expected inventory. Archives from supported v3.12 upgrades retain their original content and capture dates.
 - The first-party preservation profile is for enrolled hosted organizations under a separate agreement. Self-hosted operators configure their own keys, storage and timestamp service.
+
+## [3.12.3]
+
+- Restored QR-bill marks when generating invoice PDFs through the web application. The payment QR code prints the original Swiss cross at 7 × 7 mm. The PDF renderer loads logos from the issuing organization's own files.
+- Duplicated invoices calculate their due date from the saved payment terms, including localized day counts. If those terms are unavailable, Gäld uses the customer's terms, then the organization's default.
+- Managed CE upgrades cover v3.11.0, v3.12.0, v3.12.1 and v3.12.2. Enterprise installations use the signed EE v2.10.2 package.
+
+## [3.12.2]
+
+- Updated Symfony HttpFoundation, HttpKernel and Serializer to 8.1.13, and Mailer and Routing to 8.1.12. The updated lock resolves seven security advisories without a database migration.
+- The managed PostgreSQL 16.16 Bookworm image updates Debian PAM and zlib. The image retains the PostgreSQL server, backup and restore binaries from the previous release.
+- The managed Redis 7.4.12 image uses Alpine OpenSSL 3.5.9-r2 on AMD64 and ARM64.
+- Managed upgrades support v3.11.0, v3.12.0 and v3.12.1. Enterprise installations use the signed EE v2.10.2 package. Keep the existing installation root and enrolled public keys when running the v3.12.2 launcher.
 
 ## [3.12.1]
 
