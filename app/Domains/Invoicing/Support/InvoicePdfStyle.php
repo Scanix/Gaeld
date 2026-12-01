@@ -30,6 +30,9 @@ final class InvoicePdfStyle
     // Optional per-line discount column; taken out of COL_DESCRIPTION when shown.
     public const COL_DISCOUNT = 16;
 
+    // Extra quantity width when units are printed ("12.50 Std."); also taken out of COL_DESCRIPTION.
+    public const COL_UNIT_EXTRA = 8;
+
     public const COL_TOTAL_WIDTH = self::COL_DESCRIPTION + self::COL_QUANTITY + self::COL_UNIT_PRICE + self::COL_VAT + self::COL_AMOUNT; // 180
 
     // X and Y positions

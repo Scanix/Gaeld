@@ -183,7 +183,7 @@ class RecurringInvoiceFlowTest extends TestCase
             'organization_id' => $this->org->id, 'customer_id' => $this->customer->id,
             'frequency' => RecurrenceFrequency::Monthly, 'next_issue_date' => '2026-03-15', 'is_active' => true,
             'template_data' => ['lines' => [
-                ['description' => 'Hosting', 'quantity' => 1, 'unit_price' => '100', 'discount_percent' => 20],
+                ['description' => 'Hosting', 'quantity' => 1, 'unit_price' => '100', 'discount_percent' => 20, 'unit' => 'MON'],
                 ['description' => 'Volume', 'type' => 'discount', 'discount_type' => 'percentage', 'quantity' => 1, 'unit_price' => 10],
                 ['description' => 'Thank you', 'type' => 'text'],
             ]],
@@ -193,6 +193,7 @@ class RecurringInvoiceFlowTest extends TestCase
         $this->assertSame('72.00', $invoice->total);
         $lines = $invoice->lines()->orderBy('sort_order')->get();
         $this->assertSame('20.00', $lines[0]->discount_percent);
+        $this->assertSame('MON', $lines[0]->unit->value);
         $this->assertSame('percentage', $lines[1]->discount_type);
         $this->assertSame('text', $lines[2]->type->value);
     }

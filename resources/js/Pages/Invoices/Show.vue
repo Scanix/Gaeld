@@ -16,6 +16,7 @@ import FormInput from '@/Components/UI/FormInput.vue'
 import FormSelect from '@/Components/UI/FormSelect.vue'
 import { useFormatters } from '@/lib/useFormatters'
 import { useTranslations } from '@/lib/useTranslations'
+import { formatQuantityWithUnit } from '@/lib/invoiceUnits'
 import { ref, computed } from 'vue'
 import { Pencil, Trash2, Copy, Download, Paperclip, Ban, FileMinus, Bell, Mail, Eye, X, RotateCcw, RefreshCw } from 'lucide-vue-next'
 import Breadcrumb from '@/Components/UI/Breadcrumb.vue'
@@ -235,7 +236,7 @@ const hasLineDiscounts = computed(() =>
 
 const lineColumns = computed(() => [
   { key: 'description', label: t('description') },
-  { key: 'quantity', label: t('qty'), class: 'text-right', format: (v, row) => row.type === 'discount' && row.discount_type === 'percentage' ? '—' : v },
+  { key: 'quantity', label: t('qty'), class: 'text-right', format: (v, row) => row.type === 'discount' && row.discount_type === 'percentage' ? '—' : formatQuantityWithUnit(t, v, row.type === 'item' ? row.unit : null) },
   { key: 'unit_price', label: t('unit_price'), class: 'text-right', format: (v, row) => row.type === 'discount' && row.discount_type === 'percentage' ? `${v}%` : invoiceMoney(v) },
   ...(hasLineDiscounts.value
     ? [{ key: 'discount_percent', label: t('line_discount_percent'), class: 'text-right', format: (v, row) => row.type === 'item' && parseFloat(v) > 0 ? `${parseFloat(v)}%` : '' }]

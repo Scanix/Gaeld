@@ -2,6 +2,7 @@
 import Modal from '@/Components/UI/Modal.vue'
 import { useTranslations } from '@/lib/useTranslations'
 import { useFormatters } from '@/lib/useFormatters'
+import { formatQuantityWithUnit } from '@/lib/invoiceUnits'
 import { computed } from 'vue'
 import { invoiceAmounts } from '@/lib/invoiceAmounts'
 
@@ -59,7 +60,7 @@ const hasLineDiscounts = computed(() => amounts.value.lines.some(line => line.ha
             <td class="py-2 pr-3">{{ line.description || '—' }}</td>
             <td class="whitespace-nowrap py-2 px-3 text-right tabular-nums">
               <template v-if="line.type === 'text' || (line.type === 'discount' && line.discount_type === 'percentage')">—</template>
-              <template v-else>{{ line.quantity }}</template>
+              <template v-else>{{ formatQuantityWithUnit(t, line.quantity, line.type === 'item' ? line.unit : null) }}</template>
             </td>
             <td class="whitespace-nowrap py-2 px-3 text-right tabular-nums">
               <template v-if="line.type === 'text'">—</template>

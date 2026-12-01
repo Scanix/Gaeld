@@ -218,7 +218,7 @@ class OrganizationExportTest extends TestCase
         @unlink($zipPath);
     }
 
-    public function test_invoice_line_export_appends_discount_and_preserves_existing_csv_columns(): void
+    public function test_invoice_line_export_appends_discount_and_unit_and_preserves_existing_csv_columns(): void
     {
         Storage::fake('local');
         $invoice = Invoice::factory()->for($this->org)->create(['customer_id' => null]);
@@ -226,7 +226,7 @@ class OrganizationExportTest extends TestCase
         $line = $invoice->lines()->create([
             'type' => 'item', 'description' => 'Consulting; phase two', 'quantity' => '2.00',
             'unit_price' => '100.00', 'vat_rate_id' => $vat->id, 'amount' => '175.00',
-            'sort_order' => 4, 'discount_percent' => '12.50',
+            'sort_order' => 4, 'discount_percent' => '12.50', 'unit' => 'HUR',
         ]);
         $ordinary = $invoice->lines()->create([
             'type' => 'item', 'description' => 'Delivery', 'quantity' => '1.00',
@@ -239,6 +239,8 @@ class OrganizationExportTest extends TestCase
         try {
             $json = collect(json_decode($zip->getFromName('invoice_lines.json'), true, flags: JSON_THROW_ON_ERROR))->keyBy('id');
             $this->assertSame('12.50', $json[$line->id]['discount_percent']);
+            $this->assertSame('HUR', $json[$line->id]['unit']);
+            $this->assertNull($json[$ordinary->id]['unit']);
             $this->assertSame('175.00', $json[$line->id]['amount']);
             $this->assertSame('0.00', $json[$ordinary->id]['discount_percent']);
 
@@ -246,7 +248,7 @@ class OrganizationExportTest extends TestCase
             $this->assertIsResource($csv);
             $this->assertSame("\xEF\xBB\xBF", fread($csv, 3));
             $this->assertSame([
-                'ID', 'Invoice ID', 'Description', 'Quantity', 'Unit Price', 'VAT Rate ID', 'Amount', 'Sort Order', 'Discount %',
+                'ID', 'Invoice ID', 'Description', 'Quantity', 'Unit Price', 'VAT Rate ID', 'Amount', 'Sort Order', 'Discount %', 'Unit',
             ], fgetcsv($csv, separator: ';', escape: '\\'));
             $rows = [];
             while (($row = fgetcsv($csv, separator: ';', escape: '\\')) !== false) {
@@ -254,10 +256,10 @@ class OrganizationExportTest extends TestCase
             }
             fclose($csv);
             $this->assertSame([
-                (string) $line->id, $invoice->id, 'Consulting; phase two', '2.00', '100.00', (string) $vat->id, '175.00', '4', '12.50',
+                (string) $line->id, $invoice->id, 'Consulting; phase two', '2.00', '100.00', (string) $vat->id, '175.00', '4', '12.50', 'HUR',
             ], $rows[$line->id]);
             $this->assertSame([
-                (string) $ordinary->id, $invoice->id, 'Delivery', '1.00', '5.00', '', '5.00', '5', '0.00',
+                (string) $ordinary->id, $invoice->id, 'Delivery', '1.00', '5.00', '', '5.00', '5', '0.00', '',
             ], $rows[$ordinary->id]);
         } finally {
             $zip->close();

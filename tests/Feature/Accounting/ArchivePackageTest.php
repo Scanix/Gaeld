@@ -139,6 +139,42 @@ class ArchivePackageTest extends TestCase
         $this->assertTrue($service->verify($old)['valid']);
     }
 
+    public function test_unit_migration_deduplicates_unchanged_lines_and_preserves_both_packages(): void
+    {
+        $migration = require database_path('migrations/2026_11_30_130000_add_unit_to_invoice_lines.php');
+        $service = app(ArchivePackageService::class);
+        $disk = Storage::disk('local');
+        $migration->down();
+        try {
+            $invoice = Invoice::factory()->for($this->organization)->create([
+                'customer_id' => null, 'issue_date' => '2026-08-01', 'subtotal' => '18.00', 'total' => '18.00',
+            ]);
+            $line = $invoice->lines()->create([
+                'type' => 'item', 'description' => 'Work', 'quantity' => 2, 'unit_price' => 10,
+                'discount_percent' => 10, 'amount' => '18.00',
+            ]);
+            $historical = $service->prepare($service->request($this->organization, $this->year));
+            $manifest = $disk->get($historical->package_path.'/manifest.json');
+            $snapshot = $disk->get($historical->package_path.'/data/snapshot.json');
+            $this->assertArrayNotHasKey('unit', $historical->snapshot['invoice_lines'][0]);
+        } finally {
+            $migration->up();
+        }
+
+        $this->assertSame($historical->id, $service->request($this->organization, $this->year)->id);
+        $line->update(['unit' => 'HUR']);
+        $current = $service->prepare($service->request($this->organization, $this->year));
+        $this->assertSame($historical->version + 1, $current->version);
+        $this->assertSame('HUR', $current->snapshot['invoice_lines'][0]['unit']);
+        $this->assertSame('10.00', $current->snapshot['invoice_lines'][0]['discount_percent']);
+        $this->assertSame('18.00', $current->snapshot['invoice_lines'][0]['amount']);
+        $this->assertSame($current->id, $service->request($this->organization, $this->year)->id);
+        $this->assertSame($manifest, $disk->get($historical->package_path.'/manifest.json'));
+        $this->assertSame($snapshot, $disk->get($historical->package_path.'/data/snapshot.json'));
+        $this->assertTrue($service->verify($historical)['valid']);
+        $this->assertTrue($service->verify($current)['valid']);
+    }
+
     public function test_failed_zip_finalization_removes_only_the_export_and_allows_retry(): void
     {
         $disk = Storage::disk('local');

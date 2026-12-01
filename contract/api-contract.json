@@ -693,6 +693,7 @@
               "quantity": "numeric",
               "unit_price": "numeric",
               "discount_percent": "decimal string, 0.00 to 100.00",
+              "unit": "UN/ECE unit code or null",
               "amount": "numeric",
               "vat_rate_id": "uuid|null",
               "vat_amount": "numeric",
@@ -779,6 +780,7 @@
               "quantity": { "type": "numeric", "required": true, "min": 0.01 },
               "unit_price": { "type": "numeric", "required": true, "min": 0 },
               "discount_percent": { "type": "numeric", "required": false, "min": 0, "max": 100, "precision": "maximum two fractional digits", "default": 0 },
+              "unit": { "type": "string|null", "required": false, "allowed": ["H87", "HUR", "MIN", "DAY", "WEE", "MON", "ANN", "LS", "KMT", "MTR", "MTK", "KGM", "LTR"] },
               "vat_rate_id": { "type": "uuid|null", "required": false, "note": "Must exist in vat_rates for current org" }
             }
           }

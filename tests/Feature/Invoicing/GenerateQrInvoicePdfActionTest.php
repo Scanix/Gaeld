@@ -11,6 +11,7 @@ use App\Domains\Invoicing\Actions\RefreshInvoiceCustomerSnapshotAction;
 use App\Domains\Invoicing\Actions\SyncInvoiceLinesAction;
 use App\Domains\Invoicing\DTOs\InvoiceLineData;
 use App\Domains\Invoicing\Enums\InvoiceLineType;
+use App\Domains\Invoicing\Enums\InvoiceLineUnit;
 use App\Domains\Invoicing\Enums\InvoiceType;
 use App\Domains\Invoicing\Exceptions\QrBillValidationException;
 use App\Domains\Invoicing\Models\Invoice;
@@ -174,6 +175,7 @@ class GenerateQrInvoicePdfActionTest extends TestCase
         $invoice = $this->makeInvoice('INV-PDF-PAGES');
         $line = $invoice->lines->sole();
         $line->discount_percent = '10';
+        $line->unit = InvoiceLineUnit::Week;
         $line->calculateAndSave();
         for ($number = 1; $number <= 45; $number++) {
             $line->replicate()->fill(['description' => "Page test line {$number}"])->save();
@@ -187,6 +189,7 @@ class GenerateQrInvoicePdfActionTest extends TestCase
         foreach ($this->pdfTextPages($pdf) as $page) {
             if (str_contains($page, 'Page test line')) {
                 $this->assertStringContainsString('Description|Qty|Unit price|Disc.|VAT|Amount', $page);
+                $this->assertStringContainsString('1.00 wk|150.00|10%', $page);
             }
         }
 

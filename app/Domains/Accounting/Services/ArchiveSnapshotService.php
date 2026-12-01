@@ -89,10 +89,13 @@ final class ArchiveSnapshotService
             unset($snapshot['journal_entry_attachments']);
         }
 
-        // Preserve historical snapshot hashes for lines without an item discount.
+        // Preserve historical snapshot hashes when later optional invoice-line fields are unused.
         foreach ($snapshot['invoice_lines'] as $index => $line) {
             if (($line['discount_percent'] ?? null) === '0.00') {
                 unset($snapshot['invoice_lines'][$index]['discount_percent']);
+            }
+            if (($line['unit'] ?? null) === null) {
+                unset($snapshot['invoice_lines'][$index]['unit']);
             }
         }
 

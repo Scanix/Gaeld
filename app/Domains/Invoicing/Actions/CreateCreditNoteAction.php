@@ -58,6 +58,7 @@ class CreateCreditNoteAction
                     'quantity' => $line->quantity,
                     'unit_price' => $percentage ? $line->unit_price : Money::negate($line->unit_price),
                     'discount_percent' => $line->discount_percent,
+                    'unit' => $line->unit,
                     'amount' => Money::negate($line->amount),
                     'vat_rate_id' => $line->vat_rate_id,
                     'vat_amount' => Money::negate($line->vat_amount ?? '0'),
