@@ -11,6 +11,7 @@ use App\Domains\Organizations\Models\Organization;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use TCPDF;
 use Tests\TestCase;
 
@@ -109,7 +110,9 @@ class InvoicePdfRendererTest extends TestCase
     {
         Storage::fake('local');
         $logo = UploadedFile::fake()->image('portrait-logo.jpg', 100, 400);
-        Storage::disk('local')->put('logos/portrait-logo.jpg', file_get_contents($logo->getPathname()));
+        $organizationId = (string) Str::uuid();
+        $logoPath = 'logos/'.$organizationId.'/portrait-logo.jpg';
+        Storage::disk('local')->put($logoPath, file_get_contents($logo->getPathname()));
 
         $organization = new Organization([
             'name' => 'Sender GmbH',
@@ -118,8 +121,9 @@ class InvoicePdfRendererTest extends TestCase
             'postal_code' => '8001',
             'city' => 'Zürich',
             'country' => 'CH',
-            'logo_path' => 'logos/portrait-logo.jpg',
+            'logo_path' => $logoPath,
         ]);
+        $organization->id = $organizationId;
         $customer = new Contact([
             'name' => 'Recipient AG',
             'address' => 'Recipientstrasse 2',

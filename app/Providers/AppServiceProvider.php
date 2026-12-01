@@ -60,6 +60,7 @@ use App\Support\EditionReleasePair;
 use App\Support\Listeners\AuthAuditSubscriber;
 use App\Support\Observers\LocksArchivedRecord;
 use App\Support\Services\DefaultOrganizationQuotaResolver;
+use App\Support\TcpdfAllowedPaths;
 use Illuminate\Auth\Middleware\RedirectIfAuthenticated;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
@@ -84,6 +85,7 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        TcpdfAllowedPaths::define();
         $this->commands([BackfillOrganizationDocumentStorageCommand::class]);
         $this->app->scoped(CurrentOrganization::class);
         $this->app->singleton(EditionCompatibility::class, EditionCompatibilityService::class);
