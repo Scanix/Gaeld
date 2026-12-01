@@ -5,6 +5,15 @@ All notable changes to Gäld are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.14.0]
+
+### Invoicing
+
+- Choose the receiving bank account per draft invoice and set a default on each customer. Issued invoices keep their original IBAN, BIC and bank name.
+- Choose a classic invoice or a letter layout. Long invoices print page numbers on the invoice pages and keep the Swiss QR payment slip on its own page.
+- Apply a percentage discount and set a unit of measure per line. The invoice API accepts both fields and returns the stored values.
+- Managed installations upgrade from v3.13.0. Existing sealed archive versions and supporting originals remain available.
+
 ## [3.13.0]
 
 ### Accounting preservation
