@@ -19,6 +19,7 @@ ARCHIVE_PREDECESSORS = {
     '3.12.0': ['3.11.0'],
     '3.12.1': ['3.11.0', '3.12.0'],
     '3.12.2': ['3.11.0', '3.12.0', '3.12.1'],
+    '3.12.3': ['3.11.0', '3.12.0', '3.12.1', '3.12.2'],
     '3.14.0': ['3.13.0'],
 }
 
@@ -80,8 +81,8 @@ def verify_archive_upgrade(args, allowed, images, ee):
     receipt = json.loads(Path(args.ee_receipt).read_text())
     if receipt.get('source_sha256') != sha256(args.source) or receipt.get('candidate_images') != images:
         raise ValueError('Archive qualification must cover the exact source bytes and images.')
-    if stage == '3.12.2' and (ee != ['2.10.2'] or receipt.get('ee_packages') != [EE_2_10_2]):
-        raise ValueError('The v3.12.2 upgrade requires the published EE v2.10.2 package.')
+    if stage in ('3.12.2', '3.12.3') and (ee != ['2.10.2'] or receipt.get('ee_packages') != [EE_2_10_2]):
+        raise ValueError(f'The v{stage} upgrade requires the published EE v2.10.2 package.')
     if len(baselines) > 1:
         paths = receipt.get('archive_paths')
         if not isinstance(paths, dict) or set(paths) != set(baselines):
@@ -120,8 +121,8 @@ def verify_archive_predecessor(args, version, manifest, evidence, ee, packages):
     checks = ('capture', 'deduplication', 'missing_source_incident', 'retry', 'export', 'access_controls',
               'existing_rows_unchanged', 'existing_files_unchanged', 'recovery_rows_unchanged', 'recovery_files_unchanged')
     stage = args.version.split('-')[0]
-    patch = stage.startswith('3.12.') and len(ARCHIVE_PREDECESSORS[stage]) > 1
-    if patch and version in ('3.12.0', '3.12.1'):
+    patch = stage in ARCHIVE_PREDECESSORS and len(ARCHIVE_PREDECESSORS[stage]) > 1
+    if patch and version.startswith('3.12.'):
         checks += ('rollback_to_predecessor', 'rollback_login_and_data')
     for row in attempts:
         if not isinstance(row, dict) or row.get('baseline_version') != version or row.get('baseline_commit') != previous:
