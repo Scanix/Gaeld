@@ -28,6 +28,7 @@ const props = defineProps({
   modules: { type: Array, default: () => [] },
   modulePresets: { type: Object, default: () => ({}) },
   pendingFiscalYearChange: { type: Object, default: null },
+  invoicePdfTemplates: { type: Array, default: () => [] },
 })
 
 const { t, expenseCategoryLabel } = useTranslations()
@@ -148,6 +149,10 @@ const invoiceForm = useForm({
   invoice_header_text: props.organization.invoice_header_text || '',
   invoice_footer_text: props.organization.invoice_footer_text || '',
   default_invoice_notes: props.organization.default_invoice_notes || '',
+  invoice_show_branding: props.organization.invoice_show_branding ?? true,
+  invoice_pdf_template: props.organization.invoice_pdf_template || 'classic',
+  phone: props.organization.phone || '',
+  website: props.organization.website || '',
 })
 
 function submitInvoice() {
@@ -645,6 +650,39 @@ const businessTypeOptions = [
           </CardHeader>
           <CardContent>
             <form class="space-y-6" @submit.prevent="submitInvoice">
+              <div>
+                <FormSelect
+                  id="invoice_pdf_template"
+                  v-model="invoiceForm.invoice_pdf_template"
+                  :label="t('settings_invoice_template')"
+                  :options="invoicePdfTemplates"
+                  :error="invoiceForm.errors.invoice_pdf_template"
+                />
+                <p class="mt-1 text-xs text-[hsl(var(--muted-foreground))]">{{ t('settings_invoice_template_help') }}</p>
+              </div>
+
+              <div>
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <FormInput
+                    id="phone"
+                    v-model="invoiceForm.phone"
+                    type="tel"
+                    autocomplete="tel"
+                    :label="t('phone')"
+                    :error="invoiceForm.errors.phone"
+                  />
+                  <FormInput
+                    id="website"
+                    v-model="invoiceForm.website"
+                    autocomplete="url"
+                    :label="t('settings_website')"
+                    placeholder="www.example.ch"
+                    :error="invoiceForm.errors.website"
+                  />
+                </div>
+                <p class="mt-1 text-xs text-[hsl(var(--muted-foreground))]">{{ t('settings_contact_details_hint') }}</p>
+              </div>
+
               <FormTextarea
                 id="invoice_header_text"
                 v-model="invoiceForm.invoice_header_text"
@@ -668,6 +706,19 @@ const businessTypeOptions = [
                 :placeholder="t('settings_default_invoice_notes_placeholder')"
                 :error="invoiceForm.errors.default_invoice_notes"
               />
+
+              <div class="flex items-start gap-3">
+                <input
+                  id="invoice_show_branding"
+                  v-model="invoiceForm.invoice_show_branding"
+                  type="checkbox"
+                  class="mt-0.5 h-4 w-4 rounded border-[hsl(var(--input))] text-[hsl(var(--primary))] focus:ring-[hsl(var(--ring))]"
+                >
+                <div>
+                  <label for="invoice_show_branding" class="text-sm font-medium">{{ t('settings_invoice_show_branding') }}</label>
+                  <p class="text-xs text-[hsl(var(--muted-foreground))]">{{ t('settings_invoice_show_branding_desc') }}</p>
+                </div>
+              </div>
 
               <div class="rounded-md border border-[hsl(var(--border))] bg-[hsl(var(--muted)/0.3)] p-3 text-sm">
                 <p class="font-medium">{{ t('qr_iban_moved_title') }}</p>

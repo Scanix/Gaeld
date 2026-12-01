@@ -19,6 +19,8 @@ class InvoiceLineResource extends JsonResource
             'description' => $this->description,
             'quantity' => $this->quantity,
             'unit_price' => $this->unit_price,
+            'discount_percent' => $this->discount_percent,
+            'unit' => $this->unit?->value,
             'amount' => $this->amount,
             'vat_rate_id' => $this->vatRate?->uuid,
             'vat_amount' => $this->vat_amount,

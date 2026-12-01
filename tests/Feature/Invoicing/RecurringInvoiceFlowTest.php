@@ -177,6 +177,27 @@ class RecurringInvoiceFlowTest extends TestCase
         $this->assertEquals($this->org->id, $invoice->organization_id);
     }
 
+    public function test_generated_invoice_keeps_typed_template_lines_and_discounts(): void
+    {
+        RecurringInvoice::create([
+            'organization_id' => $this->org->id, 'customer_id' => $this->customer->id,
+            'frequency' => RecurrenceFrequency::Monthly, 'next_issue_date' => '2026-03-15', 'is_active' => true,
+            'template_data' => ['lines' => [
+                ['description' => 'Hosting', 'quantity' => 1, 'unit_price' => '100', 'discount_percent' => 20, 'unit' => 'MON'],
+                ['description' => 'Volume', 'type' => 'discount', 'discount_type' => 'percentage', 'quantity' => 1, 'unit_price' => 10],
+                ['description' => 'Thank you', 'type' => 'text'],
+            ]],
+        ]);
+        app(GenerateRecurringInvoicesJob::class)->handle(app(CreateInvoiceAction::class), app(InvoiceNumberGenerator::class));
+        $invoice = Invoice::sole();
+        $this->assertSame('72.00', $invoice->total);
+        $lines = $invoice->lines()->orderBy('sort_order')->get();
+        $this->assertSame('20.00', $lines[0]->discount_percent);
+        $this->assertSame('MON', $lines[0]->unit->value);
+        $this->assertSame('percentage', $lines[1]->discount_type);
+        $this->assertSame('text', $lines[2]->type->value);
+    }
+
     public function test_retry_after_success_does_not_create_a_duplicate_invoice(): void
     {
         RecurringInvoice::create([

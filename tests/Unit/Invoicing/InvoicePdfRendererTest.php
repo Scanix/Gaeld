@@ -3,6 +3,7 @@
 namespace Tests\Unit\Invoicing;
 
 use App\Domains\Contacts\Models\Contact;
+use App\Domains\Invoicing\Enums\InvoicePdfTemplate;
 use App\Domains\Invoicing\Enums\InvoiceType;
 use App\Domains\Invoicing\Models\Invoice;
 use App\Domains\Invoicing\Services\InvoicePdfRenderer;
@@ -256,7 +257,24 @@ class InvoicePdfRendererTest extends TestCase
         ], $this->renderCustomerAddress($invoice, $organization));
     }
 
-    public function test_renders_a_light_gald_copyright_footer(): void
+    public function test_renders_a_light_gald_copyright_footer_with_page_numbers(): void
+    {
+        $cells = $this->renderFooterCells(new Organization(['invoice_show_branding' => true]));
+
+        $this->assertContains('© '.now()->year.' Gäld', $cells);
+        $this->assertContains('1/2', $cells);
+    }
+
+    public function test_footer_credit_can_be_turned_off(): void
+    {
+        $cells = $this->renderFooterCells(new Organization(['invoice_show_branding' => false]));
+
+        $this->assertNotContains('© '.now()->year.' Gäld', $cells);
+        $this->assertContains('1/2', $cells);
+    }
+
+    /** @return array<int, string> */
+    private function renderFooterCells(Organization $organization): array
     {
         $tcpdf = new class extends TCPDF
         {
@@ -274,9 +292,9 @@ class InvoicePdfRendererTest extends TestCase
         $tcpdf->setPrintFooter(false);
         $tcpdf->AddPage();
 
-        app(InvoicePdfRenderer::class)->renderFooter($tcpdf);
+        app(InvoicePdfRenderer::class)->renderFooter($tcpdf, $organization, 1, 2);
 
-        $this->assertContains('© '.now()->year.' Gäld', $tcpdf->cells);
+        return $tcpdf->cells;
     }
 
     /** @return list<string> */
@@ -305,5 +323,117 @@ class InvoicePdfRendererTest extends TestCase
         app(InvoicePdfRenderer::class)->renderInvoiceHeader($tcpdf, $invoice, $organization);
 
         return $tcpdf->customerAddress;
+    }
+
+    public function test_country_and_payment_terms_are_written_out(): void
+    {
+        $renderer = app(InvoicePdfRenderer::class)->setLocale('de');
+
+        $this->assertSame('Schweiz', $renderer->countryName('CH'));
+        $this->assertSame('Deutschland', $renderer->countryName('de'));
+        $this->assertSame('XX', $renderer->countryName('XX'));
+        $this->assertSame('15 Tage', $renderer->paymentTermsLabel('15'));
+        $this->assertSame('netto 30', $renderer->paymentTermsLabel('netto 30'));
+    }
+
+    public function test_classic_header_spells_out_the_country_without_the_canton_code(): void
+    {
+        $organization = new Organization([
+            'name' => 'Club', 'address' => 'Husmatt 1', 'postal_code' => '6424', 'city' => 'Lauerz',
+            'country' => 'CH', 'canton' => 'SZ',
+        ]);
+        $invoice = $this->letterInvoice();
+
+        $cells = $this->renderHeaderCells($organization, $invoice);
+
+        $this->assertContains('Schweiz', $cells);
+        $this->assertEmpty(array_filter($cells, fn (string $cell) => str_contains($cell, '—')));
+        $this->assertNotEmpty(array_filter($cells, fn (string $cell) => str_contains($cell, 'Zahlungsbedingungen: 15 Tage')));
+    }
+
+    public function test_letter_header_has_return_address_place_and_date_and_details(): void
+    {
+        $organization = new Organization([
+            'name' => 'this:matters GmbH', 'address' => 'Hasen 64', 'postal_code' => '6424', 'city' => 'Lauerz',
+            'country' => 'CH', 'phone' => '041 000 00 00', 'contact_email' => 'hello@example.ch', 'website' => 'www.example.ch',
+            'invoice_pdf_template' => InvoicePdfTemplate::Letter,
+        ]);
+
+        $cells = $this->renderHeaderCells($organization, $this->letterInvoice());
+
+        $this->assertContains('this:matters GmbH · Hasen 64 · 6424 Lauerz', $cells);
+        $this->assertContains('Lauerz, 30.11.2026', $cells);
+        $this->assertContains('Tel. 041 000 00 00', $cells);
+        $this->assertContains('www.example.ch', $cells);
+        $this->assertContains('Rechnungsdatum', $cells);
+        $this->assertContains('15 Tage', $cells);
+        $this->assertContains('Deutschland', $cells, 'foreign recipients get the country spelled out');
+    }
+
+    public function test_letter_footer_shows_contact_bank_and_vat_details(): void
+    {
+        $organization = new Organization([
+            'name' => 'this:matters GmbH', 'address' => 'Hasen 64', 'postal_code' => '6424', 'city' => 'Lauerz',
+            'phone' => '041 000 00 00', 'vat_number' => 'CHE-123.456.789 MWST',
+            'invoice_pdf_template' => InvoicePdfTemplate::Letter, 'invoice_show_branding' => false,
+        ]);
+        $paymentDetails = ['bank_name' => 'PostFinance', 'iban' => 'CH9300762011623852957', 'bic' => 'POFICHBEXXX'];
+
+        $tcpdf = $this->recordingPdf();
+        app(InvoicePdfRenderer::class)->setLocale('de')->renderFooter($tcpdf, $organization, 1, 2, $paymentDetails);
+
+        $this->assertContains('IBAN CH93 0076 2011 6238 5295 7', $tcpdf->cells);
+        $this->assertContains('BIC POFICHBEXXX', $tcpdf->cells);
+        $this->assertContains('MWST-Nr. CHE-123.456.789 MWST', $tcpdf->cells);
+        $this->assertContains('Tel. 041 000 00 00', $tcpdf->cells);
+        $this->assertContains('Seite 1/2', $tcpdf->cells);
+        $this->assertNotContains('© '.now()->year.' Gäld', $tcpdf->cells);
+    }
+
+    private function letterInvoice(): Invoice
+    {
+        $invoice = new Invoice([
+            'type' => InvoiceType::Invoice,
+            'number' => 'INV-2026-004',
+            'issue_date' => Carbon::parse('2026-11-30'),
+            'due_date' => Carbon::parse('2026-12-15'),
+            'payment_terms' => '15',
+            'currency' => 'EUR',
+        ]);
+        $invoice->setRelation('customer', new Contact([
+            'name' => 'Kunde GmbH', 'address' => 'Hauptstrasse 1', 'postal_code' => '10115', 'city' => 'Berlin', 'country' => 'DE',
+        ]));
+
+        return $invoice;
+    }
+
+    /** @return array<int, string> */
+    private function renderHeaderCells(Organization $organization, Invoice $invoice): array
+    {
+        $tcpdf = $this->recordingPdf();
+        app(InvoicePdfRenderer::class)->setLocale('de')->renderInvoiceHeader($tcpdf, $invoice, $organization);
+
+        return $tcpdf->cells;
+    }
+
+    private function recordingPdf(): TCPDF
+    {
+        $tcpdf = new class extends TCPDF
+        {
+            /** @var array<int, string> */
+            public array $cells = [];
+
+            public function Cell($w, $h = 0, $txt = '', $border = 0, $ln = 0, $align = '', $fill = false, $link = '', $stretch = 0, $ignore_min_height = false, $calign = 'T', $valign = 'M'): void
+            {
+                $this->cells[] = (string) $txt;
+
+                parent::Cell($w, $h, $txt, $border, $ln, $align, $fill, $link, $stretch, $ignore_min_height, $calign, $valign);
+            }
+        };
+        $tcpdf->setPrintHeader(false);
+        $tcpdf->setPrintFooter(false);
+        $tcpdf->AddPage();
+
+        return $tcpdf;
     }
 }

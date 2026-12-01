@@ -2,24 +2,42 @@
 
 namespace App\Domains\Organizations\DTOs;
 
+use App\Domains\Invoicing\Enums\InvoicePdfTemplate;
+
+/**
+ * Invoice settings from the "Invoice texts" form. Optional keys that are
+ * missing from the request stay null and are not written, so older clients
+ * that only send the texts do not reset the layout or contact fields.
+ */
 readonly class UpdateInvoiceSettingsData
 {
-    public function __construct(
-        public ?string $invoiceHeaderText = null,
-        public ?string $invoiceFooterText = null,
-        public ?string $defaultInvoiceNotes = null,
-    ) {}
+    /** @param array<string, mixed> $attributes */
+    private function __construct(private array $attributes) {}
 
     /**
      * @param  array<string, mixed>  $data
      */
     public static function fromArray(array $data): self
     {
-        return new self(
-            invoiceHeaderText: $data['invoice_header_text'] ?? null,
-            invoiceFooterText: $data['invoice_footer_text'] ?? null,
-            defaultInvoiceNotes: $data['default_invoice_notes'] ?? null,
-        );
+        $attributes = array_intersect_key($data, array_flip([
+            'invoice_header_text',
+            'invoice_footer_text',
+            'default_invoice_notes',
+            'invoice_show_branding',
+            'invoice_pdf_template',
+            'phone',
+            'website',
+        ]));
+
+        if (array_key_exists('invoice_show_branding', $attributes)) {
+            $attributes['invoice_show_branding'] = (bool) $attributes['invoice_show_branding'];
+        }
+
+        if (isset($attributes['invoice_pdf_template'])) {
+            $attributes['invoice_pdf_template'] = InvoicePdfTemplate::from((string) $attributes['invoice_pdf_template']);
+        }
+
+        return new self($attributes);
     }
 
     /**
@@ -27,10 +45,6 @@ readonly class UpdateInvoiceSettingsData
      */
     public function toArray(): array
     {
-        return [
-            'invoice_header_text' => $this->invoiceHeaderText,
-            'invoice_footer_text' => $this->invoiceFooterText,
-            'default_invoice_notes' => $this->defaultInvoiceNotes,
-        ];
+        return $this->attributes;
     }
 }

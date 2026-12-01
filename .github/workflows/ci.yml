@@ -79,8 +79,8 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Check staging URL handling
-        run: node --test scripts/qa/staging-urls.test.mjs
+      - name: Test staging URLs and invoice amounts and units
+        run: node --test scripts/qa/staging-urls.test.mjs tests/Frontend/invoiceAmounts.test.mjs tests/Frontend/invoiceUnits.test.mjs
 
       - name: Install pnpm
         run: corepack enable && corepack prepare pnpm@11.20.0 --activate

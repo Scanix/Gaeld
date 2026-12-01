@@ -89,16 +89,25 @@ final class ArchiveSnapshotService
             unset($snapshot['journal_entry_attachments']);
         }
 
-        // Nullable fields added by the invoice bank account migration were absent in older snapshots.
+        // Older snapshots did not contain unused fields from the invoice bank-account migration.
         foreach (['invoices' => ['bank_account_id', 'issued_payment_details'], 'contacts' => ['default_bank_account_id']] as $dataset => $columns) {
-            foreach ($snapshot[$dataset] as &$row) {
+            foreach ($snapshot[$dataset] as $index => $row) {
                 foreach ($columns as $column) {
                     if (($row[$column] ?? null) === null) {
-                        unset($row[$column]);
+                        unset($snapshot[$dataset][$index][$column]);
                     }
                 }
             }
-            unset($row);
+        }
+
+        // Preserve historical snapshot hashes when later optional invoice-line fields are unused.
+        foreach ($snapshot['invoice_lines'] as $index => $line) {
+            if (($line['discount_percent'] ?? null) === '0.00') {
+                unset($snapshot['invoice_lines'][$index]['discount_percent']);
+            }
+            if (($line['unit'] ?? null) === null) {
+                unset($snapshot['invoice_lines'][$index]['unit']);
+            }
         }
 
         return $snapshot;

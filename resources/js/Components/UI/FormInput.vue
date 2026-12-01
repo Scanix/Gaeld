@@ -17,6 +17,7 @@ const props = defineProps({
   placeholder: String,
   autocomplete: String,
   maxlength: [String, Number],
+  step: [String, Number],
   class: String,
   labelClass: String,
 })
@@ -61,6 +62,7 @@ function togglePasswordVisibility() {
         :placeholder="placeholder"
         :autocomplete="autocomplete"
         :maxlength="maxlength"
+        :step="step"
         :aria-describedby="error ? id + '-error' : undefined"
         :aria-invalid="error ? true : undefined"
         :class="cn(
