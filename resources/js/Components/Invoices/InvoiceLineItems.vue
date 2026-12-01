@@ -7,6 +7,7 @@ import FormSelect from '@/Components/UI/FormSelect.vue'
 import SearchableSelect from '@/Components/UI/SearchableSelect.vue'
 import { useTranslations } from '@/lib/useTranslations'
 import { useFormatters } from '@/lib/useFormatters'
+import { invoiceAmounts } from '@/lib/invoiceAmounts'
 import { Plus, Trash2, ArrowUp, ArrowDown, Copy } from 'lucide-vue-next'
 
 const props = defineProps({
@@ -38,6 +39,7 @@ function emptyLine(type = 'item') {
     description: '',
     quantity: 1,
     unit_price: 0,
+    discount_percent: 0,
     vat_rate_id: type === 'item' && props.defaultVatRateId ? String(props.defaultVatRateId) : '',
   }
 }
@@ -71,6 +73,7 @@ function addLineFromCatalog(catalogItemId) {
     description: item.name + (item.description ? ` \u2013 ${item.description}` : ''),
     quantity: 1,
     unit_price: item.default_unit_price ?? 0,
+    discount_percent: 0,
     vat_rate_id: item.default_vat_rate_id ? String(item.default_vat_rate_id) : (props.defaultVatRateId ? String(props.defaultVatRateId) : ''),
   })
   // Reset so the same catalog item can be picked again for another line.
@@ -88,14 +91,6 @@ function moveLine(index, direction) {
   const [moved] = arr.splice(index, 1)
   arr.splice(target, 0, moved)
 }
-
-const vatRateMap = computed(() => {
-  const map = {}
-  for (const v of props.vatRates) {
-    map[v.id] = parseFloat(v.rate) || 0
-  }
-  return map
-})
 
 const vatOptions = computed(() => [
   { value: '', label: t('no_vat') },
@@ -119,60 +114,10 @@ const discountTypeOptions = computed(() => [
   { value: 'percentage', label: t('discount_percentage') },
 ])
 
-const itemSubtotal = computed(() =>
-  lines.value.reduce((sum, l) => {
-    if (l.type !== 'item') return sum
-    return sum + (parseFloat(l.quantity) || 0) * (parseFloat(l.unit_price) || 0)
-  }, 0)
-)
-
-const subtotal = computed(() =>
-  lines.value.reduce((sum, l) => {
-    if (l.type === 'text') return sum
-    if (l.type === 'discount') {
-      if (l.discount_type === 'percentage') {
-        return sum - itemSubtotal.value * (parseFloat(l.unit_price) || 0) / 100
-      }
-      return sum - (parseFloat(l.quantity) || 0) * (parseFloat(l.unit_price) || 0)
-    }
-    return sum + (parseFloat(l.quantity) || 0) * (parseFloat(l.unit_price) || 0)
-  }, 0)
-)
-
-const vatTotal = computed(() =>
-  lines.value.reduce((sum, l) => {
-    if (l.type === 'text') return sum
-    const rate = l.vat_rate_id ? (vatRateMap.value[l.vat_rate_id] || 0) : 0
-    let lineAmount
-    if (l.type === 'discount' && l.discount_type === 'percentage') {
-      lineAmount = itemSubtotal.value * (parseFloat(l.unit_price) || 0) / 100
-    } else {
-      lineAmount = (parseFloat(l.quantity) || 0) * (parseFloat(l.unit_price) || 0)
-    }
-    const vatAmount = lineAmount * rate / 100
-    return sum + (l.type === 'discount' ? -vatAmount : vatAmount)
-  }, 0)
-)
-
-const total = computed(() => subtotal.value + vatTotal.value)
-
-function lineAmount(line) {
-  if (line.type === 'text') return null
-
-  if (line.type === 'discount' && line.discount_type === 'percentage') {
-    return -(itemSubtotal.value * (parseFloat(line.unit_price) || 0) / 100)
-  }
-
-  const amount = (parseFloat(line.quantity) || 0) * (parseFloat(line.unit_price) || 0)
-
-  return line.type === 'discount' ? -amount : amount
-}
-
-function formattedLineAmount(line) {
-  const amount = lineAmount(line)
-
-  return amount === null ? '—' : formatCurrency(amount, props.currency)
-}
+const amounts = computed(() => invoiceAmounts(lines.value, props.vatRates, props.taxTreatment))
+const subtotal = computed(() => amounts.value.subtotal)
+const vatTotal = computed(() => amounts.value.vatTotal)
+const total = computed(() => amounts.value.total)
 
 defineExpose({ subtotal, vatTotal, total })
 </script>
@@ -246,11 +191,19 @@ defineExpose({ subtotal, vatTotal, total })
         </div>
 
         <template v-if="line.type !== 'text'">
-          <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-[minmax(7rem,.65fr)_minmax(11rem,1fr)_minmax(13rem,1.25fr)_minmax(10rem,.9fr)]">
+          <div
+            :class="[
+              'mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2',
+              line.type === 'item'
+                ? 'xl:grid-cols-[minmax(6rem,.6fr)_minmax(10rem,1fr)_minmax(7rem,.6fr)_minmax(12rem,1.15fr)_minmax(10rem,.9fr)]'
+                : 'xl:grid-cols-[minmax(7rem,.65fr)_minmax(11rem,1fr)_minmax(13rem,1.25fr)_minmax(10rem,.9fr)]',
+            ]"
+          >
             <FormInput
               :id="`line-qty-${i}`"
               v-model="line.quantity"
               type="number"
+              step="0.01"
               :label="t('qty')"
               :error="errors[`lines.${i}.quantity`]"
               :readonly="line.type === 'discount' && line.discount_type === 'percentage'"
@@ -260,10 +213,21 @@ defineExpose({ subtotal, vatTotal, total })
               :id="`line-price-${i}`"
               v-model="line.unit_price"
               type="number"
+              step="0.01"
               :label="line.type === 'discount' ? (line.discount_type === 'percentage' ? t('discount_percentage') : t('line_type_discount')) : t('unit_price')"
               :error="errors[`lines.${i}.unit_price`]"
               :hint="line.type === 'item' ? t('negative_price_hint') : undefined"
               required
+            />
+            <FormInput
+              v-if="line.type === 'item'"
+              :id="`line-discount-${i}`"
+              v-model="line.discount_percent"
+              type="number"
+              step="0.01"
+              placeholder="0"
+              :label="t('line_discount_percent')"
+              :error="errors[`lines.${i}.discount_percent`]"
             />
             <div>
               <FormSelect
@@ -274,15 +238,18 @@ defineExpose({ subtotal, vatTotal, total })
               />
               <p class="mt-2 text-xs leading-4 text-[hsl(var(--muted-foreground))]">{{ t('tooltip_vat_rate') }}</p>
             </div>
-            <div class="flex min-h-11 items-center justify-between rounded-md bg-[hsl(var(--muted)/0.45)] px-3 py-2 text-sm font-semibold tabular-nums sm:col-span-2 xl:col-span-1 xl:justify-end">
+            <div class="flex min-h-11 items-center justify-between rounded-md bg-[hsl(var(--muted)/0.45)] px-3 py-2 text-sm font-semibold tabular-nums sm:col-span-2 xl:col-span-1 xl:justify-end xl:gap-3">
               <span class="text-xs font-medium text-[hsl(var(--muted-foreground))]">{{ t('amount') }}</span>
-              <span :class="line.type === 'discount' ? 'text-[hsl(var(--destructive))]' : 'text-[hsl(var(--foreground))]'">{{ formattedLineAmount(line) }}</span>
+              <span class="flex flex-col items-end leading-tight">
+                <s v-if="amounts.lines[i].hasLineDiscount" class="text-xs font-normal text-[hsl(var(--muted-foreground))]">{{ formatCurrency(amounts.lines[i].gross, currency) }}</s>
+                <span :class="line.type === 'discount' ? 'text-[hsl(var(--destructive))]' : 'text-[hsl(var(--foreground))]'">{{ formatCurrency(amounts.lines[i].amount, currency) }}</span>
+              </span>
             </div>
           </div>
         </template>
         <div v-else class="mt-4 flex items-center justify-between rounded-md bg-[hsl(var(--muted)/0.45)] px-3 py-3 text-sm text-[hsl(var(--muted-foreground))]">
           <span class="text-xs font-medium">{{ t('amount') }}</span>
-          <span>{{ formattedLineAmount(line) }}</span>
+          <span>—</span>
         </div>
       </div>
     </div>
@@ -310,6 +277,8 @@ defineExpose({ subtotal, vatTotal, total })
         class="min-w-64 flex-1 sm:w-72 sm:flex-none"
       />
     </div>
+
+    <p v-if="errors.lines" role="alert" class="mt-4 text-sm text-[hsl(var(--destructive))]">{{ errors.lines }}</p>
 
     <!-- Running totals -->
     <div class="mt-4 space-y-2 border-t bg-[hsl(var(--muted)/0.2)] px-4 py-4 text-sm sm:ml-auto sm:max-w-sm">
