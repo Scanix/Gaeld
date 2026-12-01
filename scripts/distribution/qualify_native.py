@@ -12,7 +12,7 @@ import sys
 
 from docker_platform import inspect_image
 from qualification_bundle import digest
-from manage import build_image_repositories
+from manage import MANAGED_POSTGRES_REPOSITORY, build_image_repositories
 from verify_adoption_receipt import verify
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -23,6 +23,12 @@ BASELINES = {
     "3.10.0": "5fa1ce7f006e4fe9cfbf4de294bbcc69695cb600",
 }
 ARCHIVE_SHA256 = "537bdd64d100b1483ea559b8239585ec60ad3c6b5df2ae9f6e0cc3824fd0cc83"
+POSTGRES_BASE = "docker.io/library/postgres@sha256:ce3efec6bc404f6b15ebf5d9bed6b45a9d4655aea238d7dacc3467ccb05a1175"
+POSTGRES_BINARIES = ["/usr/lib/postgresql/16/bin/" + name for name in ("postgres", "pg_dump", "pg_restore")]
+POSTGRES_SECURITY_PACKAGES = {
+    "libpam-modules": "1.5.2-6+deb12u3", "libpam-modules-bin": "1.5.2-6+deb12u3",
+    "libpam-runtime": "1.5.2-6+deb12u3", "libpam0g": "1.5.2-6+deb12u3", "zlib1g": "1:1.2.13.dfsg-1+deb12u1",
+}
 
 
 def output(*args):
@@ -81,6 +87,18 @@ def legacy_image(arch, version):
     return "gaeld-native-legacy:" + version + "-" + arch
 
 
+def verify_postgres_image(image, arch):
+    runner = ("docker", "run", "--rm", "--network", "none", "--platform", "linux/" + arch)
+    checksums = output(*runner, "--entrypoint", "sha256sum", image, *POSTGRES_BINARIES)
+    original = output(*runner, "--entrypoint", "sha256sum", POSTGRES_BASE, *POSTGRES_BINARIES)
+    require(checksums == original, "The PostgreSQL executables differ from the upstream 16.16 build.")
+    packages = output(*runner, "--entrypoint", "dpkg-query", image, "-W", "-f=${Package} ${Version}\\n", *POSTGRES_SECURITY_PACKAGES)
+    installed = dict(line.split() for line in packages.splitlines())
+    require(installed == POSTGRES_SECURITY_PACKAGES, "The expected Bookworm security packages are missing.")
+    binaries = {path: checksum for checksum, path in (line.split() for line in checksums.splitlines())}
+    return {"upstream": POSTGRES_BASE, "binary_sha256": binaries, "packages": installed}
+
+
 def prepare_baseline(cache, arch, version):
     ensure_native(arch)
     commit = BASELINES[version]
@@ -122,7 +140,7 @@ def run_case(directory, destination, row):
     if redis.startswith("ghcr.io/scanix/gaeld-redis@"):
         run("docker", "run", "--rm", "--network", "none", "--platform", "linux/" + arch,
             "--entrypoint", "sh", redis, "-ec",
-            "apk info -e 'libssl3=3.5.9-r1' 'libcrypto3=3.5.9-r1' 'zlib=1.4-r0'; redis-server --version | grep -F 'v=7.4.12 '")
+            "apk info -e 'libssl3=3.5.9-r2' 'libcrypto3=3.5.9-r2' 'zlib=1.4-r0'; redis-server --version | grep -F 'v=7.4.12 '")
 
     image_args = [part for role, image in data["candidate_images"].items() for part in ("--" + role + "-image", image)]
     common = ["--version", data["version"], "--platform", "linux/" + arch, *image_args]
@@ -157,6 +175,9 @@ def run_case(directory, destination, row):
     result["native"] = {"host": platform.machine(), "platform": "linux/" + arch, "images": qualified,
                         "version": data["version"], "commit": data["commit"], "build_run": data["build_run"],
                         "build_attempt": data["build_attempt"], "source_sha256": data["files"]["gaeld-ce-" + data["version"] + ".tar.gz"]}
+    postgres = data["candidate_images"]["postgres"]
+    if postgres.startswith(MANAGED_POSTGRES_REPOSITORY + "@"):
+        result["native"]["postgres_security"] = verify_postgres_image(postgres, arch)
     receipt.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
 
 
@@ -189,6 +210,12 @@ def collect(directory, reports):
                 "Native report identity differs from the retained build.")
         require(all(re.fullmatch(r"sha256:[0-9a-f]{64}", proof[k]) for proof in native["images"].values()
                     for k in ("platform_manifest", "config")), "Missing native image identity.")
+        if data["candidate_images"]["postgres"].startswith(MANAGED_POSTGRES_REPOSITORY + "@"):
+            security = native.get("postgres_security", {})
+            binaries = security.get("binary_sha256", {})
+            require(security.get("upstream") == POSTGRES_BASE and security.get("packages") == POSTGRES_SECURITY_PACKAGES
+                    and set(binaries) == set(POSTGRES_BINARIES) and all(re.fullmatch(r"[a-f0-9]{64}", sha) for sha in binaries.values()),
+                    "Missing PostgreSQL binary and security package verification.")
         if row["kind"] == "smoke":
             require(report["status"] == "passed" and report["checks"] == ["install", "login", "drain"], "Failed runtime checks.")
             runtime.append(report)

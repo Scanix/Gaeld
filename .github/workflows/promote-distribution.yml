@@ -74,6 +74,9 @@ jobs:
           if jq -e '.candidate_images.redis | startswith("ghcr.io/scanix/gaeld-redis@sha256:")' release/qualification-inputs.json > /dev/null; then
             attested_roles+=(redis)
           fi
+          if jq -e '.candidate_images.postgres | startswith("ghcr.io/scanix/gaeld-postgres@sha256:")' release/qualification-inputs.json > /dev/null; then
+            attested_roles+=(postgres)
+          fi
           for name in "${attested_roles[@]}"; do
             image=$(jq -r --arg name "$name" '.candidate_images[$name]' release/qualification-inputs.json)
             gh attestation verify "oci://$image" "${verification[@]}"

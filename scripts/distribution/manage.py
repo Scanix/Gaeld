@@ -211,16 +211,25 @@ EE_ACCEPTANCE_KEY_SHA256 = '81c9d5e200e21fd0d6f0df020a5be0f97b31215d6237899e29e7
 OFFICIAL_IMAGES = {'app': 'ghcr.io/scanix/gaeld', 'web': 'ghcr.io/scanix/gaeld-web',
                    'postgres': 'docker.io/library/postgres', 'redis': 'docker.io/library/redis'}
 MANAGED_REDIS_REPOSITORY = 'ghcr.io/scanix/gaeld-redis'
+MANAGED_POSTGRES_REPOSITORY = 'ghcr.io/scanix/gaeld-postgres'
 
 
 def supports_managed_redis(release_version):
     return version(release_version) >= version('3.12.1-rc.4')
 
 
+def supports_managed_postgres(release_version):
+    number = version(release_version)
+    return number[:2] == (3, 12) and number >= version('3.12.2-rc.2')
+
+
 def build_image_repositories(release_version):
+    repositories = dict(OFFICIAL_IMAGES)
     if supports_managed_redis(release_version):
-        return {**OFFICIAL_IMAGES, 'redis': MANAGED_REDIS_REPOSITORY}
-    return OFFICIAL_IMAGES
+        repositories['redis'] = MANAGED_REDIS_REPOSITORY
+    if supports_managed_postgres(release_version):
+        repositories['postgres'] = MANAGED_POSTGRES_REPOSITORY
+    return repositories
 
 
 def origin(url):
@@ -241,13 +250,17 @@ def distribution_policy(path):
     images = policy.get('images', {})
     if set(images) != set(OFFICIAL_IMAGES) or any(not isinstance(value, str) or not re.fullmatch(r'[a-z0-9.-]+(?::[0-9]+)?/[a-z0-9._/-]+', value) or '..' in value for value in images.values()):
         raise OperationError('The rehearsal policy must specify one exact OCI repository per service.')
-    managed = policy.get('managed_redis_repository')
-    if 'managed_redis_repository' in policy and (
-            not isinstance(managed, str) or not re.fullmatch(r'[a-z0-9.-]+(?::[0-9]+)?/[a-z0-9._/-]+', managed)
-            or '..' in managed or managed in images.values()):
-        raise OperationError('Pin a distinct, exact repository for managed Redis in the rehearsal policy.')
-    if len(set(images.values())) != 4:
+    repositories = set(images.values())
+    if len(repositories) != 4:
         raise OperationError('The four rehearsal image repositories must be distinct.')
+    for role in ('redis', 'postgres'):
+        key = f'managed_{role}_repository'
+        if key in policy:
+            value = policy[key]
+            if (not isinstance(value, str) or not re.fullmatch(r'[a-z0-9.-]+(?::[0-9]+)?/[a-z0-9._/-]+', value)
+                    or '..' in value or value in repositories):
+                raise OperationError(f'Pin a distinct, exact repository for managed {role} in the rehearsal policy.')
+            repositories.add(value)
     return policy
 
 
@@ -281,6 +294,14 @@ def verify_release(directory, expected_version, trust_key, policy=None):
         if policy and not policy.get('managed_redis_repository'):
             raise OperationError('The installed rehearsal policy must pin the managed Redis repository.')
         repositories = {**repositories, 'redis': policy['managed_redis_repository'] if policy else MANAGED_REDIS_REPOSITORY}
+    if supports_managed_postgres(expected_version):
+        if release.get('postgres_distribution') != 'gaeld':
+            raise OperationError('The requested release requires the managed PostgreSQL distribution.')
+        if policy and not policy.get('managed_postgres_repository'):
+            raise OperationError('The installed rehearsal policy must pin the managed PostgreSQL repository.')
+        repositories = {**repositories, 'postgres': policy['managed_postgres_repository'] if policy else MANAGED_POSTGRES_REPOSITORY}
+    elif 'postgres_distribution' in release:
+        raise OperationError('Unsupported PostgreSQL distribution for the requested release.')
     for image, repository in repositories.items():
         if not re.fullmatch(re.escape(repository) + r'@sha256:[a-f0-9]{64}', release.get('images', {}).get(image, '')):
             raise OperationError('Release image repository or immutable digest does not match the operator trust policy: ' + image)

@@ -20,3 +20,9 @@ b155da89b347c9f4308b0e6c187c15eaff5d2d16:v3.12.1/8a6c135eb4a3a2692ad874e868a10ad
 b155da89b347c9f4308b0e6c187c15eaff5d2d16:v3.12.1/8a6c135eb4a3a2692ad874e868a10add7b844f38/ee-acceptance.json:generic-api-key:174
 b155da89b347c9f4308b0e6c187c15eaff5d2d16:v3.12.1/8a6c135eb4a3a2692ad874e868a10add7b844f38/ee-acceptance.json:generic-api-key:398
 b155da89b347c9f4308b0e6c187c15eaff5d2d16:v3.12.1/8a6c135eb4a3a2692ad874e868a10add7b844f38/ee-acceptance.json:generic-api-key:412
+
+# The published v3.13.0-rc.12 receipt records the two enrolled public key digests.
+66d1692cbfd92c18eda3244f9e7170c623067fc4:v3.13.0-rc.12/7d4d47fe60ac4a64446e6e36c065457f58e80426/ee-acceptance.json:generic-api-key:185
+66d1692cbfd92c18eda3244f9e7170c623067fc4:v3.13.0-rc.12/7d4d47fe60ac4a64446e6e36c065457f58e80426/ee-acceptance.json:generic-api-key:199
+66d1692cbfd92c18eda3244f9e7170c623067fc4:v3.13.0-rc.12/7d4d47fe60ac4a64446e6e36c065457f58e80426/ee-acceptance.json:generic-api-key:385
+66d1692cbfd92c18eda3244f9e7170c623067fc4:v3.13.0-rc.12/7d4d47fe60ac4a64446e6e36c065457f58e80426/ee-acceptance.json:generic-api-key:399

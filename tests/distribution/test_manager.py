@@ -236,6 +236,47 @@ class ManagerTest(unittest.TestCase):
         with self.assertRaisesRegex(manager.OperationError, 'distinct'):
             manager.distribution_policy(self.root / 'policy.json')
 
+    def test_signed_postgres_transition_uses_the_enrolled_repository_and_keeps_prior_manifests_valid(self):
+        private = self.root / 'signing.key'
+        public = self.root / 'signing.pub'
+        subprocess.run(['openssl', 'genpkey', '-algorithm', 'ED25519', '-out', private], check=True, capture_output=True)
+        subprocess.run(['openssl', 'pkey', '-in', private, '-pubout', '-out', public], check=True, capture_output=True)
+        def verify(release, policy=None):
+            manager.write_json(self.root / 'release.json', release)
+            subprocess.run(['openssl', 'pkeyutl', '-sign', '-inkey', private, '-rawin', '-in', self.root / 'release.json',
+                            '-out', self.root / 'release.json.sig'], check=True, capture_output=True)
+            return manager.verify_release(self.root, release['version'], public, policy)
+
+        release = self.release('3.12.2-rc.2')
+        suffix = '@sha256:' + 'b' * 64
+        with patch.object(manager, 'RELEASE_KEY_SHA256', manager.digest(public)):
+            for name in ('3.11.0', '3.12.0', '3.12.1', '3.12.2-rc.1', '3.13.0-rc.12'):
+                old = self.release(name)
+                self.assertEqual(verify(old), old)
+                old['postgres_distribution'] = 'gaeld'
+                with self.assertRaisesRegex(manager.OperationError, 'Unsupported PostgreSQL'):
+                    verify(old)
+            with self.assertRaisesRegex(manager.OperationError, 'requires the managed PostgreSQL'):
+                verify(release)
+            release['postgres_distribution'] = 'gaeld'
+            with self.assertRaisesRegex(manager.OperationError, 'trust policy'):
+                verify(release)
+            release['images']['postgres'] = manager.MANAGED_POSTGRES_REPOSITORY + suffix
+            self.assertEqual(verify(release), release)
+
+        policy = {'schema': 1, 'channel': 'rehearsal', 'release_origin': 'https://example.test',
+                  'release_key_sha256': manager.digest(public), 'images': dict(manager.OFFICIAL_IMAGES)}
+        release['channel'] = 'rehearsal'
+        with self.assertRaisesRegex(manager.OperationError, 'must pin'):
+            verify(release, policy)
+        policy['managed_postgres_repository'] = 'local.test/postgres'
+        release['images']['postgres'] = policy['managed_postgres_repository'] + suffix
+        self.assertEqual(verify(release, policy), release)
+        policy['managed_redis_repository'] = policy['managed_postgres_repository']
+        manager.write_json(self.root / 'policy.json', policy)
+        with self.assertRaisesRegex(manager.OperationError, 'distinct'):
+            manager.distribution_policy(self.root / 'policy.json')
+
     def test_rejects_insecure_download_without_request(self):
         with patch.object(manager.urllib.request, 'urlopen') as request:
             with self.assertRaises(manager.OperationError):
