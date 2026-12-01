@@ -10,6 +10,7 @@ use App\Domains\Invoicing\Services\InvoicePdfRenderer;
 use App\Domains\Invoicing\Services\SwissQrInvoiceService;
 use App\Domains\Invoicing\Support\InvoicePdfStyle;
 use App\Domains\Organizations\Models\Organization;
+use Illuminate\Support\Facades\File;
 use Sprain\SwissQrBill\PaymentPart\Output\DisplayOptions;
 use Sprain\SwissQrBill\PaymentPart\Output\TcPdfOutput\TcPdfOutput;
 use TCPDF;
@@ -65,6 +66,14 @@ class GenerateQrInvoicePdfAction
         $output = new TcPdfOutput($qrBill, $qrLang, $tcpdf);
         $displayOptions = (new DisplayOptions)->setPrintable(false);
         $output->setDisplayOptions($displayOptions)->getPaymentPart();
+
+        // TCPDF omits the embedded PNG in the vendor's SVG. The 46 mm vector code
+        // starts at (67, 209.5) mm on the A4 payment part. SIX §6.4.2 requires
+        // the original black-and-white emblem to measure exactly 7 mm in print.
+        $crossSize = 7;
+        $inset = (46 - $crossSize) / 2;
+        $cross = File::get(base_path('vendor/sprain/swiss-qr-bill/assets/swiss-cross.optimized.png'));
+        $tcpdf->Image('@'.$cross, 67 + $inset, 209.5 + $inset, $crossSize, $crossSize, 'PNG');
 
         $bytes = $tcpdf->Output('', 'S');
         if ($invoice->status !== InvoiceStatus::Draft) {

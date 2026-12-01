@@ -10,8 +10,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Accounting preservation
 
 - Optionally seal accounting archive packages with validated PDF/A-2b reports, CMS signatures and RFC 3161 timestamps. Retain originals, proof renewals and a versioned protected catalog.
-- Verify exports on an independent machine using trusted certificate material and the expected inventory. Existing v3.12.0 archives retain their original content and capture dates.
+- Verify exports on an independent machine using trusted certificate material and the expected inventory. Archives from supported v3.12 upgrades retain their original content and capture dates.
 - The first-party preservation profile is for enrolled hosted organizations under a separate agreement. Self-hosted operators configure their own keys, storage and timestamp service.
+
+## [3.12.3]
+
+- Restored QR-bill marks when generating invoice PDFs through the web application. The payment QR code prints the original Swiss cross at 7 × 7 mm. The PDF renderer loads logos from the issuing organization's own files.
+- Duplicated invoices calculate their due date from the saved payment terms, including localized day counts. If those terms are unavailable, Gäld uses the customer's terms, then the organization's default.
+- Managed CE upgrades cover v3.11.0, v3.12.0, v3.12.1 and v3.12.2. Enterprise installations use the signed EE v2.10.2 package.
 
 ## [3.12.2]
 

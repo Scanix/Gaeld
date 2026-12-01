@@ -182,12 +182,15 @@ The failed managed installation remains stopped until explicitly recovered.
 ./gaeld update --root /srv/gaeld --to APPROVED_NEXT_VERSION
 ```
 
-For an update to v3.12.2 from v3.11.0, v3.12.0 or v3.12.1, run these commands
-from the verified v3.12.2 checkout. For an update to v3.12.1 from v3.11.0 or
-v3.12.0, use the verified v3.12.1 checkout. Keep the installed root and its
-enrolled public key. The v3.12.2 launcher verifies the signed manifest’s Redis and PostgreSQL image digests.
-It accepts the original database repositories when restoring a supported predecessor. Use the same launcher when restoring the predecessor
-backup.
+Run the commands from the verified checkout of the version you are installing.
+The v3.12.3 checkout supports upgrades from v3.11.0, v3.12.0, v3.12.1 and
+v3.12.2. The v3.12.2 checkout supports v3.11.0, v3.12.0 and v3.12.1.
+The v3.12.1 checkout supports v3.11.0 and v3.12.0.
+
+Keep the installed root and its enrolled public key. The v3.12.2 and v3.12.3
+launchers verify the signed manifest’s Redis and PostgreSQL image digests.
+They accept the original database repositories when restoring a supported
+predecessor. Use the same launcher to restore the predecessor backup.
 
 Replace `APPROVED_NEXT_VERSION` with an exact published version whose signed
 manifest permits your current version. Release manifests may record exact
