@@ -27,6 +27,9 @@ final class InvoicePdfStyle
 
     public const COL_AMOUNT = 25;
 
+    // Optional per-line discount column; taken out of COL_DESCRIPTION when shown.
+    public const COL_DISCOUNT = 16;
+
     public const COL_TOTAL_WIDTH = self::COL_DESCRIPTION + self::COL_QUANTITY + self::COL_UNIT_PRICE + self::COL_VAT + self::COL_AMOUNT; // 180
 
     // X and Y positions

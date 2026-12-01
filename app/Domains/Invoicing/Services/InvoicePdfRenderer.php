@@ -8,6 +8,7 @@ use App\Domains\Invoicing\Enums\InvoicePdfTemplate;
 use App\Domains\Invoicing\Enums\InvoiceTaxTreatment;
 use App\Domains\Invoicing\Enums\InvoiceType;
 use App\Domains\Invoicing\Models\Invoice;
+use App\Domains\Invoicing\Models\InvoiceLine;
 use App\Domains\Invoicing\Support\EpcQrPayload;
 use App\Domains\Invoicing\Support\InvoicePdfStyle;
 use App\Domains\Organizations\Models\Organization;
@@ -404,13 +405,16 @@ class InvoicePdfRenderer
             : $paymentTerms;
     }
 
-    private function renderLineItemHeadings(TCPDF $tcpdf): void
+    private function renderLineItemHeadings(TCPDF $tcpdf, float $descriptionWidth, bool $showDiscount): void
     {
         $tcpdf->SetFont('Helvetica', 'B', InvoicePdfStyle::FONT_TABLE_HEADER);
         $tcpdf->SetFillColor(...InvoicePdfStyle::COLOR_FILL);
-        $tcpdf->Cell(InvoicePdfStyle::COL_DESCRIPTION, 6, $this->t('pdf_description'), 0, 0, 'L', true);
+        $tcpdf->Cell($descriptionWidth, 6, $this->t('pdf_description'), 0, 0, 'L', true);
         $tcpdf->Cell(InvoicePdfStyle::COL_QUANTITY, 6, $this->t('pdf_quantity'), 0, 0, 'R', true);
         $tcpdf->Cell(InvoicePdfStyle::COL_UNIT_PRICE, 6, $this->t('pdf_unit_price'), 0, 0, 'R', true);
+        if ($showDiscount) {
+            $tcpdf->Cell(InvoicePdfStyle::COL_DISCOUNT, 6, $this->t('pdf_line_discount'), 0, 0, 'R', true);
+        }
         $tcpdf->Cell(InvoicePdfStyle::COL_VAT, 6, $this->t('pdf_vat'), 0, 0, 'R', true);
         $tcpdf->Cell(InvoicePdfStyle::COL_AMOUNT, 6, $this->t('pdf_amount'), 0, 1, 'R', true);
         $tcpdf->SetFont('Helvetica', '', InvoicePdfStyle::FONT_TABLE_ROW);
@@ -418,38 +422,49 @@ class InvoicePdfRenderer
 
     public function renderLineItems(TCPDF $tcpdf, Invoice $invoice): void
     {
-        $this->renderLineItemHeadings($tcpdf);
+        $showDiscount = $invoice->lines->contains(fn (InvoiceLine $line) => $line->hasLineDiscount());
+        $descriptionWidth = InvoicePdfStyle::COL_DESCRIPTION - ($showDiscount ? InvoicePdfStyle::COL_DISCOUNT : 0);
+        $this->renderLineItemHeadings($tcpdf, $descriptionWidth, $showDiscount);
 
         foreach ($invoice->lines as $line) {
+            $discountLabel = '';
             if ($line->type === InvoiceLineType::Discount && $line->discount_type === 'percentage') {
-                $lineTotal = '-'.$line->amount;
+                $lineTotal = Money::negate($line->amount);
                 $qtyLabel = '—';
                 $priceLabel = $line->unit_price.'%';
             } elseif ($line->type === InvoiceLineType::Discount) {
-                $lineTotal = '-'.Money::multiply2((string) $line->quantity, (string) $line->unit_price);
+                $lineTotal = Money::negate($line->amount);
                 $qtyLabel = number_format((float) $line->quantity, 2);
                 $priceLabel = number_format((float) $line->unit_price, 2);
             } else {
-                $lineTotal = Money::multiply2((string) $line->quantity, (string) $line->unit_price);
+                $lineTotal = $line->hasLineDiscount()
+                    ? (string) $line->amount
+                    : Money::multiply2((string) $line->quantity, (string) $line->unit_price);
                 $qtyLabel = number_format((float) $line->quantity, 2);
                 $priceLabel = number_format((float) $line->unit_price, 2);
+                if ($line->hasLineDiscount()) {
+                    $discountLabel = $this->formatPercent((string) $line->discount_percent);
+                }
             }
             $vatLabel = $line->vatRate ? ($line->vatRate->rate.'%') : '-';
 
             $descText = str_replace(["\r\n", "\r"], "\n", (string) $line->description);
             $rowY = $tcpdf->GetY();
-            $lineCount = max(1, $tcpdf->getNumLines($descText, InvoicePdfStyle::COL_DESCRIPTION));
+            $lineCount = max(1, $tcpdf->getNumLines($descText, $descriptionWidth));
             $rowHeight = max(5.0, $lineCount * 4.0);
             if ($rowY + $rowHeight > $tcpdf->getPageHeight() - $tcpdf->getBreakMargin()) {
                 $tcpdf->AddPage();
-                $this->renderLineItemHeadings($tcpdf);
+                $this->renderLineItemHeadings($tcpdf, $descriptionWidth, $showDiscount);
                 $rowY = $tcpdf->GetY();
             }
 
-            $tcpdf->MultiCell(InvoicePdfStyle::COL_DESCRIPTION, 4, $descText, 0, 'L', false, 0);
-            $tcpdf->SetXY(InvoicePdfStyle::MARGIN_LEFT + InvoicePdfStyle::COL_DESCRIPTION, $rowY);
+            $tcpdf->MultiCell($descriptionWidth, 4, $descText, 0, 'L', false, 0);
+            $tcpdf->SetXY(InvoicePdfStyle::MARGIN_LEFT + $descriptionWidth, $rowY);
             $tcpdf->Cell(InvoicePdfStyle::COL_QUANTITY, $rowHeight, $qtyLabel, 0, 0, 'R');
             $tcpdf->Cell(InvoicePdfStyle::COL_UNIT_PRICE, $rowHeight, $priceLabel, 0, 0, 'R');
+            if ($showDiscount) {
+                $tcpdf->Cell(InvoicePdfStyle::COL_DISCOUNT, $rowHeight, $discountLabel, 0, 0, 'R');
+            }
             $tcpdf->Cell(InvoicePdfStyle::COL_VAT, $rowHeight, $vatLabel, 0, 0, 'R');
             $tcpdf->Cell(InvoicePdfStyle::COL_AMOUNT, $rowHeight, number_format((float) $lineTotal, 2), 0, 1, 'R');
             $tcpdf->SetY($rowY + $rowHeight);
@@ -457,6 +472,12 @@ class InvoicePdfRenderer
 
         // Bottom border
         $tcpdf->Cell(InvoicePdfStyle::COL_TOTAL_WIDTH, 0, '', 'T', 1);
+    }
+
+    /** Format a percentage without superfluous trailing zeros ("10%", "12.5%"). */
+    private function formatPercent(string $value): string
+    {
+        return rtrim(rtrim(number_format((float) $value, 2, '.', ''), '0'), '.').'%';
     }
 
     public function renderTotals(TCPDF $tcpdf, Invoice $invoice, Organization $organization): void
@@ -469,7 +490,7 @@ class InvoicePdfRenderer
         $tcpdf->Cell(InvoicePdfStyle::COL_AMOUNT, 5, number_format((float) $invoice->subtotal, 2), 0, 1, 'R');
 
         // VAT
-        if ((float) $invoice->vat_amount > 0) {
+        if ((float) $invoice->vat_amount !== 0.0) {
             $tcpdf->Cell(InvoicePdfStyle::TOTALS_LABEL_WIDTH, 5, $this->t('pdf_vat_total'), 0, 0, 'R');
             $tcpdf->Cell(InvoicePdfStyle::COL_AMOUNT, 5, number_format((float) $invoice->vat_amount, 2), 0, 1, 'R');
         }

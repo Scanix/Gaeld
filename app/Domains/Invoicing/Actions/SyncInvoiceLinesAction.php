@@ -28,11 +28,16 @@ class SyncInvoiceLinesAction
                 'description' => $lineData->description,
                 'quantity' => $lineData->quantity,
                 'unit_price' => $lineData->unitPrice,
+                'discount_percent' => $lineData->type === InvoiceLineType::Item ? $lineData->discountPercent : '0',
                 'vat_rate_id' => $applyVat ? $lineData->vatRateId : null,
                 'sort_order' => $lineData->sortOrder ?? $index,
             ]);
 
             if ($lineData->type === InvoiceLineType::Discount && $lineData->discountType === 'percentage') {
+                // Placeholder until the second pass knows the item subtotal;
+                // `amount` is NOT NULL, so it cannot be left unset.
+                $line->amount = '0.00';
+                $line->vat_amount = '0.00';
                 $line->save();
             } else {
                 $line->calculateAndSave();
@@ -41,10 +46,12 @@ class SyncInvoiceLinesAction
         }
 
         // Second pass: compute percentage discount amounts based on item subtotal
-        /** @var numeric-string $itemSubtotal */
-        $itemSubtotal = (string) collect($createdLines)
-            ->filter(fn (InvoiceLine $l) => $l->type === InvoiceLineType::Item)
-            ->sum('amount');
+        $itemSubtotal = '0.00';
+        foreach ($createdLines as $line) {
+            if ($line->type === InvoiceLineType::Item) {
+                $itemSubtotal = Money::add($itemSubtotal, $line->amount);
+            }
+        }
 
         foreach ($createdLines as $line) {
             if ($line->type === InvoiceLineType::Discount && $line->discount_type === 'percentage') {

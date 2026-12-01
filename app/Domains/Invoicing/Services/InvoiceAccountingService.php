@@ -71,6 +71,8 @@ class InvoiceAccountingService
             $invoice->load('lines.vatRate', 'organization');
 
             $isCreditNote = $invoice->type === InvoiceType::CreditNote;
+            // Legacy credits can store positive lines and a negative header total.
+            $reverseLineSigns = $isCreditNote && Money::isNegative(Money::add($invoice->subtotal, $invoice->vat_amount));
             $ledgerCurrency = strtoupper((string) ($invoice->organization->currency ?: 'CHF'));
             $documentCurrency = strtoupper((string) ($invoice->currency ?: $ledgerCurrency));
             $rate = $this->currencies->rate(
@@ -92,7 +94,7 @@ class InvoiceAccountingService
             $groupedByVat = $invoice->lines->groupBy(fn ($line) => $line->vat_rate_id ?? 'none');
 
             foreach ($groupedByVat as $vatRateId => $invoiceLines) {
-                ['netAmount' => $netAmount, 'vatAmount' => $vatAmount] = $this->calculateGroupTotals($invoiceLines);
+                ['netAmount' => $netAmount, 'vatAmount' => $vatAmount] = $this->calculateGroupTotals($invoiceLines, $reverseLineSigns);
                 $netAmount = $toLedger($netAmount);
                 $vatAmount = $toLedger($vatAmount);
 
@@ -150,7 +152,7 @@ class InvoiceAccountingService
                     continue;
                 }
 
-                ['netAmount' => $netAmount, 'vatAmount' => $vatAmount] = $this->calculateGroupTotals($invoiceLines);
+                ['netAmount' => $netAmount, 'vatAmount' => $vatAmount] = $this->calculateGroupTotals($invoiceLines, $reverseLineSigns);
                 $netAmount = $toLedger($netAmount);
                 $vatAmount = $toLedger($vatAmount);
 
@@ -183,7 +185,7 @@ class InvoiceAccountingService
      * @param  iterable<int, InvoiceLine>  $invoiceLines
      * @return array{netAmount: numeric-string, vatAmount: numeric-string}
      */
-    private function calculateGroupTotals(iterable $invoiceLines): array
+    private function calculateGroupTotals(iterable $invoiceLines, bool $reverseLineSigns): array
     {
         $netAmount = '0';
         $vatAmount = '0';
@@ -193,8 +195,9 @@ class InvoiceAccountingService
                 continue;
             }
 
-            $lineAmount = Money::absoluteAmount((string) $line->amount);
-            $lineVatAmount = Money::absoluteAmount((string) ($line->vat_amount ?? '0'));
+            $lineAmount = $reverseLineSigns ? Money::negate($line->amount) : $line->amount;
+            $lineVat = $line->vat_amount ?? '0';
+            $lineVatAmount = $reverseLineSigns ? Money::negate($lineVat) : $lineVat;
 
             if ($line->type === InvoiceLineType::Discount) {
                 $netAmount = Money::subtract($netAmount, $lineAmount);

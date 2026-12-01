@@ -74,10 +74,13 @@ class GenerateRecurringInvoicesJob implements ShouldQueue
 
         $lines = array_map(fn (array $line) => [
             'description' => $line['description'],
-            'quantity' => (string) $line['quantity'],
-            'unit_price' => (string) $line['unit_price'],
+            'type' => $line['type'] ?? 'item',
+            'discount_type' => $line['discount_type'] ?? null,
+            'quantity' => (string) ($line['quantity'] ?? '0'),
+            'unit_price' => (string) ($line['unit_price'] ?? '0'),
+            'discount_percent' => (string) ($line['discount_percent'] ?? '0'),
             'vat_rate_id' => $line['vat_rate_id'] ?? null,
-            'sort_order' => $line['sort_order'] ?? 0,
+            'sort_order' => $line['sort_order'] ?? null,
         ], $template['lines'] ?? []);
 
         $invoiceData = CreateInvoiceData::fromArray([

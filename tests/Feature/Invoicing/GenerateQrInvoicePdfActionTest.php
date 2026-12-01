@@ -5,8 +5,12 @@ namespace Tests\Feature\Invoicing;
 use App\Domains\Accounting\Models\VatRate;
 use App\Domains\Banking\Models\BankAccount;
 use App\Domains\Contacts\Models\Contact;
+use App\Domains\Invoicing\Actions\CreateCreditNoteAction;
 use App\Domains\Invoicing\Actions\GenerateQrInvoicePdfAction;
 use App\Domains\Invoicing\Actions\RefreshInvoiceCustomerSnapshotAction;
+use App\Domains\Invoicing\Actions\SyncInvoiceLinesAction;
+use App\Domains\Invoicing\DTOs\InvoiceLineData;
+use App\Domains\Invoicing\Enums\InvoiceLineType;
 use App\Domains\Invoicing\Enums\InvoiceType;
 use App\Domains\Invoicing\Exceptions\QrBillValidationException;
 use App\Domains\Invoicing\Models\Invoice;
@@ -14,12 +18,14 @@ use App\Domains\Invoicing\Models\InvoiceLine;
 use App\Domains\Invoicing\Services\InvoicePdfRenderer;
 use App\Domains\Invoicing\Services\SwissQrInvoiceService;
 use App\Domains\Organizations\Models\Organization;
+use Com\Tecnick\Pdf\Parser\Parser;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Mockery\MockInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 /**
@@ -104,25 +110,93 @@ class GenerateQrInvoicePdfActionTest extends TestCase
         $this->assertGreaterThan(2000, strlen($pdf), 'Rendered PDF should contain the invoice content + QR payment slip pages');
     }
 
-    public function test_footer_gets_real_page_numbers_and_skips_the_qr_payment_page(): void
+    public function test_renders_discounted_line_values_and_the_same_payable_amount_on_the_qr_slip(): void
     {
+        $invoice = $this->makeInvoice('INV-PDF-MIXED-DISCOUNTS');
+        $vatId = (string) $this->vatRate->id;
+        app(SyncInvoiceLinesAction::class)->replace($invoice, [
+            // Storage order differs from the author's sort order; percentage amounts are set in a later update.
+            new InvoiceLineData('Consulting', '2', '75.00', vatRateId: $vatId, sortOrder: 1, discountPercent: '12.50'),
+            new InvoiceLineData('Goodwill', '1', '0.51', InvoiceLineType::Discount, 'flat', sortOrder: 4),
+            new InvoiceLineData('Volume rebate', '1', '10', InvoiceLineType::Discount, 'percentage', $vatId, sortOrder: 3),
+            new InvoiceLineData('Delivery', '1', '20.00', sortOrder: 2),
+        ]);
+        $invoice->recalculate();
+        $invoice->refresh();
+
+        $pdf = app(GenerateQrInvoicePdfAction::class)->execute($invoice, $this->org, 'en');
+        $qr = app(SwissQrInvoiceService::class)->buildQrBill($invoice, $this->org);
+        $this->assertSame(['145.01', 'CHF'], $qr->getPaymentAmountInformation()->getQrCodeData());
+
+        $pages = $this->pdfTextPages($pdf);
+        $this->assertCount(2, $pages);
+        $this->assertStringContainsString('Description|Qty|Unit price|Disc.|VAT|Amount', $pages[0]);
+        $this->assertMatchesRegularExpression('/Consulting.*Delivery.*Volume rebate.*Goodwill/s', $pages[0]);
+        $this->assertStringContainsString('Consulting|2.00|75.00|12.5%|8.10%|131.25', $pages[0]);
+        $this->assertStringContainsString('Delivery|1.00|20.00|-|20.00', $pages[0]);
+        $this->assertStringContainsString('Volume rebate|—|10.00%|8.10%|-15.13', $pages[0]);
+        $this->assertStringContainsString('Goodwill|1.00|0.51|-|-0.51', $pages[0]);
+        $this->assertStringContainsString('Subtotal|135.61', $pages[0]);
+        $this->assertStringContainsString('9.40|Total CHF|145.01', $pages[0]);
+        $this->assertSame(2, substr_count($pages[1], 'CHF|Amount|145.01'), 'Both the receipt and payment part must show the payable total.');
+    }
+
+    public function test_credit_table_shows_positive_discount_reversals_and_negative_vat(): void
+    {
+        $invoice = $this->makeInvoice('INV-CREDIT-DISCOUNTS');
+        $vatId = (string) $this->vatRate->id;
+        app(SyncInvoiceLinesAction::class)->replace($invoice, [
+            new InvoiceLineData('Work', '1', '100', vatRateId: $vatId, discountPercent: '10'),
+            new InvoiceLineData('Loyalty', '1', '10', InvoiceLineType::Discount, 'percentage', $vatId),
+            new InvoiceLineData('Voucher', '1', '2', InvoiceLineType::Discount, 'flat'),
+        ]);
+        $invoice->recalculate();
+        $credit = app(CreateCreditNoteAction::class)->execute($invoice)->load('lines.vatRate');
+        $renderer = app(InvoicePdfRenderer::class);
+        $renderer->setLocale('en');
+        $document = new \TCPDF;
+        $document->setPrintHeader(false);
+        $document->setPrintFooter(false);
+        $document->AddPage();
+        $renderer->renderLineItems($document, $credit);
+        $renderer->renderTotals($document, $credit, $this->org);
+        [$page] = $this->pdfTextPages($document->Output('', 'S'));
+        $this->assertStringContainsString('Loyalty|—|10.00%|8.10%|9.00', $page);
+        $this->assertStringContainsString('Voucher|1.00|-2.00|-|2.00', $page);
+        $this->assertStringContainsString('-6.56|Total CHF|-85.56', $page);
+    }
+
+    #[TestWith(['classic'])]
+    #[TestWith(['letter'])]
+    public function test_footer_gets_real_page_numbers_and_skips_the_qr_payment_page(string $template): void
+    {
+        $this->org->update(['invoice_pdf_template' => $template]);
         $invoice = $this->makeInvoice('INV-PDF-PAGES');
         $line = $invoice->lines->sole();
+        $line->discount_percent = '10';
+        $line->calculateAndSave();
         for ($number = 1; $number <= 45; $number++) {
             $line->replicate()->fill(['description' => "Page test line {$number}"])->save();
         }
         $invoice->unsetRelation('lines');
+        $invoice->recalculate();
 
         $pdf = app(GenerateQrInvoicePdfAction::class)->execute($invoice, $this->org, 'en');
         $pageCount = preg_match_all('/\/Type\s*\/Page\b/', $pdf);
         $this->assertGreaterThan(2, $pageCount);
+        foreach ($this->pdfTextPages($pdf) as $page) {
+            if (str_contains($page, 'Page test line')) {
+                $this->assertStringContainsString('Description|Qty|Unit price|Disc.|VAT|Amount', $page);
+            }
+        }
 
         preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s', $pdf, $streams);
         $numbers = [];
+        $prefix = $template === 'letter' ? 'Page ' : '';
         foreach ($streams[1] as $stream) {
             $contents = @gzuncompress($stream);
             if ($contents !== false) {
-                preg_match_all('/\((\d+\/\d+)\)\s*Tj/', $contents, $labels);
+                preg_match_all('/\('.$prefix.'(\d+\/\d+)\)\s*Tj/', $contents, $labels);
                 array_push($numbers, ...$labels[1]);
             }
         }
@@ -321,6 +395,23 @@ class GenerateQrInvoicePdfActionTest extends TestCase
                 chdir($previousDirectory);
             }
         }
+    }
+
+    /** @return list<string> */
+    private function pdfTextPages(string $pdf): array
+    {
+        // Read the actual Helvetica text cells written by TCPDF on the invoice and payment slip.
+        [, $objects] = (new Parser)->parse($pdf);
+        $pages = [];
+        foreach ($objects as $object) {
+            foreach ($object as $token) {
+                if ($token[0] === 'stream' && preg_match_all('/\(([^()]*)\) Tj/', $token[3][0], $cells)) {
+                    $pages[] = mb_convert_encoding(implode('|', $cells[1]), 'UTF-8', 'Windows-1252');
+                }
+            }
+        }
+
+        return $pages;
     }
 
     private function makeInvoice(
