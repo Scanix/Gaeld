@@ -15,9 +15,9 @@ regexes = [
 id = "generic-api-key"
 
     [[rules.allowlists]]
-    description = "Enrolled public signing key digests in v3.12.2 compatibility receipts"
+    description = "Enrolled public signing key digests in v3 compatibility receipts"
     condition = "AND"
-    paths = ['''(^|/)v3\.12\.2(-rc\.[1-9][0-9]*)?/[0-9a-f]{40}/ee-acceptance\.json$''']
+    paths = ['''(^|/)v3\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?/[0-9a-f]{40}/ee-acceptance\.json$''']
     regexTarget = "line"
     regexes = [
         '''^\s*"release_key_sha256"\s*:\s*"a8fc25a937ba95210f64d75ae361ce20ed30c828b3712990c958f93224a3653c",?\s*$''',
