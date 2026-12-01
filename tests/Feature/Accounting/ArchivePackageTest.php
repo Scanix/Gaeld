@@ -16,7 +16,10 @@ use App\Domains\Accounting\Models\JournalEntry;
 use App\Domains\Accounting\Services\ArchiveAccessLog;
 use App\Domains\Accounting\Services\ArchivePackageService;
 use App\Domains\Accounting\Services\LedgerService;
+use App\Domains\Banking\Models\BankAccount;
+use App\Domains\Contacts\Models\Contact;
 use App\Domains\Expenses\Models\Expense;
+use App\Domains\Invoicing\Models\Invoice;
 use App\Domains\Organizations\Models\Organization;
 use App\Domains\Organizations\Services\OrganizationDocumentStorageService;
 use App\Domains\Payroll\Models\Employee;
@@ -93,6 +96,124 @@ class ArchivePackageTest extends TestCase
         $new = $service->request($this->organization, $this->year);
         $this->assertSame(2, $new->version);
         $this->assertTrue($service->verify($package)['valid']);
+    }
+
+    public function test_bank_selection_migration_keeps_existing_archive_bytes_until_payment_details_change(): void
+    {
+        $contact = Contact::factory()->for($this->organization)->create();
+        $invoice = Invoice::factory()->for($this->organization)->for($contact, 'customer')->create([
+            'issue_date' => '2026-08-01',
+        ]);
+        $bank = BankAccount::factory()->for($this->organization)->create();
+        $service = app(ArchivePackageService::class);
+        $disk = Storage::disk('local');
+        $migration = require database_path('migrations/2026_11_30_090000_add_invoice_bank_account_selection.php');
+
+        $migration->down();
+        try {
+            $original = $service->prepare($service->request($this->organization, $this->year));
+            $manifest = $disk->get($original->package_path.'/manifest.json');
+            $snapshot = $disk->get($original->package_path.'/data/snapshot.json');
+        } finally {
+            $migration->up();
+        }
+
+        $same = $service->request($this->organization, $this->year);
+        $this->assertSame($original->id, $same->id);
+        $this->assertSame($original->snapshot_sha256, $same->snapshot_sha256);
+
+        $contact->update(['default_bank_account_id' => $bank->id]);
+        $invoice->update(['bank_account_id' => $bank->id, 'issued_payment_details' => [
+            'iban' => 'CH9300762011623852957', 'bic' => 'POFICHBEXXX', 'bank_name' => 'Test Bank',
+        ]]);
+        $current = $service->prepare($service->request($this->organization, $this->year));
+        $this->assertSame($original->version + 1, $current->version);
+        $this->assertSame((string) $bank->id, $current->snapshot['invoices'][0]['bank_account_id']);
+        $this->assertSame('CH9300762011623852957', $current->snapshot['invoices'][0]['issued_payment_details']['iban']);
+        $this->assertSame((string) $bank->id, $current->snapshot['contacts'][0]['default_bank_account_id']);
+        $this->assertTrue($service->verify($current)['valid']);
+        $this->assertTrue($service->verify($original)['valid']);
+        $this->assertSame($manifest, $disk->get($original->package_path.'/manifest.json'));
+        $this->assertSame($snapshot, $disk->get($original->package_path.'/data/snapshot.json'));
+    }
+
+    public function test_discount_migration_preserves_prepared_archive_and_deduplication_until_a_line_changes(): void
+    {
+        $migration = require database_path('migrations/2026_11_30_120000_add_discount_percent_to_invoice_lines.php');
+        $service = app(ArchivePackageService::class);
+        $disk = Storage::disk('local');
+        $migration->down();
+        try {
+            $invoice = Invoice::factory()->for($this->organization)->create([
+                'customer_id' => null, 'issue_date' => '2026-08-01', 'subtotal' => '20.00', 'total' => '20.00',
+            ]);
+            $line = $invoice->lines()->create([
+                'type' => 'item', 'description' => 'Historical service', 'quantity' => 1,
+                'unit_price' => '20.00', 'amount' => '20.00',
+            ]);
+            $old = $service->prepare($service->request($this->organization, $this->year));
+            $originalSnapshot = $disk->get($old->package_path.'/data/snapshot.json');
+            $originalManifest = $disk->get($old->package_path.'/manifest.json');
+            $this->assertArrayNotHasKey('discount_percent', $old->snapshot['invoice_lines'][0]);
+        } finally {
+            $migration->up();
+        }
+
+        $this->assertSame('0.00', $line->refresh()->discount_percent);
+        $this->assertSame($old->id, $service->request($this->organization, $this->year)->id);
+        $this->assertTrue($service->verify($old)['valid']);
+
+        $line->discount_percent = '12.50';
+        $line->calculateAndSave();
+        $invoice->recalculate();
+        $new = $service->prepare($service->request($this->organization, $this->year));
+        $this->assertSame($old->version + 1, $new->version);
+        $this->assertNotSame($old->snapshot_sha256, $new->snapshot_sha256);
+        $this->assertSame('12.50', $new->snapshot['invoice_lines'][0]['discount_percent']);
+        $this->assertSame('17.50', $new->snapshot['invoice_lines'][0]['amount']);
+        $this->assertSame($new->id, $service->request($this->organization, $this->year)->id);
+        $this->assertTrue($service->verify($new)['valid']);
+
+        $this->assertSame($originalSnapshot, $disk->get($old->package_path.'/data/snapshot.json'));
+        $this->assertSame($originalManifest, $disk->get($old->package_path.'/manifest.json'));
+        $this->assertSame(hash('sha256', $originalManifest), $old->fresh()->manifest_sha256);
+        $this->assertTrue($service->verify($old)['valid']);
+    }
+
+    public function test_unit_migration_deduplicates_unchanged_lines_and_preserves_both_packages(): void
+    {
+        $migration = require database_path('migrations/2026_11_30_130000_add_unit_to_invoice_lines.php');
+        $service = app(ArchivePackageService::class);
+        $disk = Storage::disk('local');
+        $migration->down();
+        try {
+            $invoice = Invoice::factory()->for($this->organization)->create([
+                'customer_id' => null, 'issue_date' => '2026-08-01', 'subtotal' => '18.00', 'total' => '18.00',
+            ]);
+            $line = $invoice->lines()->create([
+                'type' => 'item', 'description' => 'Work', 'quantity' => 2, 'unit_price' => 10,
+                'discount_percent' => 10, 'amount' => '18.00',
+            ]);
+            $historical = $service->prepare($service->request($this->organization, $this->year));
+            $manifest = $disk->get($historical->package_path.'/manifest.json');
+            $snapshot = $disk->get($historical->package_path.'/data/snapshot.json');
+            $this->assertArrayNotHasKey('unit', $historical->snapshot['invoice_lines'][0]);
+        } finally {
+            $migration->up();
+        }
+
+        $this->assertSame($historical->id, $service->request($this->organization, $this->year)->id);
+        $line->update(['unit' => 'HUR']);
+        $current = $service->prepare($service->request($this->organization, $this->year));
+        $this->assertSame($historical->version + 1, $current->version);
+        $this->assertSame('HUR', $current->snapshot['invoice_lines'][0]['unit']);
+        $this->assertSame('10.00', $current->snapshot['invoice_lines'][0]['discount_percent']);
+        $this->assertSame('18.00', $current->snapshot['invoice_lines'][0]['amount']);
+        $this->assertSame($current->id, $service->request($this->organization, $this->year)->id);
+        $this->assertSame($manifest, $disk->get($historical->package_path.'/manifest.json'));
+        $this->assertSame($snapshot, $disk->get($historical->package_path.'/data/snapshot.json'));
+        $this->assertTrue($service->verify($historical)['valid']);
+        $this->assertTrue($service->verify($current)['valid']);
     }
 
     public function test_failed_zip_finalization_removes_only_the_export_and_allows_retry(): void

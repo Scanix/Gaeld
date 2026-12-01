@@ -16,6 +16,7 @@ import FormInput from '@/Components/UI/FormInput.vue'
 import FormSelect from '@/Components/UI/FormSelect.vue'
 import { useFormatters } from '@/lib/useFormatters'
 import { useTranslations } from '@/lib/useTranslations'
+import { formatQuantityWithUnit } from '@/lib/invoiceUnits'
 import { ref, computed } from 'vue'
 import { Pencil, Trash2, Copy, Download, Paperclip, Ban, FileMinus, Bell, Mail, Eye, X, RotateCcw, RefreshCw } from 'lucide-vue-next'
 import Breadcrumb from '@/Components/UI/Breadcrumb.vue'
@@ -229,18 +230,25 @@ function executePurge() {
   })
 }
 
+const hasLineDiscounts = computed(() =>
+  (props.invoice.lines ?? []).some(l => l.type === 'item' && parseFloat(l.discount_percent) > 0)
+)
+
 const lineColumns = computed(() => [
   { key: 'description', label: t('description') },
-  { key: 'quantity', label: t('qty'), class: 'text-right', format: (v, row) => row.type === 'discount' && row.discount_type === 'percentage' ? '—' : v },
+  { key: 'quantity', label: t('qty'), class: 'text-right', format: (v, row) => row.type === 'discount' && row.discount_type === 'percentage' ? '—' : formatQuantityWithUnit(t, v, row.type === 'item' ? row.unit : null) },
   { key: 'unit_price', label: t('unit_price'), class: 'text-right', format: (v, row) => row.type === 'discount' && row.discount_type === 'percentage' ? `${v}%` : invoiceMoney(v) },
+  ...(hasLineDiscounts.value
+    ? [{ key: 'discount_percent', label: t('line_discount_percent'), class: 'text-right', format: (v, row) => row.type === 'item' && parseFloat(v) > 0 ? `${parseFloat(v)}%` : '' }]
+    : []),
   { key: 'vat_rate_id', label: t('vat'), class: 'text-right', format: (v, row) => {
     const vr = row.vat_rate ?? row.vatRate
     if (!vr) return '—'
-    const amount = row.vat_amount != null ? invoiceMoney(row.vat_amount) : null
+    const amount = row.vat_amount != null ? invoiceMoney(row.type === 'discount' ? -Number(row.vat_amount) : row.vat_amount) : null
     return amount ? `${vr.rate}% (${amount})` : `${vr.rate}%`
   } },
   { key: 'total', label: t('total'), class: 'text-right', format: (v, row) => {
-    if (row.type === 'discount') return invoiceMoney(-Math.abs(parseFloat(row.amount)))
+    if (row.type === 'discount') return invoiceMoney(-Number(row.amount))
     return invoiceMoney(row.amount)
   }},
 ])
@@ -440,11 +448,11 @@ const bankAccountOptions = computed(() =>
           </DataTable>
           <div class="mt-4 flex justify-end">
             <div class="w-full max-w-xs space-y-2 text-sm">
-              <div v-if="parseFloat(invoice?.vat_amount) > 0" class="flex justify-between text-[hsl(var(--muted-foreground))]">
+              <div v-if="Number(invoice?.vat_amount ?? 0) !== 0" class="flex justify-between text-[hsl(var(--muted-foreground))]">
                 <span>{{ t('subtotal') }}</span>
                 <span class="tabular-nums">{{ invoiceMoney(invoice?.subtotal) }}</span>
               </div>
-              <div v-if="parseFloat(invoice?.vat_amount) > 0" class="flex justify-between text-[hsl(var(--muted-foreground))]">
+              <div v-if="Number(invoice?.vat_amount ?? 0) !== 0" class="flex justify-between text-[hsl(var(--muted-foreground))]">
                 <span>{{ t('vat_total') }}</span>
                 <span class="tabular-nums">{{ invoiceMoney(invoice?.vat_amount) }}</span>
               </div>

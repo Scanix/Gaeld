@@ -22,6 +22,8 @@ readonly class InvoiceLineData
         public ?string $discountType = null,
         public ?string $vatRateId = null,
         public ?int $sortOrder = null,
+        public string $discountPercent = '0',
+        public ?string $unit = null,
     ) {}
 
     /** @param  array<string, mixed>  $data */
@@ -37,6 +39,8 @@ readonly class InvoiceLineData
             discountType: $data['discount_type'] ?? null,
             vatRateId: blank($data['vat_rate_id'] ?? null) ? null : (string) $data['vat_rate_id'],
             sortOrder: $data['sort_order'] ?? null,
+            discountPercent: blank($data['discount_percent'] ?? null) ? '0' : (string) $data['discount_percent'],
+            unit: blank($data['unit'] ?? null) ? null : (string) $data['unit'],
         );
     }
 }

@@ -57,6 +57,8 @@ class DocumentReader
                 'description' => $line->description,
                 'quantity' => (string) $line->quantity,
                 'unit_price' => (string) $line->unit_price,
+                'discount_percent' => (string) $line->discount_percent,
+                'unit' => $line->unit?->value,
                 'amount' => (string) $line->amount,
                 'vat_amount' => (string) $line->vat_amount,
             ])->all(),
