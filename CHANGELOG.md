@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.12.3]
 
-- Restored QR-bill marks when generating invoice PDFs through the web application. The PDF renderer loads logos from the issuing organization's own files.
+- Restored QR-bill marks when generating invoice PDFs through the web application. The payment QR code prints the original Swiss cross at 7 × 7 mm. The PDF renderer loads logos from the issuing organization's own files.
 - Duplicated invoices calculate their due date from the saved payment terms, including localized day counts. If those terms are unavailable, Gäld uses the customer's terms, then the organization's default.
 - Managed CE upgrades cover v3.11.0, v3.12.0, v3.12.1 and v3.12.2. Enterprise installations use the signed EE v2.10.2 package.
 
