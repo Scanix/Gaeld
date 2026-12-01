@@ -16,6 +16,8 @@ use App\Domains\Accounting\Models\JournalEntry;
 use App\Domains\Accounting\Services\ArchiveAccessLog;
 use App\Domains\Accounting\Services\ArchivePackageService;
 use App\Domains\Accounting\Services\LedgerService;
+use App\Domains\Banking\Models\BankAccount;
+use App\Domains\Contacts\Models\Contact;
 use App\Domains\Expenses\Models\Expense;
 use App\Domains\Invoicing\Models\Invoice;
 use App\Domains\Organizations\Models\Organization;
@@ -94,6 +96,45 @@ class ArchivePackageTest extends TestCase
         $new = $service->request($this->organization, $this->year);
         $this->assertSame(2, $new->version);
         $this->assertTrue($service->verify($package)['valid']);
+    }
+
+    public function test_bank_selection_migration_keeps_existing_archive_bytes_until_payment_details_change(): void
+    {
+        $contact = Contact::factory()->for($this->organization)->create();
+        $invoice = Invoice::factory()->for($this->organization)->for($contact, 'customer')->create([
+            'issue_date' => '2026-08-01',
+        ]);
+        $bank = BankAccount::factory()->for($this->organization)->create();
+        $service = app(ArchivePackageService::class);
+        $disk = Storage::disk('local');
+        $migration = require database_path('migrations/2026_11_30_090000_add_invoice_bank_account_selection.php');
+
+        $migration->down();
+        try {
+            $original = $service->prepare($service->request($this->organization, $this->year));
+            $manifest = $disk->get($original->package_path.'/manifest.json');
+            $snapshot = $disk->get($original->package_path.'/data/snapshot.json');
+        } finally {
+            $migration->up();
+        }
+
+        $same = $service->request($this->organization, $this->year);
+        $this->assertSame($original->id, $same->id);
+        $this->assertSame($original->snapshot_sha256, $same->snapshot_sha256);
+
+        $contact->update(['default_bank_account_id' => $bank->id]);
+        $invoice->update(['bank_account_id' => $bank->id, 'issued_payment_details' => [
+            'iban' => 'CH9300762011623852957', 'bic' => 'POFICHBEXXX', 'bank_name' => 'Test Bank',
+        ]]);
+        $current = $service->prepare($service->request($this->organization, $this->year));
+        $this->assertSame($original->version + 1, $current->version);
+        $this->assertSame((string) $bank->id, $current->snapshot['invoices'][0]['bank_account_id']);
+        $this->assertSame('CH9300762011623852957', $current->snapshot['invoices'][0]['issued_payment_details']['iban']);
+        $this->assertSame((string) $bank->id, $current->snapshot['contacts'][0]['default_bank_account_id']);
+        $this->assertTrue($service->verify($current)['valid']);
+        $this->assertTrue($service->verify($original)['valid']);
+        $this->assertSame($manifest, $disk->get($original->package_path.'/manifest.json'));
+        $this->assertSame($snapshot, $disk->get($original->package_path.'/data/snapshot.json'));
     }
 
     public function test_discount_migration_preserves_prepared_archive_and_deduplication_until_a_line_changes(): void
