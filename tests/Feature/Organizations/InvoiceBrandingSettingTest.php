@@ -2,7 +2,12 @@
 
 namespace Tests\Feature\Organizations;
 
+use App\Domains\Invoicing\Actions\GenerateQrInvoicePdfAction;
 use App\Domains\Invoicing\Enums\InvoicePdfTemplate;
+use App\Domains\Invoicing\Enums\InvoiceStatus;
+use App\Domains\Invoicing\Exceptions\QrBillValidationException;
+use App\Domains\Invoicing\Models\Invoice;
+use App\Domains\Organizations\Models\Organization;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 use Tests\Traits\WithAuthenticatedOrganization;
@@ -80,5 +85,65 @@ class InvoiceBrandingSettingTest extends TestCase
 
         $this->actAsOrg()->put(route('settings.invoice'), ['invoice_pdf_template' => 'fancy'])
             ->assertSessionHasErrors('invoice_pdf_template');
+    }
+
+    public function test_pdf_layout_is_validated_and_saved_per_organization(): void
+    {
+        $this->setUpOrganization();
+        $layout = [
+            'show_logo' => false, 'show_sender_name' => false, 'show_contact' => true, 'show_references' => false,
+            'show_header' => true, 'show_footer' => true, 'title_size' => 18,
+            'address_size' => 10, 'text_size' => 9, 'logo_x' => 15, 'logo_y' => 15,
+            'logo_width' => 90, 'sender_x' => 50, 'sender_y' => 35,
+            'recipient_x' => 125, 'recipient_y' => 55,
+        ];
+        $this->actAsOrg()->put(route('settings.invoice'), ['invoice_pdf_layout' => $layout])->assertSessionHasNoErrors();
+        $this->assertSame($layout, $this->organization->fresh()->invoice_pdf_layout);
+
+        $layout['show_sender_name'] = 'invalid';
+        $this->actAsOrg()->put(route('settings.invoice'), ['invoice_pdf_layout' => $layout])->assertSessionHasErrors('invoice_pdf_layout.show_sender_name');
+        $layout['show_sender_name'] = false;
+
+        $layout['logo_width'] = 91;
+        $this->actAsOrg()->put(route('settings.invoice'), ['invoice_pdf_layout' => $layout])->assertSessionHasErrors('invoice_pdf_layout.logo_width');
+        $layout['logo_width'] = 90;
+        $layout['sender_x'] = 101;
+        $this->actAsOrg()->postJson(route('settings.invoice.preview'), ['invoice_pdf_layout' => $layout])
+            ->assertUnprocessable()->assertJsonValidationErrors('invoice_pdf_layout.sender_x');
+        $this->actAsOrg()->put(route('settings.invoice'), ['invoice_pdf_layout' => $layout])->assertSessionHasErrors('invoice_pdf_layout.sender_x');
+        $layout['sender_x'] = 50;
+
+        $layout['recipient_x'] = 200;
+        $this->actAsOrg()->put(route('settings.invoice'), ['invoice_pdf_layout' => $layout])->assertSessionHasErrors('invoice_pdf_layout.recipient_x');
+        $this->assertSame(125, $this->organization->fresh()->invoice_pdf_layout['recipient_x']);
+    }
+
+    public function test_preview_uses_unsaved_settings_without_changing_an_issued_invoice(): void
+    {
+        $this->setUpOrganization();
+        $invoice = Invoice::factory()->sent()->create(['organization_id' => $this->organization->id]);
+        $this->mock(GenerateQrInvoicePdfAction::class)
+            ->shouldReceive('execute')
+            ->once()
+            ->withArgs(fn (Invoice $preview, Organization $organization, string $locale, bool $preserve): bool => $preview->id === $invoice->id
+                && $preview->status === InvoiceStatus::Sent
+                && $organization->invoice_header_text === 'Preview only' && ! $preserve)
+            ->andReturn('%PDF-preview');
+
+        $this->actAsOrg()->post(route('settings.invoice.preview'), ['invoice_header_text' => 'Preview only'])
+            ->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertSame(InvoiceStatus::Sent, $invoice->fresh()->status);
+        $this->assertNull($this->organization->fresh()->invoice_header_text);
+    }
+
+    public function test_preview_explains_invalid_qr_data(): void
+    {
+        $this->setUpOrganization();
+        Invoice::factory()->create(['organization_id' => $this->organization->id]);
+        $this->mock(GenerateQrInvoicePdfAction::class)->shouldReceive('execute')
+            ->once()->andThrow(new QrBillValidationException(['creditor.postalCode: missing']));
+
+        $this->actAsOrg()->postJson(route('settings.invoice.preview'), [])
+            ->assertUnprocessable()->assertJsonPath('message', fn (string $message): bool => str_contains($message, 'creditor.postalCode'));
     }
 }

@@ -6,8 +6,12 @@ use App\Domains\Accounting\Enums\AccountType;
 use App\Domains\Accounting\Queries\AccountQuery;
 use App\Domains\Accounting\Queries\VatRateQuery;
 use App\Domains\Expenses\Queries\ExpenseCategoryQuery;
+use App\Domains\Invoicing\Actions\GenerateQrInvoicePdfAction;
 use App\Domains\Invoicing\Enums\InvoicePdfTemplate;
+use App\Domains\Invoicing\Exceptions\QrBillValidationException;
+use App\Domains\Invoicing\Models\Invoice;
 use App\Domains\Invoicing\Queries\InvoiceCatalogItemQuery;
+use App\Domains\Invoicing\Support\QrBillValidationMessageFormatter;
 use App\Domains\Organizations\Actions\ApplyFiscalYearChangeAction;
 use App\Domains\Organizations\Actions\ApproveFiscalYearChangeAction;
 use App\Domains\Organizations\Actions\RejectFiscalYearChangeAction;
@@ -29,8 +33,10 @@ use App\Domains\Organizations\Services\CurrentOrganization;
 use App\Domains\Organizations\Services\OrganizationService;
 use App\Http\Controllers\Controller;
 use App\Support\Services\FileUploadService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -146,6 +152,24 @@ class OrganizationSettingsController extends Controller
 
         return redirect()->route('settings')
             ->with('success', __('app.invoice_settings_updated'));
+    }
+
+    public function previewInvoice(UpdateInvoiceSettingsRequest $request, CurrentOrganization $currentOrg, GenerateQrInvoicePdfAction $action, QrBillValidationMessageFormatter $formatter): HttpResponse|JsonResponse
+    {
+        $organization = $currentOrg->get();
+        $invoice = Invoice::query()->where('organization_id', $organization->id)->latest()->firstOrFail();
+        $organization->fill(UpdateInvoiceSettingsData::fromArray($request->validated())->toArray());
+
+        try {
+            $pdf = $action->execute($invoice, $organization, $organization->locale ?? 'en', false);
+        } catch (QrBillValidationException $exception) {
+            return response()->json(['message' => $formatter->format($exception->violations)], 422);
+        }
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Cache-Control' => 'no-store',
+        ]);
     }
 
     public function uploadLogo(UploadLogoRequest $request, CurrentOrganization $currentOrg): RedirectResponse

@@ -25,6 +25,7 @@ readonly class UpdateInvoiceSettingsData
             'default_invoice_notes',
             'invoice_show_branding',
             'invoice_pdf_template',
+            'invoice_pdf_layout',
             'phone',
             'website',
         ]));

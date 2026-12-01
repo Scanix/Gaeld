@@ -33,7 +33,7 @@ class GenerateQrInvoicePdfAction
      *
      * Returns raw PDF binary string.
      */
-    public function execute(Invoice $invoice, Organization $organization, string $language = 'en'): string
+    public function execute(Invoice $invoice, Organization $organization, string $language = 'en', bool $preserve = true): string
     {
         $invoice->loadMissing(['customer', 'lines.vatRate']);
 
@@ -77,7 +77,7 @@ class GenerateQrInvoicePdfAction
         $this->renderFooters($tcpdf, $organization, $contentPages, $paymentDetails);
 
         $bytes = $tcpdf->Output('', 'S');
-        if ($invoice->status !== InvoiceStatus::Draft) {
+        if ($preserve && $invoice->status !== InvoiceStatus::Draft) {
             app(IssuedDocumentPreservation::class)
                 ->store($invoice, 'invoice_pdf', $bytes, $invoice->issue_date->toDateString());
         }

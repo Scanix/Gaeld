@@ -14,6 +14,9 @@ enum InvoicePdfTemplate: string
 {
     case Classic = 'classic';
     case Letter = 'letter';
+    case Modern = 'modern';
+    case Airy = 'airy';
+    case Soft = 'soft';
 
     /** @return list<string> */
     public static function values(): array

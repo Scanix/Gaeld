@@ -34,6 +34,10 @@ class InvoicePdfRenderer
 {
     private string $locale = 'en';
 
+    private InvoicePdfTemplate $template = InvoicePdfTemplate::Classic;
+
+    private float $textSize = InvoicePdfStyle::FONT_TABLE_ROW;
+
     public function setLocale(string $locale): self
     {
         $this->locale = $locale;
@@ -81,7 +85,9 @@ class InvoicePdfRenderer
 
     public function renderInvoiceHeader(TCPDF $tcpdf, Invoice $invoice, Organization $organization): void
     {
+        $this->textSize = $organization->invoice_pdf_layout['text_size'] ?? InvoicePdfStyle::FONT_TABLE_ROW;
         $template = $organization->invoice_pdf_template ?? InvoicePdfTemplate::Classic;
+        $this->template = $template;
         switch ($template) {
             case InvoicePdfTemplate::Classic:
                 $this->renderClassicHeader($tcpdf, $invoice, $organization);
@@ -89,36 +95,136 @@ class InvoicePdfRenderer
             case InvoicePdfTemplate::Letter:
                 $this->renderLetterHeader($tcpdf, $invoice, $organization);
                 break;
+            case InvoicePdfTemplate::Modern:
+            case InvoicePdfTemplate::Airy:
+            case InvoicePdfTemplate::Soft:
+                $this->renderModernHeader($tcpdf, $invoice, $organization);
+                break;
             default:
                 /** @var never $template */
                 throw new LogicException('Unhandled invoice PDF template.');
         }
     }
 
+    private function renderModernHeader(TCPDF $tcpdf, Invoice $invoice, Organization $organization): void
+    {
+        $layout = $organization->invoice_pdf_layout ?? [];
+        $accent = $this->modernAccent();
+        $logoX = $layout['logo_x'] ?? InvoicePdfStyle::LOGO_X;
+        $logoY = $layout['logo_y'] ?? InvoicePdfStyle::LOGO_Y;
+        $this->renderLogo($tcpdf, $organization, $logoX, $logoY, $layout['logo_width'] ?? InvoicePdfStyle::LOGO_WIDTH);
+
+        $tcpdf->SetXY(105, 17);
+        $tcpdf->SetFont('Helvetica', 'B', $layout['title_size'] ?? InvoicePdfStyle::FONT_INVOICE_TITLE);
+        $tcpdf->SetTextColor(...$accent);
+        $title = $invoice->type === InvoiceType::CreditNote ? $this->t('pdf_credit_note') : $this->t('pdf_invoice');
+        $tcpdf->Cell(90, 8, $title.' '.($invoice->number ?? ''), 0, 1, 'R', false, '', 1);
+        $tcpdf->SetDrawColor(...$accent);
+        $tcpdf->Line(15, 39, 195, 39);
+        $tcpdf->SetTextColor(...InvoicePdfStyle::COLOR_BLACK);
+
+        $senderX = $layout['sender_x'] ?? InvoicePdfStyle::ORGANIZATION_X;
+        $senderY = $layout['sender_y'] ?? InvoicePdfStyle::CUSTOMER_INFO_Y;
+        $tcpdf->SetXY($senderX, $senderY);
+        $tcpdf->SetFont('Helvetica', 'B', $layout['address_size'] ?? 10);
+        if ($layout['show_sender_name'] ?? true) {
+            $tcpdf->Cell(85, 5, $organization->legal_name ?? $organization->name, 0, 1, 'L', false, '', 1);
+        }
+        $tcpdf->SetFont('Helvetica', '', $layout['address_size'] ?? 8);
+        $lines = array_filter([
+            $organization->address,
+            trim(($organization->postal_code ?? '').' '.($organization->city ?? '')),
+            $this->countryName($organization->country ?? 'CH'),
+            $organization->vat_number ? $this->t('pdf_vat_number').': '.$organization->vat_number : null,
+            ($layout['show_contact'] ?? true) ? $organization->phone : null,
+            ($layout['show_contact'] ?? true) ? $organization->contact_email : null,
+            ($layout['show_contact'] ?? true) ? $organization->website : null,
+        ]);
+        foreach ($lines as $line) {
+            $tcpdf->SetX($senderX);
+            $tcpdf->Cell(85, 4, (string) $line, 0, 1, 'L', false, '', 1);
+        }
+        $this->renderRecipient($tcpdf, $invoice, $organization, InvoicePdfStyle::CUSTOMER_INFO_Y);
+
+        $tcpdf->SetXY(15, 100);
+        if ($this->template !== InvoicePdfTemplate::Airy) {
+            $tcpdf->SetFillColor(...($this->template === InvoicePdfTemplate::Soft ? [235, 244, 239] : [234, 241, 245]));
+            $tcpdf->Rect(15, 99, 180, 14, 'F');
+        }
+        $tcpdf->SetTextColor(...$accent);
+        $tcpdf->SetFont('Helvetica', 'B', 8);
+        $tcpdf->Cell(45, 5, $this->t('pdf_date'), 0, 0);
+        $tcpdf->Cell(45, 5, $this->t('pdf_due_date'), 0, 0);
+        $tcpdf->Cell(45, 5, $this->t('pdf_payment_terms'), 0, 0);
+        $tcpdf->Cell(45, 5, $this->t('pdf_currency'), 0, 1);
+        $tcpdf->SetTextColor(...InvoicePdfStyle::COLOR_BLACK);
+        $tcpdf->SetFont('Helvetica', '', 9);
+        $tcpdf->Cell(45, 5, $invoice->issue_date->format('d.m.Y'), 0, 0);
+        $tcpdf->Cell(45, 5, $invoice->due_date?->format('d.m.Y') ?? '', 0, 0);
+        $tcpdf->Cell(45, 5, $invoice->payment_terms ? $this->paymentTermsLabel($invoice->payment_terms) : '', 0, 0);
+        $tcpdf->Cell(45, 5, $invoice->currency ?? 'CHF', 0, 1);
+        $tcpdf->Ln(5);
+
+        if ($layout['show_references'] ?? true) {
+            foreach (InvoicePayloadData::COMMERCIAL_REFERENCE_FIELDS as $field) {
+                $reference = $invoice->getAttribute($field);
+                if (is_string($reference) && $reference !== '') {
+                    $tcpdf->MultiCell(0, 4, $this->t('pdf_'.$field).': '.$reference, 0, 'L');
+                }
+            }
+        }
+        if ($invoice->qr_reference) {
+            $tcpdf->Cell(0, 4, $this->t('pdf_reference').': '.$invoice->qr_reference, 0, 1);
+        }
+        if (($invoice->tax_treatment ?? InvoiceTaxTreatment::Standard) === InvoiceTaxTreatment::ReverseCharge) {
+            $tcpdf->Cell(0, 5, $this->t('pdf_reverse_charge'), 0, 1);
+        }
+        if (($layout['show_header'] ?? true) && $organization->invoice_header_text) {
+            $tcpdf->MultiCell(InvoicePdfStyle::COL_TOTAL_WIDTH, 4, $organization->invoice_header_text, 0, 'L');
+        }
+        $tcpdf->Ln(4);
+    }
+
+    /** @return array{int, int, int} */
+    private function modernAccent(): array
+    {
+        return match ($this->template) {
+            InvoicePdfTemplate::Modern => [24, 46, 59],
+            InvoicePdfTemplate::Airy => [44, 123, 179],
+            InvoicePdfTemplate::Soft => [38, 105, 79],
+            default => InvoicePdfStyle::COLOR_ACCENT,
+        };
+    }
+
     private function renderClassicHeader(TCPDF $tcpdf, Invoice $invoice, Organization $organization): void
     {
-        $logoHeight = $this->renderLogo($tcpdf, $organization, InvoicePdfStyle::LOGO_X, InvoicePdfStyle::LOGO_Y);
+        $layout = $organization->invoice_pdf_layout ?? [];
+        $logoY = $layout['logo_y'] ?? InvoicePdfStyle::LOGO_Y;
+        $logoHeight = $this->renderLogo($tcpdf, $organization, $layout['logo_x'] ?? InvoicePdfStyle::LOGO_X, $logoY, $layout['logo_width'] ?? InvoicePdfStyle::LOGO_WIDTH);
 
         // Organization info (top left, sender position on Swiss business letters)
-        $tcpdf->SetFont('Helvetica', 'B', 10);
+        $tcpdf->SetFont('Helvetica', 'B', $layout['address_size'] ?? 10);
         $organizationY = $logoHeight > 0
-            ? InvoicePdfStyle::LOGO_Y + $logoHeight + InvoicePdfStyle::LOGO_GAP
+            ? $logoY + $logoHeight + InvoicePdfStyle::LOGO_GAP
             : InvoicePdfStyle::MARGIN_TOP;
-        $tcpdf->SetXY(InvoicePdfStyle::ORGANIZATION_X, $organizationY);
-        $tcpdf->Cell(InvoicePdfStyle::ORGANIZATION_WIDTH, 5, $organization->legal_name ?? $organization->name, 0, 1, 'L');
+        $organizationX = $layout['sender_x'] ?? InvoicePdfStyle::ORGANIZATION_X;
+        $tcpdf->SetXY($organizationX, $layout['sender_y'] ?? $organizationY);
+        if ($layout['show_sender_name'] ?? true) {
+            $tcpdf->Cell(InvoicePdfStyle::ORGANIZATION_WIDTH, 5, $organization->legal_name ?? $organization->name, 0, 1, 'L');
+        }
 
-        $tcpdf->SetFont('Helvetica', '', 8);
+        $tcpdf->SetFont('Helvetica', '', $layout['address_size'] ?? 8);
         $orgAddress = array_filter([
             $organization->address,
             trim(($organization->postal_code ?? '').' '.($organization->city ?? '')),
             $this->countryName($organization->country ?? 'CH'),
         ]);
         foreach ($orgAddress as $line) {
-            $tcpdf->SetX(InvoicePdfStyle::ORGANIZATION_X);
+            $tcpdf->SetX($organizationX);
             $tcpdf->Cell(InvoicePdfStyle::ORGANIZATION_WIDTH, 4, $line, 0, 1, 'L');
         }
         if ($organization->vat_number) {
-            $tcpdf->SetX(InvoicePdfStyle::ORGANIZATION_X);
+            $tcpdf->SetX($organizationX);
             $tcpdf->SetFont('Helvetica', '', 7);
             $tcpdf->SetTextColor(...InvoicePdfStyle::COLOR_GRAY);
             $tcpdf->Cell(InvoicePdfStyle::ORGANIZATION_WIDTH, 4, $this->t('pdf_vat_number').': '.$organization->vat_number, 0, 1, 'L');
@@ -131,8 +237,8 @@ class InvoicePdfRenderer
 
         // Invoice title
         $tcpdf->SetXY(InvoicePdfStyle::MARGIN_LEFT, InvoicePdfStyle::INVOICE_TITLE_Y);
-        $tcpdf->SetFont('Helvetica', 'B', InvoicePdfStyle::FONT_INVOICE_TITLE);
-        $tcpdf->SetTextColor(...InvoicePdfStyle::COLOR_ACCENT);
+        $tcpdf->SetFont('Helvetica', 'B', $layout['title_size'] ?? InvoicePdfStyle::FONT_INVOICE_TITLE);
+        $tcpdf->SetTextColor(...$this->modernAccent());
         $invoiceTypeLabel = $invoice->type === InvoiceType::CreditNote
             ? $this->t('pdf_credit_note')
             : $this->t('pdf_invoice');
@@ -154,7 +260,7 @@ class InvoicePdfRenderer
 
         foreach (InvoicePayloadData::COMMERCIAL_REFERENCE_FIELDS as $field) {
             $reference = $invoice->getAttribute($field);
-            if (is_string($reference) && $reference !== '') {
+            if (($layout['show_references'] ?? true) && is_string($reference) && $reference !== '') {
                 $tcpdf->MultiCell(0, 4, $this->t('pdf_'.$field).': '.$reference, 0, 'L');
             }
         }
@@ -172,7 +278,7 @@ class InvoicePdfRenderer
         $tcpdf->SetTextColor(0, 0, 0);
 
         // Customizable header text
-        if ($organization->invoice_header_text) {
+        if (($layout['show_header'] ?? true) && $organization->invoice_header_text) {
             $tcpdf->Ln(2);
             $tcpdf->SetFont('Helvetica', '', 8);
             $tcpdf->MultiCell(InvoicePdfStyle::COL_TOTAL_WIDTH, 4, $organization->invoice_header_text, 0, 'L');
@@ -191,29 +297,31 @@ class InvoicePdfRenderer
             return;
         }
 
-        $tcpdf->SetXY(InvoicePdfStyle::CUSTOMER_X, $y);
+        $layout = $organization->invoice_pdf_layout ?? [];
+        $customerX = $layout['recipient_x'] ?? InvoicePdfStyle::CUSTOMER_X;
+        $tcpdf->SetXY($customerX, $layout['recipient_y'] ?? $y);
         if (filled($customerDetails['salutation'] ?? null)) {
             $tcpdf->SetFont('Helvetica', '', 9);
             $tcpdf->Cell(InvoicePdfStyle::CUSTOMER_WIDTH, 4, $customerDetails['salutation'], 0, 1, 'L');
-            $tcpdf->SetX(InvoicePdfStyle::CUSTOMER_X);
+            $tcpdf->SetX($customerX);
         }
-        $tcpdf->SetFont('Helvetica', 'B', 10);
+        $tcpdf->SetFont('Helvetica', 'B', $layout['address_size'] ?? 10);
         $tcpdf->Cell(InvoicePdfStyle::CUSTOMER_WIDTH, 5, $customerDetails['name'], 0, 1, 'L');
 
-        $tcpdf->SetFont('Helvetica', '', 9);
+        $tcpdf->SetFont('Helvetica', '', $layout['address_size'] ?? 9);
         $customerAddress = array_filter([
             $customerDetails['address'],
             trim(($customerDetails['postal_code'] ?? '').' '.($customerDetails['city'] ?? '')),
             $this->customerCountryLine($customerDetails, $organization),
         ]);
         foreach ($customerAddress as $line) {
-            $tcpdf->SetX(InvoicePdfStyle::CUSTOMER_X);
+            $tcpdf->SetX($customerX);
             $tcpdf->Cell(InvoicePdfStyle::CUSTOMER_WIDTH, 4, $line, 0, 1, 'L');
         }
         if ($customerDetails['vat_number']) {
             $tcpdf->SetFont('Helvetica', '', 7);
             $tcpdf->SetTextColor(...InvoicePdfStyle::COLOR_GRAY);
-            $tcpdf->SetX(InvoicePdfStyle::CUSTOMER_X);
+            $tcpdf->SetX($customerX);
             $tcpdf->Cell(InvoicePdfStyle::CUSTOMER_WIDTH, 4, $this->t('pdf_vat_number').': '.$customerDetails['vat_number'], 0, 1, 'L');
             $tcpdf->SetTextColor(0, 0, 0);
         }
@@ -226,20 +334,25 @@ class InvoicePdfRenderer
      */
     private function renderLetterHeader(TCPDF $tcpdf, Invoice $invoice, Organization $organization): void
     {
+        $layout = $organization->invoice_pdf_layout ?? [];
         $senderName = (string) ($organization->legal_name ?? $organization->name);
         $cityLine = trim(($organization->postal_code ?? '').' '.($organization->city ?? ''));
 
         // Sender (top left, below the logo)
-        $logoHeight = $this->renderLogo($tcpdf, $organization, InvoicePdfStyle::LOGO_X, InvoicePdfStyle::LOGO_Y, InvoicePdfStyle::LETTER_LOGO_WIDTH);
+        $logoY = $layout['logo_y'] ?? InvoicePdfStyle::LOGO_Y;
+        $logoHeight = $this->renderLogo($tcpdf, $organization, $layout['logo_x'] ?? InvoicePdfStyle::LOGO_X, $logoY, $layout['logo_width'] ?? InvoicePdfStyle::LETTER_LOGO_WIDTH);
         $senderY = $logoHeight > 0
-            ? InvoicePdfStyle::LOGO_Y + $logoHeight + InvoicePdfStyle::LOGO_GAP
+            ? $logoY + $logoHeight + InvoicePdfStyle::LOGO_GAP
             : InvoicePdfStyle::MARGIN_TOP;
-        $tcpdf->SetXY(InvoicePdfStyle::ORGANIZATION_X, $senderY);
-        $tcpdf->SetFont('Helvetica', 'B', 10);
-        $tcpdf->Cell(InvoicePdfStyle::ORGANIZATION_WIDTH, 5, $senderName, 0, 1, 'L');
-        $tcpdf->SetFont('Helvetica', '', 8);
+        $senderX = $layout['sender_x'] ?? InvoicePdfStyle::ORGANIZATION_X;
+        $tcpdf->SetXY($senderX, $layout['sender_y'] ?? $senderY);
+        $tcpdf->SetFont('Helvetica', 'B', $layout['address_size'] ?? 10);
+        if ($layout['show_sender_name'] ?? true) {
+            $tcpdf->Cell(InvoicePdfStyle::ORGANIZATION_WIDTH, 5, $senderName, 0, 1, 'L');
+        }
+        $tcpdf->SetFont('Helvetica', '', $layout['address_size'] ?? 8);
         foreach (array_filter([$organization->address, $cityLine]) as $line) {
-            $tcpdf->SetX(InvoicePdfStyle::ORGANIZATION_X);
+            $tcpdf->SetX($senderX);
             $tcpdf->Cell(InvoicePdfStyle::ORGANIZATION_WIDTH, 4, (string) $line, 0, 1, 'L');
         }
 
@@ -252,13 +365,13 @@ class InvoicePdfRenderer
         $tcpdf->SetXY(InvoicePdfStyle::CUSTOMER_X, InvoicePdfStyle::LOGO_Y);
         $tcpdf->SetFont('Helvetica', '', 8);
         $tcpdf->SetTextColor(...InvoicePdfStyle::COLOR_GRAY);
-        foreach ($contactLines as $line) {
+        foreach (($layout['show_contact'] ?? true) ? $contactLines : [] as $line) {
             $tcpdf->SetX(InvoicePdfStyle::CUSTOMER_X);
             $tcpdf->Cell(InvoicePdfStyle::CUSTOMER_WIDTH, 4, (string) $line, 0, 1, 'L');
         }
 
         // Return-address line, visible in the envelope window
-        $returnAddress = implode(' · ', array_filter([$senderName, $organization->address, $cityLine]));
+        $returnAddress = implode(' · ', array_filter([($layout['show_sender_name'] ?? true) ? $senderName : null, $organization->address, $cityLine]));
         $tcpdf->SetXY(InvoicePdfStyle::CUSTOMER_X, InvoicePdfStyle::LETTER_RETURN_ADDRESS_Y);
         $tcpdf->SetFont('Helvetica', 'U', 6.5);
         $tcpdf->Cell(InvoicePdfStyle::CUSTOMER_WIDTH, 3, $returnAddress, 0, 1, 'L', false, '', 1);
@@ -274,7 +387,7 @@ class InvoicePdfRenderer
 
         // Title
         $tcpdf->SetXY(InvoicePdfStyle::MARGIN_LEFT, InvoicePdfStyle::INVOICE_TITLE_Y);
-        $tcpdf->SetFont('Helvetica', 'B', InvoicePdfStyle::FONT_INVOICE_TITLE);
+        $tcpdf->SetFont('Helvetica', 'B', $layout['title_size'] ?? InvoicePdfStyle::FONT_INVOICE_TITLE);
         $tcpdf->SetTextColor(...InvoicePdfStyle::COLOR_ACCENT);
         $invoiceTypeLabel = $invoice->type === InvoiceType::CreditNote
             ? $this->t('pdf_credit_note')
@@ -294,7 +407,7 @@ class InvoicePdfRenderer
         $details[] = [$this->t('pdf_currency'), (string) ($invoice->currency ?? 'CHF')];
         foreach (InvoicePayloadData::COMMERCIAL_REFERENCE_FIELDS as $field) {
             $reference = $invoice->getAttribute($field);
-            if (is_string($reference) && $reference !== '') {
+            if (($layout['show_references'] ?? true) && is_string($reference) && $reference !== '') {
                 $details[] = [$this->t('pdf_'.$field), $reference];
             }
         }
@@ -321,7 +434,7 @@ class InvoicePdfRenderer
         }
         $tcpdf->SetTextColor(...InvoicePdfStyle::COLOR_BLACK);
 
-        if ($organization->invoice_header_text) {
+        if (($layout['show_header'] ?? true) && $organization->invoice_header_text) {
             $tcpdf->Ln(3);
             $tcpdf->SetFont('Helvetica', '', 9);
             $tcpdf->MultiCell(InvoicePdfStyle::COL_TOTAL_WIDTH, 4.5, $organization->invoice_header_text, 0, 'L');
@@ -332,6 +445,9 @@ class InvoicePdfRenderer
 
     private function renderLogo(TCPDF $tcpdf, Organization $organization, float $x, float $y, float $maxWidth = InvoicePdfStyle::LOGO_WIDTH): float
     {
+        if (($organization->invoice_pdf_layout['show_logo'] ?? true) === false) {
+            return 0.0;
+        }
         $logoPath = $organization->logo_path;
         if (! $logoPath || dirname($logoPath) !== 'logos/'.$organization->id) {
             return 0.0;
@@ -352,7 +468,8 @@ class InvoicePdfRenderer
         }
 
         $ratio = $size[0] / $size[1];
-        $height = min(InvoicePdfStyle::LOGO_MAX_HEIGHT, $maxWidth / $ratio);
+        $maxHeight = isset($organization->invoice_pdf_layout['logo_width']) ? 45 : InvoicePdfStyle::LOGO_MAX_HEIGHT;
+        $height = min($maxHeight, $maxWidth / $ratio);
         $tcpdf->Image('@'.$bytes, $x, $y, $height * $ratio, $height);
 
         return $height;
@@ -407,17 +524,23 @@ class InvoicePdfRenderer
 
     private function renderLineItemHeadings(TCPDF $tcpdf, float $descriptionWidth, float $quantityWidth, bool $showDiscount): void
     {
-        $tcpdf->SetFont('Helvetica', 'B', InvoicePdfStyle::FONT_TABLE_HEADER);
-        $tcpdf->SetFillColor(...InvoicePdfStyle::COLOR_FILL);
-        $tcpdf->Cell($descriptionWidth, 6, $this->t('pdf_description'), 0, 0, 'L', true);
-        $tcpdf->Cell($quantityWidth, 6, $this->t('pdf_quantity'), 0, 0, 'R', true);
-        $tcpdf->Cell(InvoicePdfStyle::COL_UNIT_PRICE, 6, $this->t('pdf_unit_price'), 0, 0, 'R', true);
-        if ($showDiscount) {
-            $tcpdf->Cell(InvoicePdfStyle::COL_DISCOUNT, 6, $this->t('pdf_line_discount'), 0, 0, 'R', true);
+        $tcpdf->SetFont('Helvetica', 'B', $this->textSize);
+        $modern = in_array($this->template, [InvoicePdfTemplate::Modern, InvoicePdfTemplate::Airy, InvoicePdfTemplate::Soft], true);
+        $fill = $this->template !== InvoicePdfTemplate::Airy;
+        $tcpdf->SetFillColor(...($modern ? ($this->template === InvoicePdfTemplate::Soft ? [231, 242, 236] : $this->modernAccent()) : InvoicePdfStyle::COLOR_FILL));
+        if ($modern) {
+            $tcpdf->SetTextColor(...($this->template === InvoicePdfTemplate::Modern ? [255, 255, 255] : $this->modernAccent()));
         }
-        $tcpdf->Cell(InvoicePdfStyle::COL_VAT, 6, $this->t('pdf_vat'), 0, 0, 'R', true);
-        $tcpdf->Cell(InvoicePdfStyle::COL_AMOUNT, 6, $this->t('pdf_amount'), 0, 1, 'R', true);
-        $tcpdf->SetFont('Helvetica', '', InvoicePdfStyle::FONT_TABLE_ROW);
+        $tcpdf->Cell($descriptionWidth, 6, $this->t('pdf_description'), 0, 0, 'L', $fill);
+        $tcpdf->Cell($quantityWidth, 6, $this->t('pdf_quantity'), 0, 0, 'R', $fill);
+        $tcpdf->Cell(InvoicePdfStyle::COL_UNIT_PRICE, 6, $this->t('pdf_unit_price'), 0, 0, 'R', $fill);
+        if ($showDiscount) {
+            $tcpdf->Cell(InvoicePdfStyle::COL_DISCOUNT, 6, $this->t('pdf_line_discount'), 0, 0, 'R', $fill);
+        }
+        $tcpdf->Cell(InvoicePdfStyle::COL_VAT, 6, $this->t('pdf_vat'), 0, 0, 'R', $fill);
+        $tcpdf->Cell(InvoicePdfStyle::COL_AMOUNT, 6, $this->t('pdf_amount'), 0, 1, 'R', $fill);
+        $tcpdf->SetTextColor(...InvoicePdfStyle::COLOR_BLACK);
+        $tcpdf->SetFont('Helvetica', '', $this->textSize);
     }
 
     public function renderLineItems(TCPDF $tcpdf, Invoice $invoice): void
@@ -504,7 +627,7 @@ class InvoicePdfRenderer
 
         // Total
         $tcpdf->SetFont('Helvetica', 'B', InvoicePdfStyle::FONT_TOTALS_GRAND);
-        $tcpdf->SetTextColor(...InvoicePdfStyle::COLOR_ACCENT);
+        $tcpdf->SetTextColor(...$this->modernAccent());
         $tcpdf->Cell(InvoicePdfStyle::TOTALS_LABEL_WIDTH, 7, $this->t('pdf_total').' '.($invoice->currency ?? 'CHF'), 0, 0, 'R');
         $tcpdf->Cell(InvoicePdfStyle::COL_AMOUNT, 7, number_format((float) $invoice->total, 2), 0, 1, 'R');
         $tcpdf->SetTextColor(...InvoicePdfStyle::COLOR_BLACK);
@@ -519,7 +642,7 @@ class InvoicePdfRenderer
         }
 
         // Customizable footer text
-        if ($organization->invoice_footer_text) {
+        if (($organization->invoice_pdf_layout['show_footer'] ?? true) && $organization->invoice_footer_text) {
             $tcpdf->Ln(4);
             $tcpdf->SetFont('Helvetica', '', 7);
             $tcpdf->SetTextColor(...InvoicePdfStyle::COLOR_GRAY);
@@ -660,6 +783,9 @@ class InvoicePdfRenderer
         $template = $organization->invoice_pdf_template ?? InvoicePdfTemplate::Classic;
         switch ($template) {
             case InvoicePdfTemplate::Classic:
+            case InvoicePdfTemplate::Modern:
+            case InvoicePdfTemplate::Airy:
+            case InvoicePdfTemplate::Soft:
                 $this->renderClassicFooter($tcpdf, $organization, $page, $totalPages);
                 break;
             case InvoicePdfTemplate::Letter:
@@ -704,7 +830,7 @@ class InvoicePdfRenderer
         $bic = $paymentDetails['bic'] ?? null;
         $columns = [
             array_filter([
-                (string) ($organization->legal_name ?? $organization->name),
+                ($organization->invoice_pdf_layout['show_sender_name'] ?? true) ? (string) ($organization->legal_name ?? $organization->name) : null,
                 $organization->address,
                 trim(($organization->postal_code ?? '').' '.($organization->city ?? '')),
             ]),
