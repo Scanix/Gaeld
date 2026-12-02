@@ -2,6 +2,8 @@
 
 namespace App\Domains\Invoicing\Controllers;
 
+use App\Domains\Accounting\Constants\AccountCode;
+use App\Domains\Accounting\Models\Account;
 use App\Domains\Accounting\Queries\VatRateQuery;
 use App\Domains\Banking\Models\BankAccount;
 use App\Domains\Banking\Queries\BankAccountQuery;
@@ -19,6 +21,7 @@ use App\Domains\Invoicing\Queries\InvoiceQuery;
 use App\Domains\Invoicing\Requests\StoreInvoiceRequest;
 use App\Domains\Invoicing\Requests\UpdateInvoiceRequest;
 use App\Domains\Invoicing\Services\InvoiceBankAccountResolver;
+use App\Domains\Invoicing\Services\InvoiceCompensationService;
 use App\Domains\Invoicing\Services\InvoiceNumberGenerator;
 use App\Domains\Organizations\Models\Organization;
 use App\Domains\Organizations\Services\CurrentOrganization;
@@ -154,17 +157,32 @@ class InvoiceController extends Controller
             ->with('success', __('app.invoice_created'));
     }
 
-    public function show(Request $request, Invoice $invoice, InvoiceBankAccountResolver $bankAccountResolver): Response
-    {
+    public function show(
+        Request $request,
+        Invoice $invoice,
+        InvoiceBankAccountResolver $bankAccountResolver,
+        InvoiceCompensationService $compensations,
+    ): Response {
         $this->authorize('view', $invoice);
 
+        $canRecordPayment = $request->user()->can('recordPayment', $invoice);
+        $supportsCompensation = $canRecordPayment && $compensations->supportsCompensation($invoice);
         $paymentAccount = $bankAccountResolver->resolve($invoice);
         $paymentIban = $bankAccountResolver->paymentIban($invoice);
 
         return Inertia::render('Invoices/Show', [
             'invoice' => $invoice->load(['customer', 'lines.vatRate', 'journalEntry.lines.account', 'payments.journalEntry']),
             'canForceDelete' => $request->user()->can('forceDelete', $invoice),
-            'canRecordPayment' => $request->user()->can('recordPayment', $invoice),
+            'canRecordPayment' => $canRecordPayment,
+            'supportsCompensation' => $supportsCompensation,
+            'compensationCandidates' => $supportsCompensation ? $compensations->candidates($invoice) : [],
+            'compensationAccounts' => $supportsCompensation
+                ? Account::query()
+                    ->where('is_active', true)
+                    ->where('code', '!=', AccountCode::ACCOUNTS_RECEIVABLE)
+                    ->orderBy('code')
+                    ->get(['id', 'code', 'name'])
+                : [],
             'canUpdatePayment' => $request->user()->can('updatePayment', $invoice),
             'canSend' => $request->user()->can('send', $invoice),
             'canSendReminder' => $request->user()->can('sendReminder', $invoice),

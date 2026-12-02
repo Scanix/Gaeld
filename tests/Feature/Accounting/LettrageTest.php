@@ -263,6 +263,32 @@ class LettrageTest extends TestCase
         }
     }
 
+    public function test_lines_can_be_lettered_again_after_a_reversal_with_a_fresh_key(): void
+    {
+        $this->postJournalEntry('2026-03-01', [
+            $this->journalLine($this->bankAccount, '800.00', '0.00', 'Deposit'),
+            $this->journalLine($this->revenueAccount, '0.00', '800.00', 'Revenue'),
+        ], 'LT-RE-1');
+
+        $this->postJournalEntry('2026-03-15', [
+            $this->journalLine($this->expenseAccount, '800.00', '0.00', 'Expense'),
+            $this->journalLine($this->bankAccount, '0.00', '800.00', 'Withdrawal'),
+        ], 'LT-RE-2');
+
+        $bankLines = TransactionLine::where('account_id', $this->bankAccount->id)->pluck('id')->toArray();
+        $payload = ['account_id' => $this->bankAccount->id, 'line_ids' => $bankLines];
+
+        $this->actAsOrg()->post('/accounting/account-matching', $payload);
+        $lot = LettrageLot::where('account_id', $this->bankAccount->id)->sole();
+        $this->actAsOrg()->delete('/accounting/account-matching/'.$lot->id);
+
+        $this->actAsOrg()->post('/accounting/account-matching', $payload)->assertSessionHasNoErrors();
+
+        $active = LettrageLot::where('account_id', $this->bankAccount->id)->where('is_reversed', false)->sole();
+        $this->assertSame('B', $active->letter_key);
+        $this->assertSame('B', TransactionLine::find($bankLines[0])->lettrage_key);
+    }
+
     public function test_unletter_makes_lines_reappear_as_open_items(): void
     {
         $this->postJournalEntry('2026-04-01', [

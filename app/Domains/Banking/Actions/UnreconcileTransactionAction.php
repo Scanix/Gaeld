@@ -81,7 +81,9 @@ class UnreconcileTransactionAction
 
     private function revertInvoicePayment(BankTransaction $transaction): void
     {
-        $payment = InvoicePayment::where('journal_entry_id', $transaction->journal_entry_id)->first();
+        $payment = InvoicePayment::where('journal_entry_id', $transaction->journal_entry_id)
+            ->whereNull('matched_transaction_line_id')
+            ->first();
 
         if (! $payment) {
             return;

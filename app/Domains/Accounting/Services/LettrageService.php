@@ -141,11 +141,12 @@ class LettrageService
      * Determine the next available letter key for an account.
      *
      * Sequence: A, B, …, Z, AA, AB, …, AZ, BA, …, ZZ
+     *
+     * Reversed lots keep their key (unique per account), so they count too.
      */
     public function nextLetterKey(Account $account): string
     {
         $existing = LettrageLot::where('account_id', $account->id)
-            ->where('is_reversed', false)
             ->orderByDesc('id')
             ->value('letter_key');
 

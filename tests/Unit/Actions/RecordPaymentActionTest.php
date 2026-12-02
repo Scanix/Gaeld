@@ -11,6 +11,7 @@ use App\Domains\Invoicing\Exceptions\InvalidPaymentException;
 use App\Domains\Invoicing\Models\Invoice;
 use App\Domains\Invoicing\Models\InvoicePayment;
 use App\Domains\Invoicing\Services\InvoiceAccountingService;
+use App\Domains\Invoicing\Services\InvoiceCompensationService;
 use Mockery;
 use Tests\TestCase;
 
@@ -25,7 +26,7 @@ class RecordPaymentActionTest extends TestCase
         parent::setUp();
 
         $this->accountingService = Mockery::mock(InvoiceAccountingService::class);
-        $this->action = new RecordPaymentAction($this->accountingService);
+        $this->action = new RecordPaymentAction($this->accountingService, Mockery::mock(InvoiceCompensationService::class));
     }
 
     public function test_rejects_payment_on_draft_invoice(): void

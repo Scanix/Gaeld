@@ -312,7 +312,7 @@ class InvoiceAccountingService
                 );
             }
 
-            $paymentRef = $data->reference ?? 'PAY-'.$invoice->number.'-'.($invoice->payments()->count() + 1);
+            $paymentRef = $data->reference ?? 'PAY-'.$invoice->number.'-'.(InvoicePayment::query()->where('invoice_id', $invoice->id)->count() + 1);
             $journalEntry = $this->ledgerService->postEntry($orgId, new JournalEntryData(
                 date: $data->paymentDate,
                 reference: $paymentRef,
@@ -348,6 +348,10 @@ class InvoiceAccountingService
     {
         if ($payment->invoice_id !== $invoice->id || $payment->organization_id !== $invoice->organization_id) {
             throw new \DomainException('The payment does not belong to this invoice.');
+        }
+
+        if ($payment->isCompensation() || $payment->isCancelled()) {
+            throw new \DomainException('Accounting offsets cannot be redated; cancel the offset and record it again.');
         }
 
         $payment->loadMissing('journalEntry.lines');
