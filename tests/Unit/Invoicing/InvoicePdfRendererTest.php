@@ -269,6 +269,63 @@ class InvoicePdfRendererTest extends TestCase
         $this->assertEquals(22.5, $pdf->images[0]['height']);
     }
 
+    public function test_logo_hidden_by_a_string_flag_is_not_drawn(): void
+    {
+        Storage::fake('local');
+        $logo = UploadedFile::fake()->image('logo.png', 200, 100);
+        $organization = new Organization(['name' => 'Sender', 'invoice_pdf_layout' => ['show_logo' => '0']]);
+        $organization->id = (string) Str::uuid();
+        $organization->logo_path = 'logos/'.$organization->id.'/logo.png';
+        Storage::disk('local')->put($organization->logo_path, file_get_contents($logo->getPathname()));
+        $invoice = new Invoice(['issue_date' => '2026-01-15']);
+        $invoice->setRelation('customer', null);
+
+        $pdf = new class extends TCPDF
+        {
+            public int $images = 0;
+
+            public function Image($file, $x = null, $y = null, $w = 0, $h = 0, $type = '', $link = '', $align = '', $resize = false, $dpi = 300, $palign = '', $ismask = false, $imgmask = false, $border = 0, $fitbox = false, $hidden = false, $fitonpage = false, $alt = false, $altimgs = []): void
+            {
+                $this->images++;
+            }
+        };
+        $pdf->setPrintHeader(false);
+        $pdf->setPrintFooter(false);
+        $pdf->AddPage();
+        app(InvoicePdfRenderer::class)->renderInvoiceHeader($pdf, $invoice, $organization);
+
+        $this->assertSame(0, $pdf->images);
+    }
+
+    public function test_letter_return_address_follows_a_moved_recipient(): void
+    {
+        $organization = new Organization([
+            'name' => 'Sender', 'address' => 'Sender Street', 'postal_code' => '8000', 'city' => 'Zurich',
+            'invoice_pdf_template' => InvoicePdfTemplate::Letter,
+            'invoice_pdf_layout' => ['recipient_x' => 125, 'recipient_y' => 60],
+        ]);
+        $invoice = new Invoice(['issue_date' => '2026-01-15']);
+        $invoice->setRelation('customer', new Contact(['name' => 'Customer']));
+        $pdf = new class extends TCPDF
+        {
+            public array $positions = [];
+
+            public function setXY($x, $y, $rtloff = false): void
+            {
+                $this->positions[] = [(float) $x, (float) $y];
+                parent::setXY($x, $y, $rtloff);
+            }
+        };
+        $pdf->setPrintHeader(false);
+        $pdf->setPrintFooter(false);
+        $pdf->AddPage();
+        app(InvoicePdfRenderer::class)->renderInvoiceHeader($pdf, $invoice, $organization);
+
+        $this->assertContains([125.0, 60.0 - InvoicePdfStyle::LETTER_RETURN_ADDRESS_GAP], $pdf->positions);
+        $this->assertContains([125.0, 60.0], $pdf->positions);
+        $this->assertNotContains([(float) InvoicePdfStyle::CUSTOMER_X, (float) InvoicePdfStyle::LETTER_RETURN_ADDRESS_Y], $pdf->positions);
+    }
+
     public function test_renders_the_saved_invoice_address_instead_of_the_current_contact(): void
     {
         $organization = new Organization([

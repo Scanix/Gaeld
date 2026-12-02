@@ -154,6 +154,15 @@ class OrganizationSettingsController extends Controller
             ->with('success', __('app.invoice_settings_updated'));
     }
 
+    /**
+     * Render the organization's latest invoice with the unsaved settings from
+     * the form, so the layout can be checked before saving.
+     *
+     * The settings are only filled in memory (never saved), and the PDF is not
+     * archived as an issued document, so previewing never changes an invoice.
+     * Returns 404 when the organization has no invoice yet, and 422 with a
+     * readable message when the QR-bill data is incomplete.
+     */
     public function previewInvoice(UpdateInvoiceSettingsRequest $request, CurrentOrganization $currentOrg, GenerateQrInvoicePdfAction $action, QrBillValidationMessageFormatter $formatter): HttpResponse|JsonResponse
     {
         $organization = $currentOrg->get();

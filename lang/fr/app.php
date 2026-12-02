@@ -2619,7 +2619,6 @@ return [
     'pdf_layout_reset' => 'Rétablir les valeurs par défaut',
     'pdf_layout_default' => 'Par défaut',
     'pdf_layout_preview_error' => 'Aperçu indisponible. Vérifiez les réglages et créez une facture valide.',
-    'pdf_layout_validation_error' => 'Corrigez les valeurs indiquées avant de générer l’aperçu.',
     'invoice_pdf_template_modern' => 'Moderne — contraste',
     'invoice_pdf_template_airy' => 'Moderne — aéré',
     'invoice_pdf_template_soft' => 'Moderne — doux',

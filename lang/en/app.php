@@ -2670,7 +2670,6 @@ return [
     'pdf_layout_reset' => 'Reset to defaults',
     'pdf_layout_default' => 'Default',
     'pdf_layout_preview_error' => 'Preview unavailable. Check the settings and create a valid invoice.',
-    'pdf_layout_validation_error' => 'Correct the indicated values before generating the preview.',
     'invoice_pdf_template_modern' => 'Modern — contrast',
     'invoice_pdf_template_airy' => 'Modern — airy',
     'invoice_pdf_template_soft' => 'Modern — soft',

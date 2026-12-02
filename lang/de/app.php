@@ -2611,7 +2611,6 @@ return [
     'pdf_layout_reset' => 'Standard wiederherstellen',
     'pdf_layout_default' => 'Standard',
     'pdf_layout_preview_error' => 'Vorschau nicht verfügbar. Einstellungen prüfen und eine gültige Rechnung erstellen.',
-    'pdf_layout_validation_error' => 'Bitte korrigieren Sie die angegebenen Werte vor der Vorschau.',
     'invoice_pdf_template_modern' => 'Modern — Kontrast',
     'invoice_pdf_template_airy' => 'Modern — luftig',
     'invoice_pdf_template_soft' => 'Modern — sanft',

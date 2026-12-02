@@ -46,6 +46,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $website
  * @property bool $invoice_show_branding
  * @property InvoicePdfTemplate $invoice_pdf_template
+ * @property array<string, bool|int|float|null>|null $invoice_pdf_layout Custom PDF layout, see InvoicePdfLayout
  * @property BusinessType|null $business_type
  * @property string $setup_mode
  * @property Carbon|null $founded_at

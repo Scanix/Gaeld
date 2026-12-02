@@ -118,6 +118,30 @@ class InvoiceBrandingSettingTest extends TestCase
         $this->assertSame(125, $this->organization->fresh()->invoice_pdf_layout['recipient_x']);
     }
 
+    public function test_pdf_layout_flags_from_form_posts_are_stored_as_booleans(): void
+    {
+        $this->setUpOrganization();
+        $layout = [
+            'show_logo' => '0', 'show_sender_name' => '1', 'show_contact' => '0', 'show_references' => '1',
+            'show_header' => '1', 'show_footer' => '0', 'title_size' => 16, 'text_size' => 8,
+            'logo_x' => 15, 'logo_y' => 15, 'sender_x' => 15, 'recipient_x' => 120, 'recipient_y' => 50,
+        ];
+
+        $this->actAsOrg()->put(route('settings.invoice'), ['invoice_pdf_layout' => $layout])->assertSessionHasNoErrors();
+
+        $stored = $this->organization->fresh()->invoice_pdf_layout;
+        $this->assertFalse($stored['show_logo']);
+        $this->assertTrue($stored['show_sender_name']);
+        $this->assertFalse($stored['show_footer']);
+    }
+
+    public function test_preview_without_any_invoice_returns_not_found(): void
+    {
+        $this->setUpOrganization();
+
+        $this->actAsOrg()->postJson(route('settings.invoice.preview'), [])->assertNotFound();
+    }
+
     public function test_preview_uses_unsaved_settings_without_changing_an_issued_invoice(): void
     {
         $this->setUpOrganization();

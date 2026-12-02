@@ -2615,7 +2615,6 @@ return [
     'pdf_layout_reset' => 'Ripristina predefiniti',
     'pdf_layout_default' => 'Predefinito',
     'pdf_layout_preview_error' => 'Anteprima non disponibile. Controllare le impostazioni e creare una fattura valida.',
-    'pdf_layout_validation_error' => 'Correggi i valori indicati prima di generare l’anteprima.',
     'invoice_pdf_template_modern' => 'Moderno — contrasto',
     'invoice_pdf_template_airy' => 'Moderno — arioso',
     'invoice_pdf_template_soft' => 'Moderno — delicato',

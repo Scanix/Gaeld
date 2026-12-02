@@ -15,6 +15,14 @@ class UpdateInvoiceSettingsRequest extends FormRequest
     }
 
     /**
+     * Also used by the PDF preview, which renders the same unsaved settings.
+     *
+     * `invoice_pdf_layout` (see InvoicePdfLayout) holds visibility flags,
+     * font sizes in points and positions in millimetres. The bounds keep the
+     * sender, logo and recipient inside the printable header area and the
+     * recipient inside the C5/C6 envelope window. Nullable values fall back
+     * to the template default.
+     *
      * @return array<string, mixed>
      */
     public function rules(): array
