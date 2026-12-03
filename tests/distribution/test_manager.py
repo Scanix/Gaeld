@@ -256,13 +256,18 @@ class ManagerTest(unittest.TestCase):
                 old['postgres_distribution'] = 'gaeld'
                 with self.assertRaisesRegex(manager.OperationError, 'Unsupported PostgreSQL'):
                     verify(old)
-            with self.assertRaisesRegex(manager.OperationError, 'requires the managed PostgreSQL'):
-                verify(release)
-            release['postgres_distribution'] = 'gaeld'
-            with self.assertRaisesRegex(manager.OperationError, 'trust policy'):
-                verify(release)
-            release['images']['postgres'] = manager.MANAGED_POSTGRES_REPOSITORY + suffix
-            self.assertEqual(verify(release), release)
+            for name in ('3.12.2-rc.2', '3.13.0-rc.13', '3.13.0'):
+                with self.subTest(name=name):
+                    managed = self.release(name)
+                    with self.assertRaisesRegex(manager.OperationError, 'requires the managed PostgreSQL'):
+                        verify(managed)
+                    managed['postgres_distribution'] = 'gaeld'
+                    with self.assertRaisesRegex(manager.OperationError, 'trust policy'):
+                        verify(managed)
+                    managed['images']['postgres'] = manager.MANAGED_POSTGRES_REPOSITORY + suffix
+                    self.assertEqual(verify(managed), managed)
+
+        release['postgres_distribution'] = 'gaeld'
 
         policy = {'schema': 1, 'channel': 'rehearsal', 'release_origin': 'https://example.test',
                   'release_key_sha256': manager.digest(public), 'images': dict(manager.OFFICIAL_IMAGES)}

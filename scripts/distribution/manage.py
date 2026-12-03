@@ -215,11 +215,16 @@ MANAGED_POSTGRES_REPOSITORY = 'ghcr.io/scanix/gaeld-postgres'
 
 
 def supports_managed_redis(release_version):
-    return version(release_version) >= version('3.12.1-rc.4')
+    requested = version(release_version)
+    if requested[:3] == (3, 13, 0):
+        return requested >= version('3.13.0-rc.11')
+    return requested >= version('3.12.1-rc.4')
 
 
 def supports_managed_postgres(release_version):
     number = version(release_version)
+    if number[:2] == (3, 13):
+        return number >= version('3.13.0-rc.13')
     return number[:2] == (3, 12) and number >= version('3.12.2-rc.2')
 
 

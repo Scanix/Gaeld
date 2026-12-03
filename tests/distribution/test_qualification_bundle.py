@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/distribution"))
+from manage import MANAGED_REDIS_REPOSITORY, build_image_repositories
 from qualification_bundle import build_inventory, IMAGES
 from verify_promotion import verify_qualification
 
@@ -29,6 +30,16 @@ class QualificationBundleTest(unittest.TestCase):
                 build_inventory(*args, images, source_only=True)
             images["postgres"] = "ghcr.io/scanix/gaeld-postgres@sha256:" + "e" * 64
             self.assertEqual(images, build_inventory(*args, images, source_only=True)["candidate_images"])
+
+    def test_preservation_candidates_keep_their_original_redis_repository(self):
+        for version, expected in (
+            ("3.13.0-rc.9", IMAGES["redis"]),
+            ("3.13.0-rc.10", IMAGES["redis"]),
+            ("3.13.0-rc.11", MANAGED_REDIS_REPOSITORY),
+            ("3.13.0", MANAGED_REDIS_REPOSITORY),
+        ):
+            with self.subTest(version=version):
+                self.assertEqual(expected, build_image_repositories(version)["redis"])
 
     def test_candidate_digest_and_ee_identity_survive_promotion_without_rebuilding(self):
         with tempfile.TemporaryDirectory() as directory:

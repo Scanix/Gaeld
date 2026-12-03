@@ -45,6 +45,8 @@ Gäld covers the full accounting workflow for a small Swiss business:
 
 ## Getting started
 
+The v3.13 preservation candidate adds PDF/A-2b validation, detached CMS signatures, RFC 3161 timestamps, protected storage, independent verification and renewal. The profile is in qualification. Provider acceptance, operational ownership and accounting/legal review remain open. [Preservation guide](docs/preservation-r3.md)
+
 Archive fiscal-year records and original supporting documents by company. Each dated package includes an inventory with hashes and can be exported for recovery. [Archive package operating guide](docs/preservation-r2.md)
 
 Install self-hosted CE on Linux Docker, Apple Silicon Docker or a dedicated Ubuntu 24.04 LTS ARM64 host using systemd. Existing CE Sail installations on v3.8.28, v3.9.0 and v3.10.0 can adopt the managed Docker setup. [Managed installation and recovery](docs/ce-managed-installation.md)
@@ -158,7 +160,9 @@ organization must have both the dedicated `mcp_access` entitlement and API
 access. MCP is included in Team and in an unexpired Team trial, not Cloud Free,
 Solo or a Solo trial. A global flag cannot bypass the subscription check.
 The same server remains available in self-hosted CE without an EE subscription.
-Bearer-token clients are supported; OAuth onboarding is separate work.
+Bearer-token clients can use the 2026-07-28 discovery handshake or initialize with
+2025-11-25, 2025-06-18, 2025-03-26, or 2024-11-05 on the same HTTP endpoint.
+OAuth onboarding is separate work.
 
 Every request checks the current organization and subscription again, including
 requests in an existing MCP session. A scheduled cancellation retains access

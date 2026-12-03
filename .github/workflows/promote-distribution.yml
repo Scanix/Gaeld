@@ -108,9 +108,26 @@ jobs:
             3.12.1) predecessors=(3.11.0 3.12.0) ;;
             3.12.2) predecessors=(3.11.0 3.12.0 3.12.1) ;;
             3.12.3) predecessors=(3.11.0 3.12.0 3.12.1 3.12.2) ;;
+            3.13.0)
+              predecessors=()
+              if [[ "$allowed" == '["3.12.0","3.12.1","3.12.2","3.12.3"]' ]]; then
+                predecessors=(3.12.0 3.12.1 3.12.2 3.12.3)
+              elif [[ "$RELEASE_VERSION" =~ ^3\.13\.0-rc\.([1-9]|1[012])$ && "$allowed" == '["3.12.0","3.12.1"]' ]]; then
+                predecessors=(3.12.0 3.12.1)
+              fi
+              if [[ "$RELEASE_VERSION" == 3.13.0 ]]; then
+                rc=$(jq -er '.preservation_acceptance.released_candidate | select(test("^3\\.13\\.0-rc\\.[1-9][0-9]*$"))' release/ee-acceptance.json)
+                gh release view "v$rc" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,publishedAt \
+                  | jq -e '.isDraft == false and .isPrerelease == true and .publishedAt != null'
+                test "$(git rev-parse "refs/tags/v$rc^{commit}")" = "$GITHUB_SHA"
+              fi
+              ;;
             *) predecessors=() ;;
           esac
           for version in "${predecessors[@]}"; do
+            if [[ "${RELEASE_VERSION%%-*}" == 3.13.0 && "$version" == 3.12.3 ]]; then
+              git merge-base --is-ancestor "refs/tags/v$version^{commit}" "$GITHUB_SHA"
+            fi
             baseline="$RUNNER_TEMP/signed-predecessor-$version"
             mkdir "$baseline"
             gh release download "v$version" --repo "$GITHUB_REPOSITORY" --dir "$baseline" --pattern release.json --pattern release.json.sig
