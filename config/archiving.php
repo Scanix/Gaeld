@@ -41,6 +41,8 @@ return [
         'prefix' => env('ARCHIVE_S3_PREFIX', 'gaeld-preservation'),
         'key' => env('ARCHIVE_S3_ACCESS_KEY'),
         'secret' => env('ARCHIVE_S3_SECRET_KEY'),
+        'sse_c_enabled' => env('ARCHIVE_S3_SSE_C_ENABLED', false),
+        'sse_c_key_file' => env('ARCHIVE_S3_SSE_C_KEY_FILE'),
         'tls_ca_bundle' => env('ARCHIVE_S3_CA_BUNDLE'),
         'use_path_style_endpoint' => env('ARCHIVE_S3_PATH_STYLE', false),
     ],

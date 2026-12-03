@@ -80,6 +80,24 @@ Custom S3 endpoints and path-style addressing are configured in
 
 `ARCHIVE_TIMESTAMP_CA_BUNDLE` and `ARCHIVE_S3_CA_BUNDLE` optionally select an explicit TLS CA bundle; verification is never disabled. These TLS roots are distinct from the independently approved signing and timestamp trust policies. Set `ARCHIVE_GHOSTSCRIPT_BINARY`, `ARCHIVE_VERAPDF_BINARY` and `ARCHIVE_ICC_PROFILE` for a native installation.
 
+For a provider that supports encryption with a customer-supplied key (SSE-C),
+set `ARCHIVE_S3_SSE_C_ENABLED=true` and `ARCHIVE_S3_SSE_C_KEY_FILE` to a
+readable file containing one Base64-encoded 32-byte key. Set `ARCHIVE_S3_ENDPOINT`
+to the provider's explicit HTTPS endpoint. The file path is configured for the
+application and the key is loaded from that file when protected storage is used.
+The key protects both archive objects and catalog versions. Gäld checks the
+returned encryption and exact version before verifying the downloaded bytes.
+
+Use a dedicated bucket or a new prefix for an SSE-C profile and keep any
+existing archive namespace accessible with its original configuration. Keep the
+same key for as long as the versions under that profile must be read. Preserve
+an independent copy in the operator's recovery vault and test access from the
+recovery site. With the managed installer, files in `shared/secrets` are mounted
+read-only under `/run/gaeld-secrets` and are included in encrypted installation
+backups. A recovery operator should also be able to obtain the key independently
+of the application backup. Give the recovery client a read-only storage identity
+and supply the same key through its local secret file.
+
 The bucket must support versioning and Object Lock **Compliance** mode.
 Deposit checks capabilities, writes retention and reads it back before reporting
 verified protection. Enabling the profile alone does not validate a provider.
