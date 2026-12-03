@@ -5,15 +5,20 @@ namespace App\Domains\Accounting\Proof;
 use App\Domains\Accounting\Proof\Contracts\ProtectedArchiveStorage;
 use App\Domains\Accounting\Services\ArchivePackageService;
 use Aws\Exception\AwsException;
+use Aws\ResultInterface;
 use Aws\S3\S3Client;
 use Aws\S3\S3ClientInterface;
 use DateTimeImmutable;
 use DateTimeInterface;
+use Psr\Http\Message\StreamInterface;
 use RuntimeException;
 use Throwable;
 
 class S3ComplianceStorage implements ProtectedArchiveStorage
 {
+    /** @var array{SSECustomerAlgorithm: string, SSECustomerKey: string}|array{}|null */
+    private ?array $customerEncryption = null;
+
     public function __construct(private ?S3ClientInterface $client = null) {}
 
     public function deposit(string $directory, string $retainUntil): array
@@ -52,7 +57,7 @@ class S3ComplianceStorage implements ProtectedArchiveStorage
                         throw new RuntimeException('Unable to open package content for protected storage.');
                     }
                     try {
-                        $client->putObject(['Bucket' => $bucket, 'Key' => $key, 'Body' => $stream, 'ContentLength' => EvidenceFiles::size($path), 'ContentMD5' => base64_encode(EvidenceFiles::hash($path, 'md5', true)), 'ChecksumSHA256' => base64_encode(EvidenceFiles::hash($path, 'sha256', true)), 'Metadata' => ['sha256' => $sha256], 'IfNoneMatch' => '*', 'ObjectLockMode' => 'COMPLIANCE', 'ObjectLockRetainUntilDate' => $retention]);
+                        $this->objectRequest('PutObject', ['Bucket' => $bucket, 'Key' => $key, 'Body' => $stream, 'ContentLength' => EvidenceFiles::size($path), 'ContentMD5' => base64_encode(EvidenceFiles::hash($path, 'md5', true)), 'ChecksumSHA256' => base64_encode(EvidenceFiles::hash($path, 'sha256', true)), 'Metadata' => ['sha256' => $sha256], 'IfNoneMatch' => '*', 'ObjectLockMode' => 'COMPLIANCE', 'ObjectLockRetainUntilDate' => $retention]);
                     } finally {
                         if (is_resource($stream)) {
                             fclose($stream);
@@ -182,7 +187,12 @@ class S3ComplianceStorage implements ProtectedArchiveStorage
         do {
             $page = $this->client()->listObjectVersions($query);
             foreach ($page['Versions'] ?? [] as $version) {
-                $contents = (string) $this->client()->getObject(['Bucket' => $bucket, 'Key' => $version['Key'], 'VersionId' => $version['VersionId']])['Body'];
+                $body = $this->objectBody(['Bucket' => $bucket, 'Key' => $version['Key'], 'VersionId' => $version['VersionId']]);
+                try {
+                    $contents = (string) $body;
+                } finally {
+                    $body->close();
+                }
                 $entry = json_decode($contents, true, 512, JSON_THROW_ON_ERROR);
                 if (! is_string($entry['organization_id'] ?? null) || ! preg_match('/^[a-zA-Z0-9_-]+$/D', $entry['organization_id']) || ($organizationId !== null && $entry['organization_id'] !== $organizationId) || empty($entry['retention_until'])) {
                     throw new RuntimeException('Protected catalog contains an invalid organization record.');
@@ -210,7 +220,7 @@ class S3ComplianceStorage implements ProtectedArchiveStorage
         $existing = $this->head($receipt['bucket'], $key);
         if ($existing === null) {
             try {
-                $this->client()->putObject(['Bucket' => $receipt['bucket'], 'Key' => $key, 'Body' => $payload, 'ContentMD5' => base64_encode(md5($payload, true)), 'ChecksumSHA256' => base64_encode(hash('sha256', $payload, true)), 'IfNoneMatch' => '*', 'ObjectLockMode' => 'COMPLIANCE', 'ObjectLockRetainUntilDate' => $retention, 'Metadata' => ['sha256' => $sha256]]);
+                $this->objectRequest('PutObject', ['Bucket' => $receipt['bucket'], 'Key' => $key, 'Body' => $payload, 'ContentMD5' => base64_encode(md5($payload, true)), 'ChecksumSHA256' => base64_encode(hash('sha256', $payload, true)), 'IfNoneMatch' => '*', 'ObjectLockMode' => 'COMPLIANCE', 'ObjectLockRetainUntilDate' => $retention, 'Metadata' => ['sha256' => $sha256]]);
             } catch (Throwable $exception) {
                 $existing = $this->head($receipt['bucket'], $key);
                 if ($existing === null) {
@@ -245,15 +255,18 @@ class S3ComplianceStorage implements ProtectedArchiveStorage
         if ($legalHold !== null && ($this->client()->getObjectLegalHold($query)['LegalHold']['Status'] ?? null) !== ($legalHold ? 'ON' : 'OFF')) {
             throw new RuntimeException('The stored object legal hold did not match the requested policy.');
         }
-        $body = $this->client()->getObject($query)['Body'];
+        $body = $this->objectBody($query);
         $context = hash_init('sha256');
         $bytes = 0;
-        while (! $body->eof()) {
-            $chunk = $body->read(1024 * 1024);
-            hash_update($context, $chunk);
-            $bytes += strlen($chunk);
+        try {
+            while (! $body->eof()) {
+                $chunk = $body->read(1024 * 1024);
+                hash_update($context, $chunk);
+                $bytes += strlen($chunk);
+            }
+        } finally {
+            $body->close();
         }
-        $body->close();
         if ($bytes !== $object['size'] || ! hash_equals($object['sha256'], hash_final($context))) {
             throw new RuntimeException('Read-back from protected storage failed integrity verification.');
         }
@@ -262,15 +275,80 @@ class S3ComplianceStorage implements ProtectedArchiveStorage
     /** @return array<string, mixed>|null */
     private function head(string $bucket, string $key): ?array
     {
+        return $this->objectRequest('HeadObject', ['Bucket' => $bucket, 'Key' => $key])?->toArray();
+    }
+
+    /** @param array{Bucket: string, Key: string, VersionId: string} $query */
+    private function objectBody(array $query): StreamInterface
+    {
+        $body = $this->objectRequest('GetObject', $query)['Body'] ?? null;
+        if (! $body instanceof StreamInterface) {
+            throw new RuntimeException('Protected archive storage did not return an object body.');
+        }
+
+        return $body;
+    }
+
+    /** @param array<string, mixed> $arguments */
+    private function objectRequest(string $operation, array $arguments): ?ResultInterface
+    {
+        $encryption = $this->customerEncryption();
+        $client = $this->client();
         try {
-            return $this->client()->headObject(['Bucket' => $bucket, 'Key' => $key])->toArray();
-        } catch (AwsException $exception) {
-            if ($exception->getStatusCode() === 404) {
+            $result = $client->execute($client->getCommand($operation, $arguments + $encryption));
+        } catch (Throwable $exception) {
+            if ($operation === 'HeadObject' && $exception instanceof AwsException && $exception->getStatusCode() === 404) {
                 return null;
+            }
+            if ($encryption !== []) {
+                // The SDK exception retains the request and its customer key header.
+                throw new RuntimeException('Protected archive storage '.$operation.' failed with SSE-C.');
             }
 
             throw $exception;
         }
+        if ($encryption !== [] && $operation !== 'PutObject') {
+            $keyChecksum = $result['SSECustomerKeyMD5'] ?? null;
+            if (($result['SSECustomerAlgorithm'] ?? null) !== 'AES256'
+                || ($keyChecksum !== null && ! hash_equals(base64_encode(md5($encryption['SSECustomerKey'], true)), (string) $keyChecksum))) {
+                throw new RuntimeException('Protected archive storage did not confirm the configured SSE-C encryption.');
+            }
+            if ($operation === 'GetObject' && ($result['VersionId'] ?? null) !== $arguments['VersionId']) {
+                throw new RuntimeException('Protected archive storage did not return the requested SSE-C object version.');
+            }
+        }
+
+        return $result;
+    }
+
+    /** @return array{SSECustomerAlgorithm: string, SSECustomerKey: string}|array{} */
+    private function customerEncryption(): array
+    {
+        if ($this->customerEncryption !== null) {
+            return $this->customerEncryption;
+        }
+        $enabled = config('archiving.s3.sse_c_enabled', false);
+        $keyFile = config('archiving.s3.sse_c_key_file');
+        if ($enabled === false && ($keyFile === null || $keyFile === '')) {
+            return $this->customerEncryption = [];
+        }
+        if ($enabled !== true || ! is_string($keyFile) || $keyFile === '') {
+            throw new RuntimeException('Protected archive SSE-C requires explicit enablement and a key file.');
+        }
+        $endpoint = parse_url((string) config('archiving.s3.endpoint'));
+        if (($endpoint['scheme'] ?? null) !== 'https' || empty($endpoint['host']) || isset($endpoint['user']) || isset($endpoint['pass'])) {
+            throw new RuntimeException('Protected archive SSE-C requires an explicit HTTPS endpoint.');
+        }
+        if (! is_file($keyFile) || ! is_readable($keyFile) || ($encoded = @file_get_contents($keyFile, false, null, 0, 128)) === false) {
+            throw new RuntimeException('Unable to read the protected archive SSE-C key file.');
+        }
+        $encoded = rtrim($encoded, "\r\n");
+        $key = base64_decode($encoded, true);
+        if ($key === false || strlen($key) !== 32 || base64_encode($key) !== $encoded) {
+            throw new RuntimeException('The protected archive SSE-C key file must contain a base64-encoded 32-byte key.');
+        }
+
+        return $this->customerEncryption = ['SSECustomerAlgorithm' => 'AES256', 'SSECustomerKey' => $key];
     }
 
     private function bucket(): string
@@ -279,6 +357,7 @@ class S3ComplianceStorage implements ProtectedArchiveStorage
         if ($bucket === '') {
             throw new RuntimeException('No protected archive storage bucket is configured.');
         }
+        $this->customerEncryption();
 
         return $bucket;
     }
