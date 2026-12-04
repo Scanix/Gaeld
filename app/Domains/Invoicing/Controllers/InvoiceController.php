@@ -2,8 +2,6 @@
 
 namespace App\Domains\Invoicing\Controllers;
 
-use App\Domains\Accounting\Constants\AccountCode;
-use App\Domains\Accounting\Models\Account;
 use App\Domains\Accounting\Queries\VatRateQuery;
 use App\Domains\Banking\Models\BankAccount;
 use App\Domains\Banking\Queries\BankAccountQuery;
@@ -177,11 +175,9 @@ class InvoiceController extends Controller
             'supportsCompensation' => $supportsCompensation,
             'compensationCandidates' => $supportsCompensation ? $compensations->candidates($invoice) : [],
             'compensationAccounts' => $supportsCompensation
-                ? Account::query()
-                    ->where('is_active', true)
-                    ->where('code', '!=', AccountCode::ACCOUNTS_RECEIVABLE)
-                    ->orderBy('code')
-                    ->get(['id', 'code', 'name'])
+                ? $compensations->counterAccountsQuery($invoice->organization_id)
+                    ->orderBy('accounts.code')
+                    ->get(['accounts.id', 'accounts.code', 'accounts.name'])
                 : [],
             'canUpdatePayment' => $request->user()->can('updatePayment', $invoice),
             'canSend' => $request->user()->can('send', $invoice),

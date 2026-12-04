@@ -174,6 +174,8 @@ class LedgerService
                 throw new InvalidEntryDataException('Only posted journal entries can be reversed.');
             }
 
+            $this->guardAllocatedToInvoiceSettlement($original);
+
             $reversalReference = self::REFERENCE_PREFIX_REVERSAL.$original->reference;
             $this->throwIfDuplicateReference($original->organization_id, $reversalReference);
 
@@ -196,6 +198,30 @@ class LedgerService
 
             return $reversalEntry;
         });
+    }
+
+    /**
+     * Refuse to reverse an entry whose lines still settle an invoice through
+     * an active accounting offset: the invoice would stay paid against a
+     * neutralised credit. The offset must be cancelled first.
+     *
+     * Callers hold the entry row lock, which offset matching also takes, so
+     * matching and reversing the same entry are serialised.
+     *
+     * @throws InvalidEntryDataException
+     */
+    private function guardAllocatedToInvoiceSettlement(JournalEntry $journalEntry): void
+    {
+        $isAllocated = DB::table('invoice_payments')
+            ->whereNull('cancelled_at')
+            ->whereIn('matched_transaction_line_id', $journalEntry->lines->pluck('id'))
+            ->exists();
+
+        if ($isAllocated) {
+            throw new InvalidEntryDataException(
+                'This journal entry settles an invoice through an accounting offset. Cancel the offset on the invoice before reversing the entry.'
+            );
+        }
     }
 
     // ──────────────────────────────────────────────────────────────

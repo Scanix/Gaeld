@@ -29,8 +29,9 @@ class LettrageService
      * (sum of debits minus sum of credits) must be zero.
      *
      * @param  int[]  $lineIds
+     * @param  int|null  $userId  Null for system lettering (e.g. console reconciliation)
      */
-    public function letterLines(Account $account, array $lineIds, int $userId): LettrageLot
+    public function letterLines(Account $account, array $lineIds, ?int $userId): LettrageLot
     {
         if (count($lineIds) < 2) {
             throw new \InvalidArgumentException('At least two transaction lines are required to letter.');
@@ -60,7 +61,7 @@ class LettrageService
         }
 
         return DB::transaction(function () use ($account, $lineIds, $userId) {
-            DB::select("SELECT set_config('gaeld.actor_id', ?, true)", [(string) $userId]);
+            DB::select("SELECT set_config('gaeld.actor_id', ?, true)", [(string) ($userId ?? '')]);
             $key = $this->nextLetterKey($account);
 
             $lot = LettrageLot::create([
@@ -109,6 +110,31 @@ class LettrageService
                 'letter_key' => $lot->letter_key,
             ]);
         });
+    }
+
+    /**
+     * Reverse every active lot that contains one of the given lines.
+     *
+     * @param  iterable<int, TransactionLine>  $lines
+     */
+    public function unletterLines(iterable $lines): void
+    {
+        foreach ($lines as $line) {
+            $key = TransactionLine::query()->whereKey($line->id)->value('lettrage_key');
+            if ($key === null) {
+                continue;
+            }
+
+            $lot = LettrageLot::query()
+                ->where('account_id', $line->account_id)
+                ->where('letter_key', $key)
+                ->where('is_reversed', false)
+                ->first();
+
+            if ($lot !== null) {
+                $this->unletter($lot);
+            }
+        }
     }
 
     // ──────────────────────────────────────────────────────────────

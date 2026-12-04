@@ -6,12 +6,18 @@ use App\Domains\Accounting\DTOs\JournalEntryData;
 use App\Domains\Accounting\DTOs\JournalLineData;
 use App\Domains\Accounting\Enums\AccountType;
 use App\Domains\Accounting\Enums\FiscalYearStatus;
+use App\Domains\Accounting\Exceptions\InvalidEntryDataException;
 use App\Domains\Accounting\Models\Account;
 use App\Domains\Accounting\Models\FiscalYear;
 use App\Domains\Accounting\Models\JournalEntry;
 use App\Domains\Accounting\Models\LettrageLot;
 use App\Domains\Accounting\Models\TransactionLine;
 use App\Domains\Accounting\Services\LedgerService;
+use App\Domains\Banking\Actions\UnreconcileTransactionAction;
+use App\Domains\Banking\Enums\BankTransactionType;
+use App\Domains\Banking\Models\BankAccount;
+use App\Domains\Banking\Models\BankTransaction;
+use App\Domains\Banking\Services\ReconciliationService;
 use App\Domains\Contacts\Models\Contact;
 use App\Domains\Invoicing\Actions\CreateInvoiceAction;
 use App\Domains\Invoicing\Actions\FinalizeInvoiceAction;
@@ -426,6 +432,220 @@ class InvoiceCompensationTest extends TestCase
         $this->assertSame(0, InvoicePayment::count());
     }
 
+    public function test_a_matched_source_entry_cannot_be_reversed_until_the_offset_is_cancelled(): void
+    {
+        $invoice = $this->createSentInvoice();
+        $entry = $this->postExistingOffset('COMP-INV-2026-001', '600.00');
+        $payment = $this->recordOffset($invoice, '600.00', transactionLineId: $this->receivableLine($entry)->id);
+
+        $this->actAsOrg()->post(route('accounting.journal-entries.reverse', $entry))
+            ->assertSessionHas('error');
+        $this->assertFalse(JournalEntry::where('reference', 'REV-COMP-INV-2026-001')->exists());
+        $this->assertSame(InvoiceStatus::Paid, $invoice->fresh()->status);
+
+        try {
+            app(LedgerService::class)->reverseEntry($entry);
+            $this->fail('Expected the allocated entry reversal to be refused.');
+        } catch (InvalidEntryDataException $exception) {
+            $this->assertStringContainsString('Cancel the offset', $exception->getMessage());
+        }
+
+        app(InvoiceCompensationService::class)->cancel($invoice, $payment);
+
+        $reversal = app(LedgerService::class)->reverseEntry($entry->fresh());
+        $this->assertSame('REV-COMP-INV-2026-001', $reversal->reference);
+        $this->assertSame('600.00', $invoice->fresh()->amountDue());
+    }
+
+    public function test_a_partially_allocated_source_entry_cannot_be_reversed(): void
+    {
+        $invoice = $this->createSentInvoice();
+        $entry = $this->postExistingOffset('COMP-FANFARE', '800.00');
+        $this->recordOffset($invoice, '300.00', transactionLineId: $this->receivableLine($entry)->id);
+
+        $this->expectException(InvalidEntryDataException::class);
+
+        app(LedgerService::class)->reverseEntry($entry);
+    }
+
+    public function test_a_reversed_source_without_reference_is_neither_proposed_nor_matchable(): void
+    {
+        $invoice = $this->createSentInvoice();
+        $source = $this->postEntry(null, '600.00', $this->advertising, $this->receivable, 'Compensation Fanfare Cécilia');
+        $this->assertNull($source->reference);
+        $this->assertSame(1, count(app(InvoiceCompensationService::class)->candidates($invoice)));
+
+        app(LedgerService::class)->postDraft(app(LedgerService::class)->reverseEntry($source->fresh()));
+
+        $this->assertSame([], app(InvoiceCompensationService::class)->candidates($invoice));
+
+        $this->expectException(InvalidPaymentException::class);
+        $this->expectExceptionMessage('not compatible with this invoice or is already matched');
+
+        $this->recordOffset($invoice, '600.00', transactionLineId: $this->receivableLine($source)->id);
+    }
+
+    public function test_a_source_with_a_pending_reversal_draft_is_not_matchable(): void
+    {
+        $invoice = $this->createSentInvoice();
+        $source = $this->postExistingOffset('COMP-INV-2026-001', '600.00');
+        app(LedgerService::class)->reverseEntry($source);
+
+        $this->assertSame([], app(InvoiceCompensationService::class)->candidates($invoice));
+    }
+
+    public function test_liquidity_accounts_are_excluded_from_the_picker_and_rejected_server_side(): void
+    {
+        $invoice = $this->createSentInvoice();
+        $cash = $this->createAccount('1000', 'Cash', AccountType::Asset);
+        $linkedBank = $this->createAccount('1190', 'Savings account', AccountType::Asset);
+        BankAccount::create([
+            'organization_id' => $this->org->id,
+            'account_id' => $linkedBank->id,
+            'name' => 'Savings',
+            'iban' => 'CH93 0076 2011 6238 5295 7',
+            'currency' => 'CHF',
+            'balance' => 0,
+        ]);
+
+        $this->actAsOrg()->get(route('invoices.show', $invoice))
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('compensationAccounts', fn ($accounts) => collect($accounts)->pluck('code')->sort()->values()->all() === ['2200', '3000', '6600']));
+
+        foreach ([$this->bank, $cash, $linkedBank, $this->receivable] as $account) {
+            $this->actAsOrg()->post(route('invoices.payment', $invoice), [
+                'amount' => '500.00',
+                'payment_date' => '2026-03-20',
+                'payment_method' => 'compensation',
+                'compensation_mode' => 'create',
+                'counter_account_id' => $account->id,
+            ])->assertSessionHas('error');
+        }
+
+        $this->assertSame(0, InvoicePayment::count());
+        $this->assertSame(0, TransactionLine::whereIn('account_id', [$this->bank->id, $cash->id, $linkedBank->id])->count());
+        $this->assertSame(InvoiceStatus::Sent, $invoice->fresh()->status);
+    }
+
+    public function test_aging_report_reflects_offsets_and_their_cancellation_immediately(): void
+    {
+        $invoice = $this->createSentInvoice();
+        $line = $this->receivableLine($this->postExistingOffset('COMP-INV-2026-001', '200.00'));
+
+        $this->assertSame(600.0, $this->agingOpenAmount());
+
+        $this->actAsOrg()->post(route('invoices.payment', $invoice), [
+            'amount' => '200.00',
+            'payment_date' => '2026-03-20',
+            'payment_method' => 'compensation',
+            'compensation_mode' => 'match',
+            'transaction_line_id' => $line->id,
+        ])->assertSessionHas('success');
+
+        $this->assertSame(400.0, $this->agingOpenAmount());
+
+        $payment = $invoice->payments()->sole();
+        $this->actAsOrg()->post(route('invoices.payments.cancel-compensation', [$invoice, $payment]))
+            ->assertSessionHas('success');
+
+        $this->assertSame(600.0, $this->agingOpenAmount());
+    }
+
+    public function test_an_exact_match_is_proposed_even_behind_many_newer_unrelated_credits(): void
+    {
+        $invoice = $this->createSentInvoice();
+        $exact = $this->postEntry('ADJ-0001', '600.00', $this->advertising, $this->receivable, 'Year-end adjustment');
+
+        for ($i = 1; $i <= 205; $i++) {
+            $this->postEntry(sprintf('MISC-%04d', $i), '17.35', $this->advertising, $this->receivable, 'Unrelated credit');
+        }
+
+        $candidates = app(InvoiceCompensationService::class)->candidates($invoice);
+
+        $this->assertCount(1, $candidates);
+        $this->assertSame($exact->id, $candidates[0]['journal_entry_id']);
+        $this->assertTrue($candidates[0]['matches_amount']);
+        $this->assertFalse($candidates[0]['matches_reference']);
+    }
+
+    public function test_reference_matches_rank_before_amount_only_matches(): void
+    {
+        $invoice = $this->createSentInvoice();
+        $amountOnly = $this->postEntry('ADJ-0001', '600.00', $this->advertising, $this->receivable, 'Year-end adjustment');
+        $byReference = $this->postEntry('COMP-INV-2026-001', '150.00', $this->advertising, $this->receivable, 'Advertising');
+
+        $candidates = app(InvoiceCompensationService::class)->candidates($invoice);
+
+        $this->assertSame([$byReference->id, $amountOnly->id], array_column($candidates, 'journal_entry_id'));
+    }
+
+    public function test_a_mixed_settlement_completed_by_a_bank_payment_is_lettered(): void
+    {
+        $invoice = $this->createSentInvoice();
+        $offsetLine = $this->receivableLine($this->postExistingOffset('COMP-INV-2026-001', '200.00'));
+        $this->recordOffset($invoice, '200.00', transactionLineId: $offsetLine->id);
+        $this->assertNull($offsetLine->fresh()->lettrage_key);
+
+        $bankPayment = app(RecordPaymentAction::class)->execute($invoice->fresh(), new RecordPaymentData('400.00', '2026-03-25', PaymentMethod::Bank, null));
+
+        $key = $offsetLine->fresh()->lettrage_key;
+        $this->assertNotNull($key);
+        $this->assertSame($key, $this->receivableLine($invoice->journalEntry)->lettrage_key);
+        $this->assertSame($key, $this->receivableLine($bankPayment->journalEntry)->lettrage_key);
+        $this->assertCount(3, LettrageLot::sole()->line_ids);
+    }
+
+    public function test_a_mixed_settlement_completed_by_an_unattended_bank_reconciliation_is_lettered_and_reverted(): void
+    {
+        $invoice = $this->createSentInvoice();
+        $offsetLine = $this->receivableLine($this->postExistingOffset('COMP-INV-2026-001', '200.00'));
+        $this->recordOffset($invoice, '200.00', transactionLineId: $offsetLine->id);
+        $bankAccount = BankAccount::create([
+            'organization_id' => $this->org->id,
+            'account_id' => $this->bank->id,
+            'name' => 'Main',
+            'iban' => 'CH93 0076 2011 6238 5295 7',
+            'currency' => 'CHF',
+            'balance' => 0,
+        ]);
+        $transaction = BankTransaction::create([
+            'bank_account_id' => $bankAccount->id,
+            'date' => '2026-03-25',
+            'description' => 'Fanfare Cécilia',
+            'amount' => 400.00,
+            'type' => BankTransactionType::Credit,
+            'reference' => 'INV-2026-001',
+        ]);
+        auth()->logout();
+
+        $reconciled = app(ReconciliationService::class)->reconcileWithInvoice($transaction, $invoice->fresh());
+
+        $this->assertSame(InvoiceStatus::Paid, $invoice->fresh()->status);
+        $lot = LettrageLot::sole();
+        $this->assertNull($lot->lettered_by_user_id);
+        $this->assertNotNull($offsetLine->fresh()->lettrage_key);
+
+        app(UnreconcileTransactionAction::class)->execute($reconciled);
+
+        $this->assertTrue($lot->fresh()->is_reversed);
+        $this->assertNull($offsetLine->fresh()->lettrage_key);
+        $this->assertNull($this->receivableLine($invoice->journalEntry)->fresh()->lettrage_key);
+        $this->assertSame('400.00', $invoice->fresh()->amountDue());
+        $this->assertSame(PaymentMethod::Compensation, $invoice->payments()->sole()->payment_method);
+    }
+
+    private function agingOpenAmount(): float
+    {
+        $amount = null;
+        $this->actAsOrg()->get(route('reports.aging', ['type' => 'receivables']))
+            ->assertInertia(function (AssertableInertia $page) use (&$amount): void {
+                $row = collect($page->toArray()['props']['report']['rows'])->firstWhere('document_number', 'INV-2026-001');
+                $amount = $row === null ? 0.0 : (float) ($row['current'] + $row['b1_30'] + $row['b31_60'] + $row['b61_90'] + $row['b90plus']);
+            });
+
+        return $amount;
+    }
+
     private function createAccount(string $code, string $name, AccountType $type, ?Organization $organization = null): Account
     {
         return Account::create([
@@ -469,7 +689,7 @@ class InvoiceCompensationTest extends TestCase
         return $this->postEntry($reference, $amount, $this->advertising, $this->receivable, $description);
     }
 
-    private function postEntry(string $reference, string $amount, Account $debitAccount, Account $creditAccount, string $description = 'Fanfare Cécilia'): JournalEntry
+    private function postEntry(?string $reference, string $amount, Account $debitAccount, Account $creditAccount, string $description = 'Fanfare Cécilia'): JournalEntry
     {
         return app(LedgerService::class)->postEntry($this->org->id, new JournalEntryData(
             date: '2026-03-18',

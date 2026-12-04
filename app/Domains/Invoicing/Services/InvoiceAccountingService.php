@@ -42,6 +42,7 @@ class InvoiceAccountingService
         private CurrencyConversionService $currencies,
         private InvoiceBankAccountResolver $bankAccountResolver,
         private SwissQrInvoiceService $qrService,
+        private InvoiceCompensationService $compensations,
     ) {}
 
     /**
@@ -333,6 +334,11 @@ class InvoiceAccountingService
             // Check if invoice is fully paid
             if ($invoice->fresh()->isFullyPaid()) {
                 $invoice->update(['status' => InvoiceStatus::Paid]);
+
+                // A mixed settlement completed by this payment is lettered like a full offset.
+                if ($this->compensations->hasActiveCompensation($invoice)) {
+                    $this->compensations->letterSettledInvoice($invoice);
+                }
             }
 
             $this->webhooks->dispatchInvoice($invoice, WebhookEvent::InvoicePaymentRecorded, $payment);
