@@ -134,6 +134,44 @@ final class InvoicePdfStyle
 
     public const LETTER_FOOTER_HEIGHT = 24;
 
+    /** Distance between the return-address line and the top of the recipient address. */
+    public const LETTER_RETURN_ADDRESS_GAP = self::CUSTOMER_INFO_Y - self::LETTER_RETURN_ADDRESS_Y;
+
+    // Logo size limit once the organization sets its own logo width (InvoicePdfLayout::$logoWidth).
+    public const CUSTOM_LOGO_MAX_HEIGHT = 45;
+
+    // Modern templates (Modern, Airy, Soft): title top right, a rule under the
+    // header, and a band with the invoice details above the line items.
+    public const MODERN_TITLE_X = 105;
+
+    public const MODERN_TITLE_Y = 17;
+
+    public const MODERN_TITLE_WIDTH = 90;
+
+    public const MODERN_RULE_Y = 39;
+
+    public const MODERN_SENDER_Y = self::CUSTOMER_INFO_Y;
+
+    public const MODERN_DETAILS_Y = self::INVOICE_TITLE_Y;
+
+    public const MODERN_DETAILS_BAND_HEIGHT = 14;
+
+    public const MODERN_DETAILS_COLUMN_WIDTH = 45;
+
+    public const COLOR_WHITE = [255, 255, 255];
+
+    public const COLOR_MODERN_ACCENT = [24, 46, 59];
+
+    public const COLOR_MODERN_BAND = [234, 241, 245];
+
+    public const COLOR_AIRY_ACCENT = [44, 123, 179];
+
+    public const COLOR_SOFT_ACCENT = [38, 105, 79];
+
+    public const COLOR_SOFT_BAND = [235, 244, 239];
+
+    public const COLOR_SOFT_TABLE_HEADER = [231, 242, 236];
+
     // Language mapping for QR bill
     public const QR_LANGUAGE_MAP = ['en' => 'en', 'de' => 'de', 'fr' => 'fr', 'it' => 'it'];
 }

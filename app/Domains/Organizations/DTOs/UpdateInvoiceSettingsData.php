@@ -25,6 +25,7 @@ readonly class UpdateInvoiceSettingsData
             'default_invoice_notes',
             'invoice_show_branding',
             'invoice_pdf_template',
+            'invoice_pdf_layout',
             'phone',
             'website',
         ]));
@@ -37,7 +38,29 @@ readonly class UpdateInvoiceSettingsData
             $attributes['invoice_pdf_template'] = InvoicePdfTemplate::from((string) $attributes['invoice_pdf_template']);
         }
 
+        if (is_array($attributes['invoice_pdf_layout'] ?? null)) {
+            $attributes['invoice_pdf_layout'] = self::normalizePdfLayout($attributes['invoice_pdf_layout']);
+        }
+
         return new self($attributes);
+    }
+
+    /**
+     * Store the visibility flags as real booleans: the validator also accepts
+     * "0" / "1" from form posts, which would otherwise end up in the JSON.
+     *
+     * @param  array<string, mixed>  $layout
+     * @return array<string, mixed>
+     */
+    private static function normalizePdfLayout(array $layout): array
+    {
+        foreach ($layout as $key => $value) {
+            if (str_starts_with($key, 'show_') && $value !== null) {
+                $layout[$key] = filter_var($value, FILTER_VALIDATE_BOOLEAN);
+            }
+        }
+
+        return $layout;
     }
 
     /**
