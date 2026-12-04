@@ -14,6 +14,8 @@ use GuzzleHttp\Psr7\Response;
 use GuzzleHttp\Psr7\Utils;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Psr\Http\Message\RequestInterface;
 use RuntimeException;
 use Symfony\Component\Process\Process;
 use Tests\Support\ArchiveProofFixtures;
@@ -29,7 +31,9 @@ class S3ComplianceStorageTest extends TestCase
 
     private array $calls = [];
 
-    private bool $uncertainPut = false;
+    private array $encryptionHeaders = [];
+
+    private ?string $uncertainPutKeyFragment = null;
 
     private string $mode = 'COMPLIANCE';
 
@@ -38,7 +42,12 @@ class S3ComplianceStorageTest extends TestCase
         parent::setUp();
         $this->directory = sys_get_temp_dir().'/gaeld-s3-proof-'.bin2hex(random_bytes(12));
         $this->fixtureManifest($this->directory.'/package');
-        config(['archiving.s3.bucket' => 'preservation-test', 'archiving.s3.prefix' => 'archive']);
+        config([
+            'archiving.s3.bucket' => 'preservation-test',
+            'archiving.s3.prefix' => 'archive',
+            'archiving.s3.sse_c_enabled' => false,
+            'archiving.s3.sse_c_key_file' => null,
+        ]);
     }
 
     protected function tearDown(): void
@@ -73,6 +82,113 @@ class S3ComplianceStorageTest extends TestCase
         $again = $storage->deposit($this->directory.'/package', '2038-01-01T00:00:00Z');
         $this->assertSame($receipt, $again);
         $this->assertSame(3, count(array_filter($this->calls, fn (string $call): bool => $call === 'PutObject')));
+        foreach ($this->encryptionHeaders as $request) {
+            $this->assertSame(['algorithm' => '', 'key' => '', 'key_md5' => ''], $request['headers']);
+        }
+    }
+
+    public function test_sse_c_is_used_for_content_catalog_reconciliation_and_reads(): void
+    {
+        $key = $this->enableSseC();
+        $this->uncertainPutKeyFragment = '/catalog/';
+        $storage = $this->storage();
+        $receipt = $storage->deposit($this->directory.'/package', '2038-01-01T00:00:00Z');
+        $this->assertSame($receipt, $storage->deposit($this->directory.'/package', '2038-01-01T00:00:00Z'));
+        $this->assertCount(3, $this->objects);
+        $this->assertSame(3, count(array_filter($this->calls, fn (string $call): bool => $call === 'PutObject')));
+        $this->assertSame($receipt, $storage->inventory('organization-one')[0]);
+        $protected = $storage->protect($receipt, '2040-01-01T00:00:00Z', true);
+        $storage->verify($this->directory.'/package', $protected);
+
+        foreach ($this->encryptionHeaders as $request) {
+            $expected = in_array($request['operation'], ['HeadObject', 'PutObject', 'GetObject'], true)
+                ? ['algorithm' => 'AES256', 'key' => base64_encode($key), 'key_md5' => base64_encode(md5($key, true))]
+                : ['algorithm' => '', 'key' => '', 'key_md5' => ''];
+            $this->assertSame($expected, $request['headers'], $request['operation']);
+        }
+        $this->assertStringNotContainsString(base64_encode($key), json_encode($protected, JSON_THROW_ON_ERROR));
+    }
+
+    #[DataProvider('invalidSseCConfigurations')]
+    public function test_sse_c_configuration_is_rejected_before_storage_is_accessed(?string $endpoint, ?string $material): void
+    {
+        $path = $this->directory.'/archive-key';
+        if ($material !== null) {
+            file_put_contents($path, $material);
+        }
+        config([
+            'archiving.s3.endpoint' => $endpoint,
+            'archiving.s3.sse_c_enabled' => true,
+            'archiving.s3.sse_c_key_file' => $path,
+        ]);
+        $this->expectException(RuntimeException::class);
+        try {
+            $this->storage()->deposit($this->directory.'/package', '2038-01-01T00:00:00Z');
+        } finally {
+            $this->assertSame([], $this->calls);
+        }
+    }
+
+    public static function invalidSseCConfigurations(): array
+    {
+        $material = base64_encode(str_repeat('k', 32));
+
+        return [
+            'missing key file' => ['https://storage.example.test', null],
+            'invalid base64' => ['https://storage.example.test', '<invalid>'],
+            'noncanonical base64' => ['https://storage.example.test', rtrim($material, '=')],
+            'wrong key size' => ['https://storage.example.test', base64_encode(str_repeat('k', 31))],
+            'missing explicit endpoint' => [null, $material],
+            'cleartext endpoint' => ['http://storage.example.test', $material],
+        ];
+    }
+
+    #[DataProvider('invalidSseCReadbacks')]
+    public function test_sse_c_readback_rejects_invalid_provider_responses(string $target, string $field, ?string $value): void
+    {
+        $this->enableSseC();
+        $storage = $this->storage();
+        $receipt = $storage->deposit($this->directory.'/package', '2038-01-01T00:00:00Z');
+        $object = $target === 'catalog' ? $receipt['catalog'] : $receipt['objects'][0];
+        $this->objects[$object['key']]['get_response_override'] = [$field => $value];
+        $this->expectException(RuntimeException::class);
+        if ($target === 'catalog') {
+            $storage->inventory('organization-one');
+        } else {
+            $storage->verify($this->directory.'/package', $receipt);
+        }
+    }
+
+    public static function invalidSseCReadbacks(): array
+    {
+        return [
+            'missing encryption on content' => ['content', 'SSECustomerAlgorithm', null],
+            'missing encryption on catalog' => ['catalog', 'SSECustomerAlgorithm', null],
+            'wrong content version' => ['content', 'VersionId', 'another-version'],
+            'wrong catalog version' => ['catalog', 'VersionId', 'another-version'],
+            'wrong echoed key digest' => ['content', 'SSECustomerKeyMD5', base64_encode(md5('different-key', true))],
+            'changed encrypted content' => ['content', 'Body', 'tampered'],
+        ];
+    }
+
+    public function test_sse_c_wrong_key_failure_does_not_retry_in_plaintext_or_disclose_provider_details(): void
+    {
+        $this->enableSseC();
+        $receipt = $this->storage()->deposit($this->directory.'/package', '2038-01-01T00:00:00Z');
+        $wrong = $this->enableSseC('x');
+        $this->encryptionHeaders = [];
+        try {
+            $this->storage()->verify($this->directory.'/package', $receipt);
+            $this->fail('An encrypted version was readable with a different configured key.');
+        } catch (RuntimeException $exception) {
+            $this->assertNotInstanceOf(AwsException::class, $exception);
+            $this->assertNull($exception->getPrevious());
+            $this->assertStringNotContainsString('private provider detail', $exception->getMessage());
+            $this->assertStringNotContainsString(base64_encode($wrong), $exception->getMessage());
+        }
+        $reads = array_values(array_filter($this->encryptionHeaders, fn (array $request): bool => $request['operation'] === 'GetObject'));
+        $this->assertCount(1, $reads);
+        $this->assertSame(base64_encode($wrong), $reads[0]['headers']['key']);
     }
 
     public function test_database_key_reordering_preserves_the_original_immutable_catalog_binding(): void
@@ -92,7 +208,7 @@ class S3ComplianceStorageTest extends TestCase
 
     public function test_uncertain_successful_put_is_reconciled_without_a_second_version(): void
     {
-        $this->uncertainPut = true;
+        $this->uncertainPutKeyFragment = '/package-one/';
         $receipt = $this->storage()->deposit($this->directory.'/package', '2038-01-01T00:00:00Z');
         $this->assertCount(2, $receipt['objects']);
         $this->assertCount(3, $this->objects);
@@ -224,13 +340,34 @@ class S3ComplianceStorageTest extends TestCase
         $this->assertStringContainsString('independently retained digest', $verify->getErrorOutput());
     }
 
+    private function enableSseC(string $character = 'k'): string
+    {
+        $key = str_repeat($character, 32);
+        $path = $this->directory.'/archive-key';
+        file_put_contents($path, base64_encode($key)."\n");
+        chmod($path, 0600);
+        config([
+            'archiving.s3.endpoint' => 'https://storage.example.test',
+            'archiving.s3.sse_c_enabled' => true,
+            'archiving.s3.sse_c_key_file' => $path,
+        ]);
+
+        return $key;
+    }
+
     private function storage(): S3ComplianceStorage
     {
         $mock = new MockHandler;
         for ($index = 0; $index < 200; $index++) {
-            $mock->append(function (CommandInterface $command) {
+            $mock->append(function (CommandInterface $command, RequestInterface $request) {
                 $name = $command->getName();
                 $this->calls[] = $name;
+                $headers = [
+                    'algorithm' => $request->getHeaderLine('x-amz-server-side-encryption-customer-algorithm'),
+                    'key' => $request->getHeaderLine('x-amz-server-side-encryption-customer-key'),
+                    'key_md5' => $request->getHeaderLine('x-amz-server-side-encryption-customer-key-md5'),
+                ];
+                $this->encryptionHeaders[] = ['operation' => $name, 'headers' => $headers];
                 $key = $command['Key'];
                 if ($name === 'GetBucketVersioning') {
                     return new Result(['Status' => 'Enabled']);
@@ -252,9 +389,18 @@ class S3ComplianceStorageTest extends TestCase
                     $this->assertSame('*', $command['IfNoneMatch']);
                     $this->assertSame('COMPLIANCE', $command['ObjectLockMode']);
                     $body = is_resource($command['Body']) ? stream_get_contents($command['Body']) : (string) $command['Body'];
-                    $this->objects[$key] = ['body' => $body, 'version' => 'version-'.count($this->objects), 'retention' => $command['ObjectLockRetainUntilDate'], 'hold' => 'OFF'];
-                    if ($this->uncertainPut) {
-                        $this->uncertainPut = false;
+                    $this->objects[$key] = [
+                        'body' => $body,
+                        'version' => 'version-'.count($this->objects),
+                        'retention' => $command['ObjectLockRetainUntilDate'],
+                        'hold' => 'OFF',
+                        'encryption' => $headers['algorithm'] === '' ? [] : [
+                            'SSECustomerAlgorithm' => $headers['algorithm'],
+                            'SSECustomerKeyMD5' => $headers['key_md5'],
+                        ],
+                    ];
+                    if ($this->uncertainPutKeyFragment !== null && str_contains($key, $this->uncertainPutKeyFragment)) {
+                        $this->uncertainPutKeyFragment = null;
 
                         return new AwsException('Connection lost after upload', $command, ['connection_error' => true]);
                     }
@@ -265,8 +411,15 @@ class S3ComplianceStorageTest extends TestCase
                     return new AwsException('Not found', $command, ['response' => new Response(404)]);
                 }
                 $object = $this->objects[$key];
+                if (in_array($name, ['HeadObject', 'GetObject'], true) && ($object['encryption']['SSECustomerKeyMD5'] ?? '') !== $headers['key_md5']) {
+                    return new AwsException('private provider detail '.$headers['key'], $command, [
+                        'request' => $request,
+                        'response' => new Response(400, [], 'private provider detail'),
+                        'code' => 'InvalidArgument',
+                    ]);
+                }
                 if ($name === 'HeadObject') {
-                    return new Result(['VersionId' => $object['version']]);
+                    return new Result(['VersionId' => $object['version']] + $object['encryption']);
                 }
                 $this->assertSame($object['version'], $command['VersionId']);
                 if ($name === 'GetObjectRetention') {
@@ -286,7 +439,11 @@ class S3ComplianceStorageTest extends TestCase
                     return new Result(['LegalHold' => ['Status' => $object['hold']]]);
                 }
                 if ($name === 'GetObject') {
-                    return new Result(['Body' => Utils::streamFor($object['body'])]);
+                    $response = ['Body' => $object['body'], 'VersionId' => $object['version']] + $object['encryption'];
+                    $response = array_replace($response, $object['get_response_override'] ?? []);
+                    $response['Body'] = Utils::streamFor($response['Body']);
+
+                    return new Result($response);
                 }
                 throw new RuntimeException('Unexpected S3 command: '.$name);
             });
