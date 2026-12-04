@@ -3,6 +3,7 @@
 namespace App\Domains\Banking\Actions;
 
 use App\Domains\Accounting\Services\LedgerService;
+use App\Domains\Accounting\Services\LettrageService;
 use App\Domains\Banking\Enums\BankTransactionType;
 use App\Domains\Banking\Exceptions\NotReconciledException;
 use App\Domains\Banking\Models\BankMatch;
@@ -29,6 +30,7 @@ class UnreconcileTransactionAction
     public function __construct(
         private LedgerService $ledgerService,
         private BankingService $bankingService,
+        private LettrageService $lettrage,
     ) {}
 
     public function execute(BankTransaction $transaction): BankTransaction
@@ -81,13 +83,17 @@ class UnreconcileTransactionAction
 
     private function revertInvoicePayment(BankTransaction $transaction): void
     {
-        $payment = InvoicePayment::where('journal_entry_id', $transaction->journal_entry_id)->first();
+        $payment = InvoicePayment::where('journal_entry_id', $transaction->journal_entry_id)
+            ->whereNull('matched_transaction_line_id')
+            ->first();
 
         if (! $payment) {
             return;
         }
 
         $invoice = Invoice::find($transaction->matched_invoice_id);
+        $payment->loadMissing('journalEntry.lines');
+        $this->lettrage->unletterLines($payment->journalEntry->lines ?? []);
         $payment->delete();
 
         if (! $invoice) {

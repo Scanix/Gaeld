@@ -17,8 +17,8 @@ import FormSelect from '@/Components/UI/FormSelect.vue'
 import { useFormatters } from '@/lib/useFormatters'
 import { useTranslations } from '@/lib/useTranslations'
 import { formatQuantityWithUnit } from '@/lib/invoiceUnits'
-import { ref, computed } from 'vue'
-import { Pencil, Trash2, Copy, Download, Paperclip, Ban, FileMinus, Bell, Mail, Eye, X, RotateCcw, RefreshCw } from 'lucide-vue-next'
+import { ref, computed, watch } from 'vue'
+import { Pencil, Trash2, Copy, Download, Paperclip, Ban, FileMinus, Bell, Mail, Eye, X, RotateCcw, RefreshCw, ExternalLink } from 'lucide-vue-next'
 import Breadcrumb from '@/Components/UI/Breadcrumb.vue'
 import HelpText from '@/Components/HelpText.vue'
 
@@ -41,6 +41,9 @@ const props = defineProps({
   paymentAccount: { type: Object, default: null },
   paymentIban: { type: String, default: null },
   paymentSlip: { type: String, default: 'swiss_qr_bill' },
+  supportsCompensation: { type: Boolean, default: false },
+  compensationCandidates: { type: Array, default: () => [] },
+  compensationAccounts: { type: Array, default: () => [] },
 })
 
 const { t } = useTranslations()
@@ -57,6 +60,8 @@ function ledgerMoney(amount) {
 
 const showPaymentModal = ref(false)
 const paymentToEdit = ref(null)
+const compensationToCancel = ref(null)
+const cancellingCompensation = ref(false)
 const showDeleteDialog = ref(false)
 const showReminderDialog = ref(false)
 const showCancelDialog = ref(false)
@@ -115,6 +120,45 @@ const paymentForm = useForm({
   payment_method: 'bank',
   reference: '',
   bank_account_code: '',
+  compensation_mode: 'match',
+  transaction_line_id: null,
+  counter_account_id: '',
+  description: '',
+})
+
+const isCompensation = computed(() => paymentForm.payment_method === 'compensation')
+const selectedCandidate = computed(() =>
+  props.compensationCandidates.find(c => c.transaction_line_id === paymentForm.transaction_line_id) ?? null,
+)
+
+function selectCompensationCandidate(candidate) {
+  paymentForm.compensation_mode = 'match'
+  paymentForm.transaction_line_id = candidate.transaction_line_id
+  paymentForm.amount = candidate.suggested_amount
+  paymentForm.payment_date = candidate.date
+  paymentForm.clearErrors()
+}
+
+function selectNewCompensationEntry() {
+  paymentForm.compensation_mode = 'create'
+  paymentForm.transaction_line_id = null
+  paymentForm.amount = amountDue.value.toFixed(2)
+  paymentForm.payment_date = new Date().toISOString().slice(0, 10)
+  paymentForm.clearErrors()
+}
+
+watch(() => paymentForm.payment_method, (method) => {
+  if (method !== 'compensation') {
+    paymentForm.compensation_mode = 'match'
+    paymentForm.transaction_line_id = null
+    return
+  }
+  paymentForm.bank_account_code = ''
+  if (props.compensationCandidates.length) {
+    selectCompensationCandidate(props.compensationCandidates[0])
+  } else {
+    selectNewCompensationEntry()
+  }
 })
 const paymentDateForm = useForm({ payment_date: '' })
 
@@ -150,6 +194,17 @@ function recordPayment() {
     return
   }
 
+  if (isCompensation.value && paymentForm.compensation_mode === 'match') {
+    if (!selectedCandidate.value) {
+      paymentForm.setError('transaction_line_id', t('compensation_select_entry'))
+      return
+    }
+    if (amount > parseFloat(selectedCandidate.value.available_amount)) {
+      paymentForm.setError('amount', `${t('compensation_available')}: ${invoiceMoney(selectedCandidate.value.available_amount)}`)
+      return
+    }
+  }
+
   paymentForm.post(`/invoices/${props.invoice.id}/payment`, {
     onSuccess: () => {
       showPaymentModal.value = false
@@ -164,6 +219,10 @@ function openPaymentModal() {
   paymentForm.payment_method = 'bank'
   paymentForm.reference = ''
   paymentForm.bank_account_code = ''
+  paymentForm.compensation_mode = 'match'
+  paymentForm.transaction_line_id = null
+  paymentForm.counter_account_id = ''
+  paymentForm.description = ''
   paymentForm.clearErrors()
   showPaymentModal.value = true
 }
@@ -181,6 +240,19 @@ function updatePaymentDate() {
     preserveScroll: true,
     onSuccess: () => {
       paymentToEdit.value = null
+    },
+  })
+}
+
+function executeCancelCompensation() {
+  if (!compensationToCancel.value) return
+
+  cancellingCompensation.value = true
+  router.post(`/invoices/${props.invoice.id}/payments/${compensationToCancel.value.id}/cancel-compensation`, {}, {
+    preserveScroll: true,
+    onFinish: () => {
+      cancellingCompensation.value = false
+      compensationToCancel.value = null
     },
   })
 }
@@ -273,7 +345,16 @@ const paymentMethodOptions = [
   { value: 'bank', label: t('bank_transfer') },
   { value: 'cash', label: t('cash') },
   { value: 'card', label: t('card') },
+  { value: 'compensation', label: t('payment_method_compensation') },
 ]
+
+const recordablePaymentMethodOptions = computed(() =>
+  paymentMethodOptions.filter(o => o.value !== 'compensation' || props.supportsCompensation),
+)
+
+const compensationAccountOptions = computed(() =>
+  props.compensationAccounts.map(a => ({ value: a.id, label: `${a.code} ${a.name}` })),
+)
 
 const bankAccountOptions = computed(() =>
   props.bankAccounts
@@ -512,9 +593,31 @@ const bankAccountOptions = computed(() =>
         </CardHeader>
         <CardContent>
           <DataTable v-if="invoice?.payments?.length" :columns="paymentColumns" :rows="invoice.payments">
+            <template #cell-reference="{ row }">
+              <a
+                v-if="row.payment_method === 'compensation' && row.journal_entry_id"
+                :href="`/accounting/journal-entries/${row.journal_entry_id}`"
+                class="inline-flex items-center gap-1 text-[hsl(var(--primary))] hover:underline"
+                :title="t('compensation_view_entry')"
+              >
+                {{ row.reference || row.journal_entry?.reference }}
+                <ExternalLink class="h-3 w-3" />
+              </a>
+              <span v-else>{{ row.reference }}</span>
+            </template>
             <template #cell-actions="{ row }">
               <Button
-                v-if="canUpdatePayment"
+                v-if="canUpdatePayment && row.payment_method === 'compensation'"
+                variant="ghost"
+                size="icon"
+                :aria-label="t('compensation_cancel')"
+                :title="t('compensation_cancel')"
+                @click.stop="compensationToCancel = row"
+              >
+                <Ban class="h-4 w-4" />
+              </Button>
+              <Button
+                v-else-if="canUpdatePayment"
                 variant="ghost"
                 size="icon"
                 :aria-label="t('edit_payment_date')"
@@ -652,14 +755,86 @@ const bankAccountOptions = computed(() =>
           id="payment-method"
           v-model="paymentForm.payment_method"
           :label="t('payment_method')"
-          :options="paymentMethodOptions"
+          :options="recordablePaymentMethodOptions"
           :error="paymentForm.errors.payment_method"
           required
         />
+        <div v-if="isCompensation" class="space-y-3">
+          <div v-if="compensationCandidates.length" class="space-y-2">
+            <p class="text-sm font-medium">{{ t('compensation_existing_entries') }}</p>
+            <p class="text-xs text-[hsl(var(--muted-foreground))]">{{ t('compensation_existing_entries_hint') }}</p>
+            <label
+              v-for="candidate in compensationCandidates"
+              :key="candidate.transaction_line_id"
+              class="flex cursor-pointer items-start gap-3 rounded-md border p-3 text-sm transition-colors"
+              :class="paymentForm.compensation_mode === 'match' && paymentForm.transaction_line_id === candidate.transaction_line_id
+                ? 'border-[hsl(var(--primary))] bg-[hsl(var(--accent))]'
+                : 'border-[hsl(var(--border))] hover:bg-[hsl(var(--accent))]'"
+            >
+              <input
+                type="radio"
+                name="compensation-entry"
+                class="mt-1"
+                :checked="paymentForm.compensation_mode === 'match' && paymentForm.transaction_line_id === candidate.transaction_line_id"
+                @change="selectCompensationCandidate(candidate)"
+              >
+              <span class="min-w-0 flex-1 space-y-1">
+                <span class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="font-medium">{{ candidate.reference }}</span>
+                  <span class="tabular-nums">{{ t('compensation_available') }} {{ invoiceMoney(candidate.available_amount) }}</span>
+                </span>
+                <span class="block text-[hsl(var(--muted-foreground))]">{{ formatDate(candidate.date) }} &middot; {{ candidate.description }}</span>
+                <span class="flex flex-wrap gap-1">
+                  <Badge v-if="candidate.matches_reference" variant="secondary">{{ t('compensation_match_reference') }}</Badge>
+                  <Badge v-if="candidate.matches_customer" variant="secondary">{{ t('compensation_match_customer') }}</Badge>
+                  <Badge v-if="candidate.matches_amount" variant="secondary">{{ t('compensation_match_amount') }}</Badge>
+                </span>
+              </span>
+            </label>
+          </div>
+          <p v-else class="text-sm text-[hsl(var(--muted-foreground))]">{{ t('compensation_no_candidates') }}</p>
+          <label
+            class="flex cursor-pointer items-start gap-3 rounded-md border p-3 text-sm transition-colors"
+            :class="paymentForm.compensation_mode === 'create'
+              ? 'border-[hsl(var(--primary))] bg-[hsl(var(--accent))]'
+              : 'border-[hsl(var(--border))] hover:bg-[hsl(var(--accent))]'"
+          >
+            <input
+              type="radio"
+              name="compensation-entry"
+              class="mt-1"
+              :checked="paymentForm.compensation_mode === 'create'"
+              @change="selectNewCompensationEntry"
+            >
+            <span class="space-y-1">
+              <span class="block font-medium">{{ t('compensation_create_entry') }}</span>
+              <span class="block text-xs text-[hsl(var(--muted-foreground))]">{{ t('compensation_create_entry_hint') }}</span>
+            </span>
+          </label>
+          <p v-if="paymentForm.errors.transaction_line_id" class="text-sm text-[hsl(var(--destructive))]">{{ paymentForm.errors.transaction_line_id }}</p>
+          <template v-if="paymentForm.compensation_mode === 'create'">
+            <FormSelect
+              id="compensation-counter-account"
+              v-model="paymentForm.counter_account_id"
+              :label="t('compensation_counter_account')"
+              :options="compensationAccountOptions"
+              :placeholder="t('compensation_select_counter_account')"
+              :error="paymentForm.errors.counter_account_id"
+              required
+            />
+            <FormInput
+              id="compensation-description"
+              v-model="paymentForm.description"
+              :label="t('compensation_description')"
+              :error="paymentForm.errors.description"
+            />
+          </template>
+        </div>
         <FormInput
+          v-if="!isCompensation || paymentForm.compensation_mode === 'create'"
           id="payment-reference"
           v-model="paymentForm.reference"
-          :label="t('reference_optional')"
+          :label="isCompensation ? t('compensation_document_reference') : t('reference_optional')"
           :error="paymentForm.errors.reference"
         />
         <FormSelect
@@ -695,6 +870,16 @@ const bankAccountOptions = computed(() =>
         </div>
       </form>
     </Modal>
+
+    <ConfirmDialog
+      :open="!!compensationToCancel"
+      :title="t('compensation_cancel')"
+      :message="t('compensation_cancel_confirm', { amount: invoiceMoney(compensationToCancel?.amount) })"
+      :confirm-label="t('compensation_cancel')"
+      :processing="cancellingCompensation"
+      @confirm="executeCancelCompensation"
+      @cancel="compensationToCancel = null"
+    />
 
     <ConfirmDialog
       :open="showRefreshCustomerSnapshotDialog"
