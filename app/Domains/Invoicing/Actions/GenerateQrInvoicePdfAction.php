@@ -3,6 +3,7 @@
 namespace App\Domains\Invoicing\Actions;
 
 use App\Domains\Accounting\Services\IssuedDocumentPreservation;
+use App\Domains\Invoicing\DTOs\InvoicePdfPreview;
 use App\Domains\Invoicing\Enums\InvoicePaymentSlip;
 use App\Domains\Invoicing\Enums\InvoicePdfTemplate;
 use App\Domains\Invoicing\Enums\InvoiceStatus;
@@ -31,9 +32,33 @@ class GenerateQrInvoicePdfAction
      * slip for CH/LI accounts in CHF/EUR, otherwise bank transfer details
      * (with an EPC QR code for SEPA EUR transfers).
      *
-     * Returns raw PDF binary string.
+     * Returns raw PDF binary string. Issued (non-draft) invoices are archived
+     * as issued documents, and a missing QR reference is saved on the invoice.
      */
-    public function execute(Invoice $invoice, Organization $organization, string $language = 'en', bool $preserve = true): string
+    public function execute(Invoice $invoice, Organization $organization, string $language = 'en'): string
+    {
+        $bytes = $this->render($invoice, $organization, $language, persist: true);
+        if ($invoice->status !== InvoiceStatus::Draft) {
+            app(IssuedDocumentPreservation::class)
+                ->store($invoice, 'invoice_pdf', $bytes, $invoice->issue_date->toDateString());
+        }
+
+        return $bytes;
+    }
+
+    /**
+     * Render the invoice for the settings preview without any side effect:
+     * nothing is archived and a missing QR reference is only generated in
+     * memory. Also reports header elements that overlap on the page.
+     */
+    public function preview(Invoice $invoice, Organization $organization, string $language = 'en'): InvoicePdfPreview
+    {
+        $bytes = $this->render($invoice, $organization, $language, persist: false);
+
+        return new InvoicePdfPreview($bytes, $this->pdfRenderer->headerOverlaps());
+    }
+
+    private function render(Invoice $invoice, Organization $organization, string $language, bool $persist): string
     {
         $invoice->loadMissing(['customer', 'lines.vatRate']);
 
@@ -71,28 +96,22 @@ class GenerateQrInvoicePdfAction
         $contentPages = $tcpdf->getNumPages();
         $tcpdf->SetAutoPageBreak(false);
         if ($paymentSlip === InvoicePaymentSlip::SwissQrBill) {
-            $this->appendSwissQrPaymentPart($tcpdf, $invoice, $organization, $language);
+            $this->appendSwissQrPaymentPart($tcpdf, $invoice, $organization, $language, $persist);
         }
         // The QR payment page is counted in the total but carries no footer.
         $this->renderFooters($tcpdf, $organization, $contentPages, $paymentDetails);
 
-        $bytes = $tcpdf->Output('', 'S');
-        if ($preserve && $invoice->status !== InvoiceStatus::Draft) {
-            app(IssuedDocumentPreservation::class)
-                ->store($invoice, 'invoice_pdf', $bytes, $invoice->issue_date->toDateString());
-        }
-
-        return $bytes;
+        return $tcpdf->Output('', 'S');
     }
 
-    private function appendSwissQrPaymentPart(TCPDF $tcpdf, Invoice $invoice, Organization $organization, string $language): void
+    private function appendSwissQrPaymentPart(TCPDF $tcpdf, Invoice $invoice, Organization $organization, string $language, bool $persist): void
     {
-        $violations = $this->qrService->validate($invoice, $organization);
+        $violations = $this->qrService->validate($invoice, $organization, $persist);
         if ($violations !== []) {
             throw new QrBillValidationException($violations);
         }
 
-        $qrBill = $this->qrService->buildQrBill($invoice, $organization);
+        $qrBill = $this->qrService->buildQrBill($invoice, $organization, $persist);
         $langMap = ['en' => 'en', 'de' => 'de', 'fr' => 'fr', 'it' => 'it', 'rm' => 'de'];
         $qrLang = $langMap[$language] ?? 'en';
 

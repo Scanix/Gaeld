@@ -2615,4 +2615,13 @@ return [
     'invoice_pdf_template_airy' => 'Modern — luftig',
     'invoice_pdf_template_soft' => 'Modern — sanft',
     'pdf_layout_show_sender_name' => 'Firmennamen in der Absenderadresse anzeigen',
+    'pdf_layout_overlap_title' => 'Einige Elemente überlappen sich in dieser Vorschau. Passen Sie Positionen oder Grössen vor dem Speichern an:',
+    'pdf_layout_overlap_pair' => ':first überlappt :second',
+    'pdf_layout_element_logo' => 'Logo',
+    'pdf_layout_element_title' => 'Titel',
+    'pdf_layout_element_sender' => 'Absenderadresse',
+    'pdf_layout_element_recipient' => 'Empfängeradresse',
+    'pdf_layout_element_contact' => 'Kontaktangaben',
+    'pdf_layout_element_date' => 'Ort und Datum',
+    'pdf_layout_element_details' => 'Rechnungsdetails',
 ];

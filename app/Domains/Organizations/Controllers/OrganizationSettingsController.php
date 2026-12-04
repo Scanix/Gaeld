@@ -8,6 +8,7 @@ use App\Domains\Accounting\Queries\VatRateQuery;
 use App\Domains\Expenses\Queries\ExpenseCategoryQuery;
 use App\Domains\Invoicing\Actions\GenerateQrInvoicePdfAction;
 use App\Domains\Invoicing\Enums\InvoicePdfTemplate;
+use App\Domains\Invoicing\Enums\InvoiceType;
 use App\Domains\Invoicing\Exceptions\QrBillValidationException;
 use App\Domains\Invoicing\Models\Invoice;
 use App\Domains\Invoicing\Queries\InvoiceCatalogItemQuery;
@@ -48,6 +49,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class OrganizationSettingsController extends Controller
 {
+    /** How many recent invoices the preview tries before giving up. */
+    private const PREVIEW_CANDIDATES = 5;
+
     public function __construct(
         private FileUploadService $uploadService,
         private OrganizationService $organizationService,
@@ -155,30 +159,55 @@ class OrganizationSettingsController extends Controller
     }
 
     /**
-     * Render the organization's latest invoice with the unsaved settings from
-     * the form, so the layout can be checked before saving.
+     * Render a recent invoice with the unsaved settings from the form, so the
+     * layout can be checked before saving.
      *
-     * The settings are only filled in memory (never saved), and the PDF is not
-     * archived as an issued document, so previewing never changes an invoice.
-     * Returns 404 when the organization has no invoice yet, and 422 with a
-     * readable message when the QR-bill data is incomplete.
+     * Only invoices with a positive total are used: credit notes cannot carry
+     * a QR payment slip. The most recent ones are tried in turn until one
+     * renders, so one document with incomplete QR data does not block the
+     * preview.
+     *
+     * Nothing is written: the settings are only filled in memory, a missing QR
+     * reference is generated in memory, and the PDF is not archived. Header
+     * elements that overlap are listed in the `X-Invoice-Layout-Overlaps`
+     * header as JSON pairs of element names, e.g. [["logo","title"]].
+     *
+     * Returns 404 when no invoice can be used, and 422 with a readable message
+     * when none of the candidates has valid QR-bill data.
      */
     public function previewInvoice(UpdateInvoiceSettingsRequest $request, CurrentOrganization $currentOrg, GenerateQrInvoicePdfAction $action, QrBillValidationMessageFormatter $formatter): HttpResponse|JsonResponse
     {
         $organization = $currentOrg->get();
-        $invoice = Invoice::query()->where('organization_id', $organization->id)->latest()->firstOrFail();
-        $organization->fill(UpdateInvoiceSettingsData::fromArray($request->validated())->toArray());
+        $candidates = Invoice::query()
+            ->where('organization_id', $organization->id)
+            ->where('type', InvoiceType::Invoice)
+            ->where('total', '>', 0)
+            ->latest()
+            ->limit(self::PREVIEW_CANDIDATES)
+            ->get();
+        abort_if($candidates->isEmpty(), 404);
 
-        try {
-            $pdf = $action->execute($invoice, $organization, $organization->locale ?? 'en', false);
-        } catch (QrBillValidationException $exception) {
-            return response()->json(['message' => $formatter->format($exception->violations)], 422);
+        $organization->fill(UpdateInvoiceSettingsData::fromArray($request->validated())->toArray());
+        $language = $organization->locale ?? 'en';
+
+        $firstFailure = null;
+        foreach ($candidates as $invoice) {
+            try {
+                $preview = $action->preview($invoice, $organization, $language);
+            } catch (QrBillValidationException $exception) {
+                $firstFailure ??= $exception;
+
+                continue;
+            }
+
+            return response($preview->pdf, 200, [
+                'Content-Type' => 'application/pdf',
+                'Cache-Control' => 'no-store',
+                'X-Invoice-Layout-Overlaps' => json_encode($preview->overlaps, JSON_THROW_ON_ERROR),
+            ]);
         }
 
-        return response($pdf, 200, [
-            'Content-Type' => 'application/pdf',
-            'Cache-Control' => 'no-store',
-        ]);
+        return response()->json(['message' => $formatter->format($firstFailure->violations)], 422);
     }
 
     public function uploadLogo(UploadLogoRequest $request, CurrentOrganization $currentOrg): RedirectResponse

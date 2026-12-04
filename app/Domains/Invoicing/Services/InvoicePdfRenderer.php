@@ -44,6 +44,14 @@ class InvoicePdfRenderer
 
     private ?InvoicePdfLayout $currentLayout = null;
 
+    /**
+     * Areas drawn by the header elements of the current document, in mm, so
+     * the settings preview can warn when a custom layout makes them overlap.
+     *
+     * @var array<string, array{x: float, y: float, width: float, height: float}>
+     */
+    private array $headerBoxes = [];
+
     public function setLocale(string $locale): self
     {
         $this->locale = $locale;
@@ -100,6 +108,7 @@ class InvoicePdfRenderer
         $template = $organization->invoice_pdf_template ?? InvoicePdfTemplate::Classic;
         $this->template = $template;
         $this->currentLayout = InvoicePdfLayout::forOrganization($organization);
+        $this->headerBoxes = [];
         switch ($template) {
             case InvoicePdfTemplate::Classic:
                 $this->renderClassicHeader($tcpdf, $invoice, $organization);
@@ -133,17 +142,22 @@ class InvoicePdfRenderer
         $tcpdf->SetXY(InvoicePdfStyle::MODERN_TITLE_X, InvoicePdfStyle::MODERN_TITLE_Y);
         $tcpdf->SetFont('Helvetica', 'B', $layout->titleSize ?? InvoicePdfStyle::FONT_INVOICE_TITLE);
         $tcpdf->SetTextColor(...$accent);
-        $tcpdf->Cell(InvoicePdfStyle::MODERN_TITLE_WIDTH, 8, $this->invoiceTitle($invoice), 0, 1, 'R', false, '', 1);
+        $title = $this->invoiceTitle($invoice);
+        $tcpdf->Cell(InvoicePdfStyle::MODERN_TITLE_WIDTH, 8, $title, 0, 1, 'R', false, '', 1);
+        $titleWidth = min(InvoicePdfStyle::MODERN_TITLE_WIDTH, $this->textWidth($tcpdf, $title));
+        $this->trackBox('title', InvoicePdfStyle::MODERN_TITLE_X + InvoicePdfStyle::MODERN_TITLE_WIDTH - $titleWidth, InvoicePdfStyle::MODERN_TITLE_Y, $titleWidth, 8);
         $tcpdf->SetDrawColor(...$accent);
         $tcpdf->Line(InvoicePdfStyle::MARGIN_LEFT, InvoicePdfStyle::MODERN_RULE_Y, InvoicePdfStyle::MARGIN_LEFT + InvoicePdfStyle::COL_TOTAL_WIDTH, InvoicePdfStyle::MODERN_RULE_Y);
         $tcpdf->SetTextColor(...InvoicePdfStyle::COLOR_BLACK);
 
         // Sender, with VAT number and contact details
         $senderX = $layout->senderX ?? InvoicePdfStyle::ORGANIZATION_X;
-        $tcpdf->SetXY($senderX, $layout->senderY ?? InvoicePdfStyle::MODERN_SENDER_Y);
+        $senderY = $layout->senderY ?? InvoicePdfStyle::MODERN_SENDER_Y;
+        $senderWidth = 0.0;
+        $tcpdf->SetXY($senderX, $senderY);
         if ($layout->showSenderName) {
             $tcpdf->SetFont('Helvetica', 'B', $layout->addressSize ?? InvoicePdfStyle::FONT_ORG_NAME);
-            $tcpdf->Cell(InvoicePdfStyle::ORGANIZATION_WIDTH, 5, $organization->legal_name ?? $organization->name, 0, 1, 'L', false, '', 1);
+            $senderWidth = $this->addressLine($tcpdf, $senderX, InvoicePdfStyle::ORGANIZATION_WIDTH, 5, (string) ($organization->legal_name ?? $organization->name), stretch: 1);
         }
         $tcpdf->SetFont('Helvetica', '', $layout->addressSize ?? InvoicePdfStyle::FONT_ORG_DETAIL);
         $senderLines = array_filter([
@@ -154,13 +168,14 @@ class InvoicePdfRenderer
             ...($layout->showContact ? [$organization->phone, $organization->contact_email, $organization->website] : []),
         ]);
         foreach ($senderLines as $line) {
-            $tcpdf->SetX($senderX);
-            $tcpdf->Cell(InvoicePdfStyle::ORGANIZATION_WIDTH, 4, (string) $line, 0, 1, 'L', false, '', 1);
+            $senderWidth = max($senderWidth, $this->addressLine($tcpdf, $senderX, InvoicePdfStyle::ORGANIZATION_WIDTH, 4, (string) $line, stretch: 1));
         }
+        $this->trackBox('sender', $senderX, $senderY, $senderWidth, $tcpdf->GetY() - $senderY);
 
         $this->renderRecipient($tcpdf, $invoice, $organization, InvoicePdfStyle::CUSTOMER_INFO_Y);
 
         // Details band: labels on the first row, values on the second
+        $this->trackBox('details', InvoicePdfStyle::MARGIN_LEFT, InvoicePdfStyle::MODERN_DETAILS_Y - 1, InvoicePdfStyle::COL_TOTAL_WIDTH, InvoicePdfStyle::MODERN_DETAILS_BAND_HEIGHT);
         if ($this->template !== InvoicePdfTemplate::Airy) {
             $tcpdf->SetFillColor(...($this->template === InvoicePdfTemplate::Soft ? InvoicePdfStyle::COLOR_SOFT_BAND : InvoicePdfStyle::COLOR_MODERN_BAND));
             $tcpdf->Rect(InvoicePdfStyle::MARGIN_LEFT, InvoicePdfStyle::MODERN_DETAILS_Y - 1, InvoicePdfStyle::COL_TOTAL_WIDTH, InvoicePdfStyle::MODERN_DETAILS_BAND_HEIGHT, 'F');
@@ -245,10 +260,12 @@ class InvoicePdfRenderer
             ? $logoY + $logoHeight + InvoicePdfStyle::LOGO_GAP
             : InvoicePdfStyle::MARGIN_TOP;
         $organizationX = $layout->senderX ?? InvoicePdfStyle::ORGANIZATION_X;
-        $tcpdf->SetXY($organizationX, $layout->senderY ?? $organizationY);
+        $organizationY = $layout->senderY ?? $organizationY;
+        $senderWidth = 0.0;
+        $tcpdf->SetXY($organizationX, $organizationY);
         if ($layout->showSenderName) {
             $tcpdf->SetFont('Helvetica', 'B', $layout->addressSize ?? InvoicePdfStyle::FONT_ORG_NAME);
-            $tcpdf->Cell(InvoicePdfStyle::ORGANIZATION_WIDTH, 5, $organization->legal_name ?? $organization->name, 0, 1, 'L');
+            $senderWidth = $this->addressLine($tcpdf, $organizationX, InvoicePdfStyle::ORGANIZATION_WIDTH, 5, (string) ($organization->legal_name ?? $organization->name));
         }
 
         $tcpdf->SetFont('Helvetica', '', $layout->addressSize ?? InvoicePdfStyle::FONT_ORG_DETAIL);
@@ -258,16 +275,15 @@ class InvoicePdfRenderer
             $this->countryName($organization->country ?? 'CH'),
         ]);
         foreach ($orgAddress as $line) {
-            $tcpdf->SetX($organizationX);
-            $tcpdf->Cell(InvoicePdfStyle::ORGANIZATION_WIDTH, 4, $line, 0, 1, 'L');
+            $senderWidth = max($senderWidth, $this->addressLine($tcpdf, $organizationX, InvoicePdfStyle::ORGANIZATION_WIDTH, 4, $line));
         }
         if ($organization->vat_number) {
-            $tcpdf->SetX($organizationX);
             $tcpdf->SetFont('Helvetica', '', 7);
             $tcpdf->SetTextColor(...InvoicePdfStyle::COLOR_GRAY);
-            $tcpdf->Cell(InvoicePdfStyle::ORGANIZATION_WIDTH, 4, $this->t('pdf_vat_number').': '.$organization->vat_number, 0, 1, 'L');
+            $senderWidth = max($senderWidth, $this->addressLine($tcpdf, $organizationX, InvoicePdfStyle::ORGANIZATION_WIDTH, 4, $this->t('pdf_vat_number').': '.$organization->vat_number));
             $tcpdf->SetTextColor(0, 0, 0);
         }
+        $this->trackBox('sender', $organizationX, $organizationY, $senderWidth, $tcpdf->GetY() - $organizationY);
 
         // Customer info — placed in the right-hand Swiss SN 010130 / DIN 5008
         // address window; the sender remains on the left.
@@ -277,7 +293,7 @@ class InvoicePdfRenderer
         $tcpdf->SetXY(InvoicePdfStyle::MARGIN_LEFT, InvoicePdfStyle::INVOICE_TITLE_Y);
         $tcpdf->SetFont('Helvetica', 'B', $layout->titleSize ?? InvoicePdfStyle::FONT_INVOICE_TITLE);
         $tcpdf->SetTextColor(...InvoicePdfStyle::COLOR_ACCENT);
-        $tcpdf->Cell(0, 8, $this->invoiceTitle($invoice), 0, 1);
+        $this->renderBodyTitle($tcpdf, $invoice);
 
         // Invoice metadata block
         $tcpdf->SetFont('Helvetica', '', 9);
@@ -333,14 +349,15 @@ class InvoicePdfRenderer
         }
 
         $customerX = $this->recipientX();
-        $tcpdf->SetXY($customerX, $this->layout()->recipientY ?? $y);
+        $customerY = $this->layout()->recipientY ?? $y;
+        $width = 0.0;
+        $tcpdf->SetXY($customerX, $customerY);
         if (filled($customerDetails['salutation'] ?? null)) {
             $tcpdf->SetFont('Helvetica', '', 9);
-            $tcpdf->Cell(InvoicePdfStyle::CUSTOMER_WIDTH, 4, $customerDetails['salutation'], 0, 1, 'L');
-            $tcpdf->SetX($customerX);
+            $width = $this->addressLine($tcpdf, $customerX, InvoicePdfStyle::CUSTOMER_WIDTH, 4, (string) $customerDetails['salutation']);
         }
         $tcpdf->SetFont('Helvetica', 'B', $this->layout()->addressSize ?? InvoicePdfStyle::FONT_CUSTOMER_NAME);
-        $tcpdf->Cell(InvoicePdfStyle::CUSTOMER_WIDTH, 5, $customerDetails['name'], 0, 1, 'L');
+        $width = max($width, $this->addressLine($tcpdf, $customerX, InvoicePdfStyle::CUSTOMER_WIDTH, 5, (string) $customerDetails['name']));
 
         $tcpdf->SetFont('Helvetica', '', $this->layout()->addressSize ?? InvoicePdfStyle::FONT_CUSTOMER_DETAIL);
         $customerAddress = array_filter([
@@ -349,16 +366,79 @@ class InvoicePdfRenderer
             $this->customerCountryLine($customerDetails, $organization),
         ]);
         foreach ($customerAddress as $line) {
-            $tcpdf->SetX($customerX);
-            $tcpdf->Cell(InvoicePdfStyle::CUSTOMER_WIDTH, 4, $line, 0, 1, 'L');
+            $width = max($width, $this->addressLine($tcpdf, $customerX, InvoicePdfStyle::CUSTOMER_WIDTH, 4, $line));
         }
         if ($customerDetails['vat_number']) {
             $tcpdf->SetFont('Helvetica', '', 7);
             $tcpdf->SetTextColor(...InvoicePdfStyle::COLOR_GRAY);
-            $tcpdf->SetX($customerX);
-            $tcpdf->Cell(InvoicePdfStyle::CUSTOMER_WIDTH, 4, $this->t('pdf_vat_number').': '.$customerDetails['vat_number'], 0, 1, 'L');
+            $width = max($width, $this->addressLine($tcpdf, $customerX, InvoicePdfStyle::CUSTOMER_WIDTH, 4, $this->t('pdf_vat_number').': '.$customerDetails['vat_number']));
             $tcpdf->SetTextColor(0, 0, 0);
         }
+        $this->trackBox('recipient', $customerX, $customerY, $width, $tcpdf->GetY() - $customerY);
+    }
+
+    /**
+     * Print one left-aligned line of an address block at $x and return the
+     * width its text takes on the page, in mm.
+     */
+    private function addressLine(TCPDF $tcpdf, float $x, float $cellWidth, float $height, string $text, int $stretch = 0): float
+    {
+        $tcpdf->SetX($x);
+        $tcpdf->Cell($cellWidth, $height, $text, 0, 1, 'L', false, '', $stretch);
+
+        return min($cellWidth, $this->textWidth($tcpdf, $text));
+    }
+
+    /** Invoice title above the details (Classic and Letter), using the current font. */
+    private function renderBodyTitle(TCPDF $tcpdf, Invoice $invoice): void
+    {
+        $title = $this->invoiceTitle($invoice);
+        $tcpdf->Cell(0, 8, $title, 0, 1);
+        $this->trackBox('title', InvoicePdfStyle::MARGIN_LEFT, InvoicePdfStyle::INVOICE_TITLE_Y, $this->textWidth($tcpdf, $title), 8);
+    }
+
+    /** Width of $text in the current font, in mm. */
+    private function textWidth(TCPDF $tcpdf, string $text): float
+    {
+        $width = $tcpdf->GetStringWidth($text);
+
+        return is_array($width) ? (float) array_sum($width) : (float) $width;
+    }
+
+    /** Remember the area drawn by a header element (see headerOverlaps()). */
+    private function trackBox(string $element, float $x, float $y, float $width, float $height): void
+    {
+        if ($width > 0 && $height > 0) {
+            $this->headerBoxes[$element] = ['x' => $x, 'y' => $y, 'width' => $width, 'height' => $height];
+        }
+    }
+
+    /**
+     * Pairs of header elements of the last rendered document whose drawn
+     * areas overlap, e.g. [["logo", "title"]]. Element names: logo, title,
+     * sender, recipient, contact, date, details. Touching edges (up to
+     * 0.5 mm) do not count, so the default layouts report nothing.
+     *
+     * @return list<array{0: string, 1: string}>
+     */
+    public function headerOverlaps(): array
+    {
+        $tolerance = 0.5;
+        $elements = array_keys($this->headerBoxes);
+        $overlaps = [];
+        foreach ($elements as $index => $first) {
+            foreach (array_slice($elements, $index + 1) as $second) {
+                $a = $this->headerBoxes[$first];
+                $b = $this->headerBoxes[$second];
+                $overlapX = min($a['x'] + $a['width'], $b['x'] + $b['width']) - max($a['x'], $b['x']);
+                $overlapY = min($a['y'] + $a['height'], $b['y'] + $b['height']) - max($a['y'], $b['y']);
+                if ($overlapX > $tolerance && $overlapY > $tolerance) {
+                    $overlaps[] = [$first, $second];
+                }
+            }
+        }
+
+        return $overlaps;
     }
 
     /** Left edge of the recipient address (envelope window), in mm. */
@@ -385,16 +465,18 @@ class InvoicePdfRenderer
             ? $logoY + $logoHeight + InvoicePdfStyle::LOGO_GAP
             : InvoicePdfStyle::MARGIN_TOP;
         $senderX = $layout->senderX ?? InvoicePdfStyle::ORGANIZATION_X;
-        $tcpdf->SetXY($senderX, $layout->senderY ?? $senderY);
+        $senderY = $layout->senderY ?? $senderY;
+        $senderWidth = 0.0;
+        $tcpdf->SetXY($senderX, $senderY);
         if ($layout->showSenderName) {
             $tcpdf->SetFont('Helvetica', 'B', $layout->addressSize ?? InvoicePdfStyle::FONT_ORG_NAME);
-            $tcpdf->Cell(InvoicePdfStyle::ORGANIZATION_WIDTH, 5, $senderName, 0, 1, 'L');
+            $senderWidth = $this->addressLine($tcpdf, $senderX, InvoicePdfStyle::ORGANIZATION_WIDTH, 5, $senderName);
         }
         $tcpdf->SetFont('Helvetica', '', $layout->addressSize ?? InvoicePdfStyle::FONT_ORG_DETAIL);
         foreach (array_filter([$organization->address, $cityLine]) as $line) {
-            $tcpdf->SetX($senderX);
-            $tcpdf->Cell(InvoicePdfStyle::ORGANIZATION_WIDTH, 4, (string) $line, 0, 1, 'L');
+            $senderWidth = max($senderWidth, $this->addressLine($tcpdf, $senderX, InvoicePdfStyle::ORGANIZATION_WIDTH, 4, (string) $line));
         }
+        $this->trackBox('sender', $senderX, $senderY, $senderWidth, $tcpdf->GetY() - $senderY);
 
         // Contact details (top right, aligned with the address window)
         $contactLines = $layout->showContact ? array_filter([
@@ -405,10 +487,11 @@ class InvoicePdfRenderer
         $tcpdf->SetXY(InvoicePdfStyle::CUSTOMER_X, InvoicePdfStyle::LOGO_Y);
         $tcpdf->SetFont('Helvetica', '', 8);
         $tcpdf->SetTextColor(...InvoicePdfStyle::COLOR_GRAY);
+        $contactWidth = 0.0;
         foreach ($contactLines as $line) {
-            $tcpdf->SetX(InvoicePdfStyle::CUSTOMER_X);
-            $tcpdf->Cell(InvoicePdfStyle::CUSTOMER_WIDTH, 4, (string) $line, 0, 1, 'L');
+            $contactWidth = max($contactWidth, $this->addressLine($tcpdf, InvoicePdfStyle::CUSTOMER_X, InvoicePdfStyle::CUSTOMER_WIDTH, 4, (string) $line));
         }
+        $this->trackBox('contact', InvoicePdfStyle::CUSTOMER_X, InvoicePdfStyle::LOGO_Y, $contactWidth, $tcpdf->GetY() - InvoicePdfStyle::LOGO_Y);
 
         // Return-address line, visible in the envelope window. It stays just
         // above the recipient, also when the recipient has been moved.
@@ -428,12 +511,13 @@ class InvoicePdfRenderer
         $tcpdf->SetFont('Helvetica', '', 9);
         $placeAndDate = implode(', ', array_filter([$organization->city, $invoice->issue_date->format('d.m.Y')]));
         $tcpdf->Cell(InvoicePdfStyle::CUSTOMER_WIDTH, 5, $placeAndDate, 0, 1, 'L');
+        $this->trackBox('date', InvoicePdfStyle::CUSTOMER_X, InvoicePdfStyle::LETTER_DATE_Y, min(InvoicePdfStyle::CUSTOMER_WIDTH, $this->textWidth($tcpdf, $placeAndDate)), 5);
 
         // Title
         $tcpdf->SetXY(InvoicePdfStyle::MARGIN_LEFT, InvoicePdfStyle::INVOICE_TITLE_Y);
         $tcpdf->SetFont('Helvetica', 'B', $layout->titleSize ?? InvoicePdfStyle::FONT_INVOICE_TITLE);
         $tcpdf->SetTextColor(...InvoicePdfStyle::COLOR_ACCENT);
-        $tcpdf->Cell(0, 8, $this->invoiceTitle($invoice), 0, 1);
+        $this->renderBodyTitle($tcpdf, $invoice);
         $tcpdf->SetTextColor(...InvoicePdfStyle::COLOR_BLACK);
         $tcpdf->Ln(1);
 
@@ -517,6 +601,7 @@ class InvoicePdfRenderer
         $maxHeight = $this->layout()->logoWidth !== null ? InvoicePdfStyle::CUSTOM_LOGO_MAX_HEIGHT : InvoicePdfStyle::LOGO_MAX_HEIGHT;
         $height = min($maxHeight, $maxWidth / $ratio);
         $tcpdf->Image('@'.$bytes, $x, $y, $height * $ratio, $height);
+        $this->trackBox('logo', $x, $y, $height * $ratio, $height);
 
         return $height;
     }

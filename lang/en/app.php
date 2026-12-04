@@ -2674,4 +2674,13 @@ return [
     'invoice_pdf_template_airy' => 'Modern — airy',
     'invoice_pdf_template_soft' => 'Modern — soft',
     'pdf_layout_show_sender_name' => 'Show company name in the sender address',
+    'pdf_layout_overlap_title' => 'Some elements overlap in this preview. Adjust the positions or sizes before saving:',
+    'pdf_layout_overlap_pair' => ':first overlaps :second',
+    'pdf_layout_element_logo' => 'Logo',
+    'pdf_layout_element_title' => 'Title',
+    'pdf_layout_element_sender' => 'Sender address',
+    'pdf_layout_element_recipient' => 'Recipient address',
+    'pdf_layout_element_contact' => 'Contact details',
+    'pdf_layout_element_date' => 'Place and date',
+    'pdf_layout_element_details' => 'Invoice details',
 ];

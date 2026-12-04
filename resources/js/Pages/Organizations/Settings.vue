@@ -7,6 +7,7 @@ import CardHeader from '@/Components/UI/CardHeader.vue'
 import CardTitle from '@/Components/UI/CardTitle.vue'
 import CardDescription from '@/Components/UI/CardDescription.vue'
 import CardContent from '@/Components/UI/CardContent.vue'
+import Alert from '@/Components/UI/Alert.vue'
 import Button from '@/Components/UI/Button.vue'
 import FormInput from '@/Components/UI/FormInput.vue'
 import FormTextarea from '@/Components/UI/FormTextarea.vue'
@@ -200,19 +201,40 @@ const pdfNumberFields = [
 const previewUrl = ref(null)
 const previewError = ref('')
 const previewLoading = ref(false)
+const previewOverlaps = ref([])
 
 function resetPdfLayout() {
   invoiceForm.invoice_pdf_layout = defaultPdfLayout()
 }
 
 /**
- * Render the latest invoice with the unsaved form values. The PDF comes back
+ * Parse the `X-Invoice-Layout-Overlaps` header: JSON pairs of element names
+ * such as [["logo","title"]], translated into readable warnings.
+ */
+function overlapWarnings(header) {
+  try {
+    const pairs = JSON.parse(header || '[]')
+    return Array.isArray(pairs)
+      ? pairs.map(([first, second]) => t('pdf_layout_overlap_pair', {
+        first: t('pdf_layout_element_' + first),
+        second: t('pdf_layout_element_' + second),
+      }))
+      : []
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Render a recent invoice with the unsaved form values. The PDF comes back
  * as a blob and is shown in an iframe (the CSP allows `blob:` frames for this).
- * Validation errors (422) are mapped onto the form fields.
+ * Validation errors (422) are mapped onto the form fields, and overlapping
+ * header elements are listed as warnings above the preview.
  */
 async function previewInvoice() {
   previewLoading.value = true
   previewError.value = ''
+  previewOverlaps.value = []
   invoiceForm.clearErrors()
   try {
     const response = await fetch('/settings/invoice/preview', {
@@ -234,6 +256,7 @@ async function previewInvoice() {
       return
     }
     if (!response.ok || !response.headers.get('content-type')?.includes('application/pdf')) throw new Error()
+    previewOverlaps.value = overlapWarnings(response.headers.get('X-Invoice-Layout-Overlaps'))
     const nextUrl = URL.createObjectURL(await response.blob())
     if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
     previewUrl.value = nextUrl
@@ -777,6 +800,11 @@ const businessTypeOptions = [
                   <Button type="button" variant="outline" @click="resetPdfLayout">{{ t('pdf_layout_reset') }}</Button>
                 </div>
                 <p v-if="previewError" role="alert" class="text-sm text-red-600">{{ previewError }}</p>
+                <Alert v-if="previewOverlaps.length" variant="warning" :title="t('pdf_layout_overlap_title')">
+                  <ul class="list-disc pl-5">
+                    <li v-for="warning in previewOverlaps" :key="warning">{{ warning }}</li>
+                  </ul>
+                </Alert>
                 <iframe v-if="previewUrl" :src="previewUrl" :title="t('pdf_layout_preview')" class="h-[700px] w-full rounded border border-[hsl(var(--border))]" />
               </fieldset>
 

@@ -2623,4 +2623,13 @@ return [
     'invoice_pdf_template_airy' => 'Moderne — aéré',
     'invoice_pdf_template_soft' => 'Moderne — doux',
     'pdf_layout_show_sender_name' => 'Afficher le nom de l’entreprise dans l’adresse de l’émetteur',
+    'pdf_layout_overlap_title' => 'Certains éléments se chevauchent dans cet aperçu. Ajustez les positions ou les tailles avant d’enregistrer :',
+    'pdf_layout_overlap_pair' => ':first chevauche :second',
+    'pdf_layout_element_logo' => 'Logo',
+    'pdf_layout_element_title' => 'Titre',
+    'pdf_layout_element_sender' => 'Adresse de l’expéditeur',
+    'pdf_layout_element_recipient' => 'Adresse du destinataire',
+    'pdf_layout_element_contact' => 'Coordonnées',
+    'pdf_layout_element_date' => 'Lieu et date',
+    'pdf_layout_element_details' => 'Détails de la facture',
 ];

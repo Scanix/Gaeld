@@ -269,6 +269,62 @@ class InvoicePdfRendererTest extends TestCase
         $this->assertEquals(22.5, $pdf->images[0]['height']);
     }
 
+    public function test_default_layouts_report_no_overlapping_header_elements(): void
+    {
+        foreach (InvoicePdfTemplate::cases() as $template) {
+            $renderer = $this->renderHeaderWithLogo($template, []);
+
+            $this->assertSame([], $renderer->headerOverlaps(), $template->value);
+        }
+    }
+
+    public function test_wide_logo_overlapping_the_modern_title_is_reported(): void
+    {
+        $renderer = $this->renderHeaderWithLogo(InvoicePdfTemplate::Modern, ['logo_x' => 65, 'logo_y' => 10, 'logo_width' => 90]);
+
+        $this->assertContains(['logo', 'title'], $renderer->headerOverlaps());
+    }
+
+    public function test_sender_moved_onto_the_recipient_is_reported(): void
+    {
+        $renderer = $this->renderHeaderWithLogo(InvoicePdfTemplate::Classic, ['sender_x' => 100, 'sender_y' => 50, 'recipient_x' => 105, 'recipient_y' => 50]);
+
+        $this->assertContains(['sender', 'recipient'], $renderer->headerOverlaps());
+    }
+
+    /**
+     * Render only the header with a 4:1 logo, a full sender and a recipient.
+     *
+     * @param  array<string, mixed>  $layout
+     */
+    private function renderHeaderWithLogo(InvoicePdfTemplate $template, array $layout): InvoicePdfRenderer
+    {
+        Storage::fake('local');
+        $logo = UploadedFile::fake()->image('wide.png', 400, 100);
+        $organization = new Organization([
+            'name' => 'Distinctive Sender Company', 'address' => 'Sender Street 12',
+            'postal_code' => '8000', 'city' => 'Zurich', 'country' => 'CH', 'vat_number' => 'CHE-123.456.789 MWST',
+            'phone' => '044 000 00 00', 'contact_email' => 'billing@example.ch', 'website' => 'www.example.ch',
+            'invoice_pdf_template' => $template, 'invoice_pdf_layout' => $layout,
+        ]);
+        $organization->id = (string) Str::uuid();
+        $organization->logo_path = 'logos/'.$organization->id.'/logo.png';
+        Storage::disk('local')->put($organization->logo_path, file_get_contents($logo->getPathname()));
+        $invoice = new Invoice(['issue_date' => '2026-01-15', 'number' => 'INV-2026-001']);
+        $invoice->setRelation('customer', new Contact([
+            'name' => 'Recipient AG', 'address' => 'Customer Street 5', 'postal_code' => '3000', 'city' => 'Bern', 'country' => 'CH',
+        ]));
+
+        $pdf = new TCPDF;
+        $pdf->setPrintHeader(false);
+        $pdf->setPrintFooter(false);
+        $pdf->AddPage();
+        $renderer = app(InvoicePdfRenderer::class);
+        $renderer->renderInvoiceHeader($pdf, $invoice, $organization);
+
+        return $renderer;
+    }
+
     public function test_logo_hidden_by_a_string_flag_is_not_drawn(): void
     {
         Storage::fake('local');

@@ -53,12 +53,15 @@ class SwissQrInvoiceService
 
     /**
      * Build a QrBill object from invoice + organization data.
+     *
+     * With $persist = false a missing QR reference is only set on the model in
+     * memory (used by the settings preview, which must not change invoices).
      */
-    public function buildQrBill(Invoice $invoice, Organization $organization): QrBill
+    public function buildQrBill(Invoice $invoice, Organization $organization, bool $persist = true): QrBill
     {
         $invoice->loadMissing(['customer']);
 
-        $this->ensureQrReference($invoice, $organization);
+        $this->ensureQrReference($invoice, $organization, $persist);
 
         $qrBill = QrBill::create();
 
@@ -82,10 +85,11 @@ class SwissQrInvoiceService
     // ──────────────────────────────────────────────────────────────
 
     /**
-     * Auto-generate and persist a QR reference when the IBAN is a QR-IBAN
-     * and the invoice does not already have one.
+     * Auto-generate a QR reference when the IBAN is a QR-IBAN and the invoice
+     * does not already have one. It is saved unless $persist is false, in
+     * which case it only lives on the in-memory model.
      */
-    public function ensureQrReference(Invoice $invoice, Organization $organization): void
+    public function ensureQrReference(Invoice $invoice, Organization $organization, bool $persist = true): void
     {
         if ($invoice->qr_reference) {
             return;
@@ -108,10 +112,16 @@ class SwissQrInvoiceService
             $invoice->number ?? '',
         );
 
-        $invoice->updateQuietly([
+        $attributes = [
             'qr_reference' => $qrReference,
             'qr_type' => 'QRR',
-        ]);
+        ];
+
+        if ($persist) {
+            $invoice->updateQuietly($attributes);
+        } else {
+            $invoice->forceFill($attributes);
+        }
     }
 
     /**
@@ -232,9 +242,9 @@ class SwissQrInvoiceService
      *
      * @return array<string>
      */
-    public function validate(Invoice $invoice, Organization $organization): array
+    public function validate(Invoice $invoice, Organization $organization, bool $persist = true): array
     {
-        $qrBill = $this->buildQrBill($invoice, $organization);
+        $qrBill = $this->buildQrBill($invoice, $organization, $persist);
 
         return array_map(
             function ($violation): string {

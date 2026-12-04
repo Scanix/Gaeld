@@ -2619,4 +2619,13 @@ return [
     'invoice_pdf_template_airy' => 'Moderno — arioso',
     'invoice_pdf_template_soft' => 'Moderno — delicato',
     'pdf_layout_show_sender_name' => 'Mostra il nome dell’azienda nell’indirizzo del mittente',
+    'pdf_layout_overlap_title' => 'Alcuni elementi si sovrappongono in questa anteprima. Regolare posizioni o dimensioni prima di salvare:',
+    'pdf_layout_overlap_pair' => ':first si sovrappone a :second',
+    'pdf_layout_element_logo' => 'Logo',
+    'pdf_layout_element_title' => 'Titolo',
+    'pdf_layout_element_sender' => 'Indirizzo del mittente',
+    'pdf_layout_element_recipient' => 'Indirizzo del destinatario',
+    'pdf_layout_element_contact' => 'Recapiti',
+    'pdf_layout_element_date' => 'Luogo e data',
+    'pdf_layout_element_details' => 'Dettagli della fattura',
 ];
