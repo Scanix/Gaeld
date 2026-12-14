@@ -2201,6 +2201,7 @@ return [
     'compensation_select_entry' => 'Seleziona una registrazione o crea una nuova registrazione di compensazione.',
     'compensation_view_entry' => 'Vedi registrazione contabile',
     'compensation_cancel' => 'Annulla compensazione',
+    'compensation_cancel_before_invoice' => 'Annulla tutte le compensazioni contabili prima di annullare questa fattura.',
     'compensation_cancel_confirm' => 'Annullare questa compensazione contabile di :amount? Il saldo della fattura verrà riaperto. Se la compensazione aveva creato una propria registrazione, viene contabilizzato uno storno; le registrazioni riconciliate restano invariate.',
     'compensation_cancelled' => 'Compensazione contabile annullata.',
     'compensation_recorded' => 'Compensazione contabile registrata.',

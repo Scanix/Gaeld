@@ -52,6 +52,9 @@ const { t } = useTranslations()
 const page = usePage()
 const { formatCurrency, formatDate } = useFormatters()
 const invoiceCurrency = computed(() => props.invoice?.currency || 'CHF')
+const hasActiveOffset = computed(() => props.invoice?.payments?.some(payment => payment.payment_method === 'compensation'))
+const canCancelInvoice = computed(() => ['draft', 'sent', 'overdue'].includes(props.invoice?.status)
+  && !props.invoice?.archived_at && !hasActiveOffset.value)
 const ledgerCurrency = computed(() => page.props.auth?.currentOrganization?.currency || 'CHF')
 function invoiceMoney(amount) {
   return formatCurrency(amount, invoiceCurrency.value)
@@ -486,11 +489,11 @@ const bankAccountOptions = computed(() =>
                 {{ t('revert_to_draft') }}
               </button>
               <div
-                v-if="((invoice?.status !== 'paid' && invoice?.status !== 'cancelled') || invoice?.status === 'draft') && !invoice?.archived_at"
+                v-if="canCancelInvoice"
                 class="my-1 border-t border-[hsl(var(--border))]"
               />
               <button
-                v-if="invoice?.status !== 'paid' && invoice?.status !== 'cancelled' && !invoice?.archived_at"
+                v-if="canCancelInvoice"
                 class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-[hsl(var(--destructive))] hover:bg-[hsl(var(--destructive))]/10"
                 @click="showCancelDialog = true; close()"
               >
@@ -590,6 +593,9 @@ const bankAccountOptions = computed(() =>
       <Card v-if="invoice?.payments?.length || amountDue > 0">
         <CardHeader>
           <CardTitle>{{ t('payment_history') }}</CardTitle>
+          <CardDescription v-if="hasActiveOffset && ['sent', 'overdue'].includes(invoice?.status)">
+            {{ t('compensation_cancel_before_invoice') }}
+          </CardDescription>
           <CardDescription v-if="invoice?.payments?.length">{{ invoice.payments.length }} {{ t('payments_recorded') }}</CardDescription>
           <CardDescription v-else>{{ t('amount_due') }} {{ invoiceMoney(amountDue) }}</CardDescription>
         </CardHeader>

@@ -22,15 +22,16 @@ class RevertInvoiceToDraftAction
 
     public function execute(Invoice $invoice): Invoice
     {
-        if (! $invoice->status->canTransitionTo(InvoiceStatus::Draft)) {
-            throw new InvalidInvoiceStateException("Cannot revert an invoice with status: {$invoice->status->value} to draft.");
-        }
-
-        if ($invoice->payments()->count() > 0) {
-            throw new InvalidInvoiceStateException('Cannot revert to draft: a payment has already been recorded for this invoice.');
-        }
-
         return DB::transaction(function () use ($invoice) {
+            $invoice->refreshForUpdate();
+            if ($invoice->trashed() || ! $invoice->status->canTransitionTo(InvoiceStatus::Draft)) {
+                throw new InvalidInvoiceStateException("Cannot revert an invoice with status: {$invoice->status->value} to draft.");
+            }
+
+            if ($invoice->payments()->exists()) {
+                throw new InvalidInvoiceStateException('Cannot revert to draft: a payment has already been recorded for this invoice.');
+            }
+
             if ($invoice->journal_entry_id) {
                 $invoice->loadMissing('journalEntry.lines');
                 $reversal = $this->ledgerService->reverseEntry(

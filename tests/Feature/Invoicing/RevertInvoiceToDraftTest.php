@@ -92,6 +92,23 @@ class RevertInvoiceToDraftTest extends TestCase
         $this->assertTrue($reversal->is_posted);
     }
 
+    public function test_it_rechecks_the_invoice_state_under_lock_before_reversing_a_stale_request(): void
+    {
+        $invoice = app(FinalizeInvoiceAction::class)->execute($this->createInvoice());
+        $invoice->fresh()->update(['status' => InvoiceStatus::Overdue]);
+        $before = JournalEntry::count();
+
+        try {
+            app(RevertInvoiceToDraftAction::class)->execute($invoice);
+            $this->fail('Only a sent invoice can be reverted to a draft.');
+        } catch (InvalidInvoiceStateException $exception) {
+            $this->assertStringContainsString('overdue', $exception->getMessage());
+        }
+
+        $this->assertSame(InvoiceStatus::Overdue, $invoice->fresh()->status);
+        $this->assertSame($before, JournalEntry::count());
+    }
+
     public function test_it_refuses_to_revert_a_paid_invoice(): void
     {
         $invoice = $this->createInvoice();

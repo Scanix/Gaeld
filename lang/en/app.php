@@ -2330,6 +2330,7 @@ return [
     'compensation_select_entry' => 'Select a ledger entry or create a new offset entry.',
     'compensation_view_entry' => 'View ledger entry',
     'compensation_cancel' => 'Cancel offset',
+    'compensation_cancel_before_invoice' => 'Cancel all accounting offsets before cancelling this invoice.',
     'compensation_cancel_confirm' => 'Cancel this accounting offset of :amount? The invoice balance will be reopened. A reversal entry is posted when the offset created its own entry; matched entries are left untouched.',
     'compensation_cancelled' => 'Accounting offset cancelled.',
     'compensation_recorded' => 'Accounting offset recorded.',
