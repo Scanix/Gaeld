@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Builder;
  * Decides which bank account receives the payment for an invoice and which
  * payment part (Swiss QR-bill or bank transfer details) can be printed.
  *
- * Resolution order:
+ * Resolution order for new invoices:
  *  1. the account selected on the invoice;
  *  2. the customer's default account, when it matches the invoice currency;
  *  3. an active account in the invoice currency (the invoicing default first);
@@ -31,13 +31,22 @@ class InvoiceBankAccountResolver
 
         if ($invoice->bank_account_id !== null) {
             // An issued invoice keeps its account even after it was archived.
-            $selected = $this->accounts($invoice->organization_id)
+            return $this->accounts($invoice->organization_id)
                 ->when($invoice->status !== InvoiceStatus::Draft, fn (Builder $query) => $query->withTrashed())
                 ->whereKey($invoice->bank_account_id)
                 ->first();
-            if ($selected !== null) {
-                return $selected;
-            }
+        }
+
+        // A per-invoice QR-IBAN predates account selection. Do not mix it with
+        // another account's transfer details, even when the customer changes banks.
+        if (filled($invoice->qr_iban) && in_array($currency, self::SWISS_QR_CURRENCIES, true)) {
+            return null;
+        }
+
+        // Before snapshots, issued PDFs used the organization's invoicing account.
+        // Only new invoices can opt into the customer and currency preferences.
+        if ($invoice->status !== InvoiceStatus::Draft && ! $this->awaitsPaymentDetails($invoice)) {
+            return $invoice->issued_payment_details === null ? $organization->defaultInvoicingBankAccount() : null;
         }
 
         $invoice->loadMissing('customer');
@@ -75,11 +84,18 @@ class InvoiceBankAccountResolver
     public function attributesForIssue(Invoice $invoice): array
     {
         $account = $this->resolve($invoice);
+        $details = $this->describe($invoice, $account);
 
         return [
-            'bank_account_id' => $invoice->bank_account_id ?? (filled($invoice->qr_iban) ? null : $account?->id),
-            'issued_payment_details' => $this->describe($invoice, $account),
+            'bank_account_id' => $invoice->bank_account_id ?? ($details['iban'] === '' ? null : $account?->id),
+            'issued_payment_details' => $details,
         ];
+    }
+
+    /** A blank IBAN records issuance before bank setup. Legacy invoices have no snapshot at all. */
+    public function awaitsPaymentDetails(Invoice $invoice): bool
+    {
+        return $invoice->status !== InvoiceStatus::Draft && ($invoice->issued_payment_details['iban'] ?? null) === '';
     }
 
     /**
@@ -101,7 +117,11 @@ class InvoiceBankAccountResolver
     /** @return array{slip: string, iban: string, bic: string|null, bank_name: string|null} */
     public function paymentDetails(Invoice $invoice, ?Organization $organization = null): array
     {
-        return $invoice->issued_payment_details ?? $this->describe($invoice, $this->resolve($invoice, $organization));
+        if ($invoice->status !== InvoiceStatus::Draft && $invoice->issued_payment_details !== null && ! $this->awaitsPaymentDetails($invoice)) {
+            return $invoice->issued_payment_details;
+        }
+
+        return $this->describe($invoice, $this->resolve($invoice, $organization));
     }
 
     /** @return array{slip: string, iban: string, bic: string|null, bank_name: string|null} */

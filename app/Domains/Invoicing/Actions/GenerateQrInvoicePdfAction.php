@@ -15,6 +15,7 @@ use App\Domains\Invoicing\Services\SwissQrInvoiceService;
 use App\Domains\Invoicing\Support\InvoicePdfStyle;
 use App\Domains\Invoicing\Support\SwissQrInvoicePdf;
 use App\Domains\Organizations\Models\Organization;
+use Illuminate\Support\Facades\DB;
 use TCPDF;
 
 class GenerateQrInvoicePdfAction
@@ -34,6 +35,27 @@ class GenerateQrInvoicePdfAction
      * as issued documents, and a missing QR reference is saved on the invoice.
      */
     public function execute(Invoice $invoice, Organization $organization, string $language = 'en'): string
+    {
+        if ($this->bankAccountResolver->awaitsPaymentDetails($invoice)) {
+            // An invoice can be posted before bank setup. Freeze the first usable
+            // details atomically with its first PDF, including concurrent downloads.
+            return DB::transaction(function () use ($invoice, $organization, $language): string {
+                $current = Invoice::query()->where('organization_id', $organization->id)
+                    ->where('status', '!=', InvoiceStatus::Draft)
+                    ->whereKey($invoice->getKey())->lockForUpdate()->firstOrFail();
+
+                if ($this->bankAccountResolver->awaitsPaymentDetails($current)) {
+                    $current->update($this->bankAccountResolver->attributesForIssue($current));
+                }
+
+                return $this->renderAndPreserve($current, $organization, $language);
+            });
+        }
+
+        return $this->renderAndPreserve($invoice, $organization, $language);
+    }
+
+    private function renderAndPreserve(Invoice $invoice, Organization $organization, string $language): string
     {
         $bytes = $this->render($invoice, $organization, $language, persist: true);
         if ($invoice->status !== InvoiceStatus::Draft) {
@@ -79,6 +101,9 @@ class GenerateQrInvoicePdfAction
         $this->pdfRenderer->renderLineItems($tcpdf, $invoice);
         $this->pdfRenderer->renderTotals($tcpdf, $invoice, $organization);
         $paymentDetails = $this->bankAccountResolver->paymentDetails($invoice, $organization);
+        if ($persist && $paymentDetails['iban'] === '') {
+            throw new QrBillValidationException([__('app.qr_iban_required')]);
+        }
         $paymentSlip = InvoicePaymentSlip::from($paymentDetails['slip']);
         if ($paymentSlip === InvoicePaymentSlip::BankTransfer) {
             $this->pdfRenderer->renderBankTransferDetails(

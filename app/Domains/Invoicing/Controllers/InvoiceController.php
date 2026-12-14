@@ -168,8 +168,9 @@ class InvoiceController extends Controller
         $canManageCompensation = $request->user()->can('manageCompensation', $invoice);
         $supportsCompensation = $canRecordPayment && $canManageCompensation && $compensations->supportsCompensation($invoice);
         $canViewLedger = $request->user()->can('viewAny', JournalEntry::class);
-        $paymentAccount = $bankAccountResolver->resolve($invoice);
-        $paymentIban = $bankAccountResolver->paymentIban($invoice);
+        $paymentAccount = $bankAccountResolver->resolve($invoice)?->only('id', 'name', 'currency');
+        $paymentDetails = $bankAccountResolver->paymentDetails($invoice);
+        $paymentIban = $paymentDetails['iban'];
 
         $invoice->load($canViewLedger
             ? ['customer', 'lines.vatRate', 'journalEntry.lines.account', 'payments.journalEntry']
@@ -203,9 +204,9 @@ class InvoiceController extends Controller
                 ? route('invoices.justificatif.download', $invoice)
                 : null,
             'hasQrIban' => $paymentIban !== '',
-            'paymentAccount' => $paymentAccount?->only('id', 'name', 'bank_name', 'currency'),
+            'paymentAccount' => $paymentAccount === null ? null : [...$paymentAccount, 'bank_name' => $paymentDetails['bank_name']],
             'paymentIban' => $paymentIban !== '' ? $paymentIban : null,
-            'paymentSlip' => $bankAccountResolver->paymentSlip($invoice)->value,
+            'paymentSlip' => $paymentDetails['slip'],
             'bankAccounts' => BankAccount::query()
                 ->where('is_active', true)
                 ->select('id', 'account_id', 'name', 'iban', 'currency')
