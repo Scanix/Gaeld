@@ -137,6 +137,50 @@ class ArchivePackageTest extends TestCase
         $this->assertSame($snapshot, $disk->get($original->package_path.'/data/snapshot.json'));
     }
 
+    public function test_offset_migration_preserves_unchanged_payments_and_archives_cancelled_offsets(): void
+    {
+        $invoice = Invoice::factory()->for($this->organization)->create([
+            'customer_id' => null, 'issue_date' => '2026-08-01', 'subtotal' => '50.00', 'total' => '50.00',
+        ]);
+        $invoice->payments()->create([
+            'organization_id' => $this->organization->id, 'amount' => '20.00',
+            'payment_date' => '2026-08-02', 'payment_method' => 'bank',
+        ]);
+        $migration = require database_path('migrations/2026_12_02_124504_add_compensation_fields_to_invoice_payments_table.php');
+        $service = app(ArchivePackageService::class);
+        $disk = Storage::disk('local');
+        $migration->down();
+        try {
+            $old = $service->prepare($service->request($this->organization, $this->year));
+            $manifest = $disk->get($old->package_path.'/manifest.json');
+            $snapshot = $disk->get($old->package_path.'/data/snapshot.json');
+        } finally {
+            $migration->up();
+        }
+
+        $this->assertSame($old->id, $service->request($this->organization, $this->year)->id);
+        $entry = JournalEntry::where('reference', 'OPEN')->sole();
+        $line = $entry->lines()->where('credit', '>', 0)->sole();
+        $offset = $invoice->payments()->create([
+            'organization_id' => $this->organization->id, 'amount' => '30.00',
+            'payment_date' => '2026-08-03', 'payment_method' => 'compensation',
+            'matched_transaction_line_id' => $line->id, 'cancelled_at' => '2026-08-04 11:15:00',
+            'cancellation_journal_entry_id' => $entry->id,
+        ]);
+        $current = $service->prepare($service->request($this->organization, $this->year));
+        $this->assertSame($old->version + 1, $current->version);
+        $payments = collect($current->snapshot['invoice_payments']);
+        $this->assertSame($old->snapshot['invoice_payments'][0], $payments->sole('payment_method', 'bank'));
+        $cancelled = $payments->sole('id', $offset->id);
+        $this->assertSame((string) $line->id, $cancelled['matched_transaction_line_id']);
+        $this->assertNotEmpty($cancelled['cancelled_at']);
+        $this->assertSame($entry->id, $cancelled['cancellation_journal_entry_id']);
+        $this->assertSame($manifest, $disk->get($old->package_path.'/manifest.json'));
+        $this->assertSame($snapshot, $disk->get($old->package_path.'/data/snapshot.json'));
+        $this->assertTrue($service->verify($old)['valid']);
+        $this->assertTrue($service->verify($current)['valid']);
+    }
+
     public function test_discount_migration_preserves_prepared_archive_and_deduplication_until_a_line_changes(): void
     {
         $migration = require database_path('migrations/2026_11_30_120000_add_discount_percent_to_invoice_lines.php');
