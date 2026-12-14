@@ -66,6 +66,7 @@ class JournalEntryAttachmentJourneyTest extends TestCase
                 ->has('attachments', 2)
                 ->where('attachments.0.id', $debitAttachment->id)
                 ->where('attachments.0.filename', 'facture.pdf')
+                ->where('attachments.0.added_at', $debitAttachment->created_at->toISOString())
                 ->where('attachments.0.added_by', $this->user->name)
                 ->where('attachments.0.remove_url', null)
                 ->where('uploadAttachmentUrl', route('accounting.journal-entries.attachments.store', $debit)));
@@ -78,6 +79,7 @@ class JournalEntryAttachmentJourneyTest extends TestCase
         $creditEntry = $transactions[$creditTransaction->id]['journal_entry'];
         $this->assertSame(route('accounting.journal-entries.show', $credit), $creditEntry['show_url']);
         $this->assertSame($creditAttachment->id, $creditEntry['attachments'][0]['id']);
+        $this->assertSame($creditAttachment->created_at->toISOString(), $creditEntry['attachments'][0]['added_at']);
         $this->assertNull($transactions[$referenceOnly->id]['journal_entry']);
         $this->assertArrayNotHasKey('storage_path', $creditEntry['attachments'][0]);
         $this->assertArrayNotHasKey('issued_document_file_id', $creditEntry['attachments'][0]);
