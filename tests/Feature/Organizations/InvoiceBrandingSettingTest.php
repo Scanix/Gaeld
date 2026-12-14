@@ -14,6 +14,7 @@ use App\Domains\Invoicing\Models\Invoice;
 use App\Domains\Organizations\Enums\Permission;
 use App\Domains\Organizations\Models\Organization;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia;
 use Mockery\MockInterface;
 use Tests\TestCase;
 use Tests\Traits\WithAuthenticatedOrganization;
@@ -144,6 +145,8 @@ class InvoiceBrandingSettingTest extends TestCase
     public function test_settings_permission_does_not_grant_access_to_invoice_contents(): void
     {
         $this->setUpOrganization();
+        $this->actAsOrg()->get(route('settings'))->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('canPreviewInvoice', true));
         $this->user->syncRoles([]);
         $this->user->givePermissionTo(Permission::OrganizationEdit);
         Invoice::factory()->sent()->create(['organization_id' => $this->organization->id]);
@@ -152,6 +155,8 @@ class InvoiceBrandingSettingTest extends TestCase
         $this->actAsOrg()->put(route('settings.invoice'), ['invoice_show_branding' => false])
             ->assertSessionHasNoErrors();
         $this->assertFalse($this->organization->fresh()->invoice_show_branding);
+        $this->actAsOrg()->get(route('settings'))->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('canPreviewInvoice', false));
         $this->actAsOrg()->postJson(route('settings.invoice.preview'), [])->assertForbidden();
     }
 

@@ -137,6 +137,16 @@ class InvoiceCompensationTest extends TestCase
         $before = JournalEntry::count();
         $this->user->syncRoles([]);
         $this->user->givePermissionTo(Permission::InvoicingView, Permission::InvoicingRecordPayment);
+        $this->actAsOrg()->get(route('invoices.show', $invoice))->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('canViewLedger', false)
+                ->missing('invoice.journal_entry_id')
+                ->missing('invoice.journal_entry')
+                ->where('invoice.payments.0.payment_method', 'compensation')
+                ->missing('invoice.payments.0.journal_entry')
+                ->missing('invoice.payments.0.journal_entry_id')
+                ->missing('invoice.payments.0.matched_transaction_line_id')
+                ->missing('invoice.payments.0.cancellation_journal_entry_id'));
         $this->actAsOrg()->post(route('invoices.payments.cancel-compensation', [$invoice, $payment]))
             ->assertForbidden();
 

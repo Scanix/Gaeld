@@ -171,10 +171,19 @@ class InvoiceController extends Controller
         $paymentAccount = $bankAccountResolver->resolve($invoice);
         $paymentIban = $bankAccountResolver->paymentIban($invoice);
 
+        $invoice->load($canViewLedger
+            ? ['customer', 'lines.vatRate', 'journalEntry.lines.account', 'payments.journalEntry']
+            : ['customer', 'lines.vatRate', 'payments']);
+        if (! $canViewLedger) {
+            $invoice->makeHidden(['journal_entry_id', 'journalEntry']);
+            $invoice->payments->makeHidden([
+                'journal_entry_id', 'matched_transaction_line_id', 'cancellation_journal_entry_id',
+                'journalEntry', 'matchedTransactionLine', 'cancellationJournalEntry',
+            ]);
+        }
+
         return Inertia::render('Invoices/Show', [
-            'invoice' => $invoice->load($canViewLedger
-                ? ['customer', 'lines.vatRate', 'journalEntry.lines.account', 'payments.journalEntry']
-                : ['customer', 'lines.vatRate', 'payments']),
+            'invoice' => $invoice,
             'canViewLedger' => $canViewLedger,
             'canManageCompensation' => $canManageCompensation,
             'canForceDelete' => $request->user()->can('forceDelete', $invoice),
