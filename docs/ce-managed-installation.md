@@ -257,6 +257,143 @@ Retain the exact release and EE artifact needed by that backup. An automatic
 `migrate:rollback` is never used. A previous code directory alone is not a
 database recovery plan.
 
+### Schedule a fresh S3-compatible copy and select a recovery point
+
+Use the capture time to measure possible data loss. The copy time tells you
+whether the transfer ran. A copy verified at 08:00 of a capture made yesterday
+at 02:00 still recovers yesterday's books.
+
+The example uses [offsite.py](../scripts/distribution/offsite.py) and a named
+rclone remote `vault` with a private, dedicated prefix for **one installation**.
+Configure the provider's endpoint, TLS, credentials and retention outside the
+command line. The backup operator needs to write new objects and read them back.
+Keep the recovery key, administrator login, release verification key and exact
+signed CE/EE software independently available. Restrict the receipt too. It
+contains the original path and version.
+
+Use a protected, operator-owned launcher at `/opt/gaeld` outside the managed
+root. Pre-create `/mnt/recovery-index/books` with mode 0700 on a separate,
+trusted volume. Back up that catalog independently of the object store and live
+host. Allow space for an extra full readback and for private restore staging.
+
+**Version compatibility.** v3.12.3 includes `backup`, its `.age.json` receipt and
+confirmed `restore`. The off-site helper and the new restore flags are later
+additions. To use the helper with v3.12.3, place a reviewed copy of
+`offsite.py` alongside the original `manage.py` in a separate operator tools
+directory. Keep the signed installation untouched. Use the v3.12.3 restore
+instructions below with the older launcher.
+
+Run this command manually first. Then schedule the same command, for example
+daily at 02:15 in the scheduler's time zone, as the installation owner with the
+same PATH, recovery-key access and rclone configuration. Protect the log and
+alert on nonzero exit or a stale capture. This crontab example uses Linux paths.
+
+```cron
+15 2 * * * /usr/bin/python3 /opt/gaeld/scripts/distribution/offsite.py --catalog /mnt/recovery-index/books --remote vault:books/primary capture --root /srv/gaeld >>/var/log/gaeld-recovery.log 2>&1
+```
+
+Each run acquires the managed operation lock and takes a fresh backup. It
+waits for writers to drain, captures the database, files and Redis, encrypts and
+decrypts the archive, verifies its contents and restarts the services before
+uploading. **There is no fixed maximum write pause.** Docker allows 2,100
+seconds for a clean stop and waits up to 120 seconds during startup. Neither
+limits the whole operation. Native services use systemd timeouts. Measure
+`backup_seconds` on representative data and allow extra time. A failed backup
+can leave writers stopped. Check the operation state before using `resume`.
+
+Only a completed archive and its matching receipt are copied. Both are read
+back and compared by SHA-256 before the helper records a success. Failed
+transfers leave the prior verified point intact. Check the exit status as well
+as the age of the last recovery point.
+
+```sh
+points() {
+    python3 /opt/gaeld/scripts/distribution/offsite.py \
+        --catalog /mnt/recovery-index/books --remote vault:books/primary "$@"
+}
+points status
+```
+
+Read `newest_capture.created_at` for the newest off-site capture and
+`last_verified_copy.copy_verified_at` for the last successful round trip.
+These can refer to different archives. The catalog records UTC times and
+describes earlier checks. A later deletion, missing key or expired object can
+still prevent recovery. The current backup receipt records the start of capture
+with writers stopped. v3.12.3 recorded manifest creation later in that same pause.
+
+### Rehearse before replacing anything
+
+1. In a test company, note an existing posted journal entry, amount and an
+   attached file. Run `points capture --root /srv/gaeld` and save the selected
+   archive SHA-256 from `points status` outside the live installation. Add a
+   uniquely named draft **after** capture and leave it unposted.
+2. On a different host, prepare an initialized managed installation at
+   `/srv/gaeld-drill` with its own PostgreSQL, Redis, files and pre-restore
+   backup identity. Install the same signed release and exact EE package.
+   Before restoring, block outbound mail, payments, webhooks and all routes
+   to live services. The restore brings back real configuration, secrets and
+   queued jobs and automatically restarts workers. Keep the drill inaccessible
+   to customers. Use a read-only recovery remote and the independent catalog.
+3. Recreate the `points` function above on that host. Use the saved digest,
+   even if a later upload has become the newest. Use a fresh private directory
+   for each fetch. Proceed only after a successful exit.
+
+```sh
+set -eu
+umask 077
+point='REPLACE_WITH_64_HEX_DIGITS_FROM_THE_TRUSTED_CATALOG'
+points fetch --sha256 "$point" --directory /secure/selected > /secure/selected.json
+archive=$(jq -er .path /secure/selected.json)
+target=/srv/gaeld-drill
+/opt/gaeld/gaeld restore --root "$target" --archive "$archive" \
+    --identity-file /secure/original.key --expected-sha256 "$point" --preview
+```
+
+The preview decrypts and verifies the selected archive, checks release and EE
+compatibility and shows the destination and replacement scope without stopping
+writers. It needs scratch space for an encrypted copy, decrypted tar and extracted
+files. Check the database, host, root, current version and capture time. A preview
+cannot establish that the target database is idle or that a restore will succeed.
+
+**Stop and review.** Confirm only the isolated destination. This replaces the
+entire installation across all companies. Later writes disappear from the restored
+state. A ready installation takes a safety backup first. A failed installation
+may be unable to do that.
+
+```sh
+/opt/gaeld/gaeld restore --root "$target" --archive "$archive" \
+    --identity-file /secure/original.key --expected-sha256 "$point" --confirm-replace-data
+/opt/gaeld/gaeld doctor --root "$target"
+```
+
+**On v3.12.3**, initialize the disposable drill with the original backup
+recipient and identity. That launcher uses the source identity to verify the
+destination safety backup too. A separate destination key would fail during
+maintenance. If that happens, keep the destination isolated and preserve its
+state before retrying. Older launchers may omit the safety backup on a retry
+after failure. The updated launcher checks the destination key before pausing
+writes and supports distinct source and destination identities.
+
+Use the same fetch and stop before the preview command. Inspect
+the selected receipt with `jq '{version, created_at, verified_at, sha256}' "$archive.json"`.
+Check the destination root, database and replacement list above manually. In the
+private directory, run `printf '%s  %s\n' "$point" "$archive" | sha256sum -c -`
+immediately before confirming. On that launcher omit `--expected-sha256` from
+the confirmed command. The older launcher verifies the decrypted archive but
+does not bind the confirmation to an expected digest itself.
+
+Sign in to the drill, open the earlier posted entry, compare its amount and file,
+then search for the new draft and verify it is absent. Record the exact digest,
+timestamps, observed downtime and checks. Keep the original installation
+unchanged and securely dispose of temporary plaintext and the drill when done.
+
+For production, first stop incoming writes, preserve the latest state separately
+and reconcile every transaction since the selected capture. Fetch **the same
+digest** into a fresh directory. Set the intended live root explicitly, inspect
+the destination again and obtain the operator's confirmation before repeating the
+confirmed command. Check login, entries, documents, queues and pending external
+actions before allowing traffic or outbound delivery.
+
 ## Mac operation
 
 Use a writable user-owned installation directory, for example

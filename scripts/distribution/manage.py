@@ -278,7 +278,7 @@ def verify_release(directory, expected_version, trust_key, policy=None):
     if len(der) != 44 or not der.startswith(bytes.fromhex('302a300506032b6570032100')):
         raise OperationError('The independently configured release key must be Ed25519.')
     run(['openssl', 'pkeyutl', '-verify', '-pubin', '-inkey', str(trust_key),
-         '-rawin', '-in', str(directory / 'release.json'), '-sigfile', str(directory / 'release.json.sig')])
+         '-rawin', '-in', str(directory / 'release.json'), '-sigfile', str(directory / 'release.json.sig')], capture=True)
     release = read_json(directory / 'release.json')
     if release.get('schema') != 1 or release.get('version') != expected_version:
         raise OperationError('Signed release does not match the requested version/schema.')
@@ -675,7 +675,7 @@ $gaeld_restore_guard$;
                     shutil.copyfileobj(source, stream)
             self.postgres('psql', '--no-psqlrc', '--set=ON_ERROR_STOP=1', '--single-transaction', '--file=-', input_file=script)
 
-    def backup_stopped(self):
+    def backup_stopped(self, *, identity=None):
         if self.state.get('status') != 'stopped':
             raise OperationError('All writers must be stopped before a recovery backup.')
         if env_values(self.shared / '.env').get('FILESYSTEM_DISK', 'local') not in ('local', 'public'):
@@ -683,7 +683,7 @@ $gaeld_restore_guard$;
         recipient = self.state.get('backup_recipient', '')
         if not re.fullmatch(r'age1[0-9a-z]{58}', recipient):
             raise OperationError('Configure an age X25519 recipient; keep its recovery identity separately.')
-        identity = self.identity_file or self.state.get('recovery_identity')
+        identity = identity or self.identity_file or self.state.get('recovery_identity')
         if not identity or not Path(identity).is_file():
             raise OperationError('A recovery identity file is required to decrypt and verify the backup before continuing.')
         if Path(identity).resolve().is_relative_to(self.root):
@@ -692,6 +692,8 @@ $gaeld_restore_guard$;
         backup_dir.mkdir(mode=0o700, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix='backup-', dir=self.meta) as temporary:
             staging = Path(temporary)
+            # Report the start of the coherent capture, even for a long dump.
+            created_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
             with (staging / 'database.dump').open('wb') as output:
                 self.database('pg_dump', output=output)
             if (staging / 'database.dump').stat().st_size < 5:
@@ -711,7 +713,7 @@ $gaeld_restore_guard$;
             else:
                 (staging / 'secrets').mkdir()
             manifest = {'schema': 1, 'version': self.state['version'], 'ee_version': self.state.get('ee_version'),
-                        'created_at': datetime.datetime.now(datetime.timezone.utc).isoformat(), 'files': {}}
+                        'created_at': created_at, 'files': {}}
             for path in staging.rglob('*'):
                 if path.is_symlink():
                     raise OperationError('Backup contains symlinks; external storage requires an explicit backup adapter.')
@@ -803,26 +805,68 @@ $gaeld_restore_guard$;
             raise OperationError('Backup is missing its original application key.')
         return manifest, content
 
-    def restore(self, archive, identity, confirm):
-        if not confirm:
+    def safety_backup_identity(self, source_identity):
+        # A separate drill installation normally has its own recovery recipient.
+        # Also allow an operator to supply a relocated copy of the original key.
+        recipient = self.state.get('backup_recipient')
+        for candidate in (self.state.get('recovery_identity'), source_identity):
+            if not candidate:
+                continue
+            path = Path(candidate).resolve()
+            if not path.is_file() or path.is_relative_to(self.root):
+                continue
+            if self.runner(['age-keygen', '-y', str(path)], capture=True).strip() == recipient:
+                return path
+        raise OperationError('The destination recovery identity is required to verify its pre-restore backup.')
+
+    def restore(self, archive, identity, confirm, *, preview=False, expected_sha256=None):
+        if confirm and preview:
+            raise OperationError('Choose either --preview or --confirm-replace-data.')
+        if not confirm and not preview:
             raise OperationError('Restoring replaces current database/files. Review the backup then pass --confirm-replace-data.')
         if not self.state.get('version'):
             raise OperationError('Restore requires an initialized managed installation with the original release available.')
         with tempfile.TemporaryDirectory(prefix='restore-', dir=self.meta) as temporary:
+            if preview or expected_sha256 is not None:
+                # Pin the bytes we actually decrypt, even if the input path changes.
+                pinned = Path(temporary) / 'selected.age'
+                shutil.copyfile(archive, pinned)
+                archive = pinned
+                checksum = digest(archive)
+                if expected_sha256 is not None and checksum != expected_sha256:
+                    raise OperationError('Selected recovery point SHA-256 does not match the archive.')
             manifest, content = self.verify_backup(archive, identity, Path(temporary))
             target = manifest['version']
+            version(target)
             release = verify_release(self.release_dir(target), target, self.meta / 'release.pub', self.release_policy(self.meta / 'release.pub'))
             if manifest.get('ee_version') != self.state.get('ee_version'):
                 raise OperationError('Restore requires the exact EE package from the recovery backup.')
+            needs_backup = self.state.get('status') == 'ready' or self.state.get('safety_backup_pending')
+            safety_key = self.safety_backup_identity(identity) if needs_backup else None
+            if preview:
+                environment = env_values(self.shared / '.env')
+                return {
+                    'recovery_point': {'sha256': checksum, 'created_at': manifest['created_at'],
+                                       'version': target, 'ee_version': manifest.get('ee_version')},
+                    'destination': {'root': str(self.root), 'mode': self.state['mode'], 'status': self.state['status'],
+                                    'version': self.state['version'], 'db_host': environment.get('DB_HOST'),
+                                    'database': environment.get('DB_DATABASE'), 'schema': 'public'},
+                    'replaces': ['public schema', 'storage/app', 'secrets', 'environment and application key',
+                                 'Redis snapshot', 'active release'],
+                    'pre_restore_backup': safety_key is not None,
+                    'warning': 'Every organization in this installation is affected. Later writes will be lost.',
+                }
             try:
                 # Preserve current files before any destructive restoration. An existing failed
                 # migration may not boot Artisan, so a stopped failed install is handled directly.
-                if self.state.get('status') == 'ready':
+                if safety_key is not None:
+                    # A failed or interrupted safety backup must still run on retry.
+                    self.save('draining', safety_backup_pending=True)
                     self.stop_writers()
-                    self.backup_stopped()
+                    self.backup_stopped(identity=safety_key)
                 else:
                     self.stop_runtime()
-                self.save('restoring')
+                self.save('restoring', safety_backup_pending=False)
                 self.database('pg_restore', archive=content / 'database.dump')
                 infrastructure = {'DB_HOST', 'DB_PORT', 'DB_DATABASE', 'DB_USERNAME', 'DB_PASSWORD',
                                   'REDIS_HOST', 'REDIS_PORT', 'REDIS_PASSWORD', 'REDIS_DB', 'REDIS_CACHE_DB'}
@@ -1048,8 +1092,13 @@ def main():
     parser.add_argument('--port', type=int, default=8080)
     parser.add_argument('--archive')
     parser.add_argument('--identity-file')
-    parser.add_argument('--confirm-replace-data', action='store_true')
+    parser.add_argument('--expected-sha256', help='Only restore the selected encrypted archive digest')
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument('--preview', action='store_true', help='Verify and describe a restore without stopping writers')
+    action.add_argument('--confirm-replace-data', action='store_true')
     args = parser.parse_args()
+    if args.command != 'restore' and (args.preview or args.expected_sha256 is not None or args.confirm_replace_data):
+        parser.error('--preview, --expected-sha256 and --confirm-replace-data only apply to restore')
     os.umask(0o077)
     installation = Installation(args.root)
     installation.policy_path = args.distribution_policy
@@ -1089,7 +1138,10 @@ def main():
             elif args.command == 'restore':
                 if not args.archive or not args.identity_file:
                     raise OperationError('Restore requires --archive and --identity-file.')
-                installation.restore(Path(args.archive), Path(args.identity_file), args.confirm_replace_data)
+                plan = installation.restore(Path(args.archive), Path(args.identity_file), args.confirm_replace_data,
+                                            preview=args.preview, expected_sha256=args.expected_sha256)
+                if args.preview:
+                    print(json.dumps(plan, indent=2))
             elif args.command == 'resume':
                 installation.resume()
             else:
