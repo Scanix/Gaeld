@@ -11,6 +11,7 @@ use App\Domains\Invoicing\Enums\InvoiceStatus;
 use App\Domains\Invoicing\Enums\InvoiceType;
 use App\Domains\Invoicing\Exceptions\QrBillValidationException;
 use App\Domains\Invoicing\Models\Invoice;
+use App\Domains\Organizations\Enums\Permission;
 use App\Domains\Organizations\Models\Organization;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Mockery\MockInterface;
@@ -138,6 +139,29 @@ class InvoiceBrandingSettingTest extends TestCase
         $this->assertFalse($stored['show_logo']);
         $this->assertTrue($stored['show_sender_name']);
         $this->assertFalse($stored['show_footer']);
+    }
+
+    public function test_settings_permission_does_not_grant_access_to_invoice_contents(): void
+    {
+        $this->setUpOrganization();
+        $this->user->syncRoles([]);
+        $this->user->givePermissionTo(Permission::OrganizationEdit);
+        Invoice::factory()->sent()->create(['organization_id' => $this->organization->id]);
+        $this->mock(GenerateQrInvoicePdfAction::class)->shouldNotReceive('preview');
+
+        $this->actAsOrg()->put(route('settings.invoice'), ['invoice_show_branding' => false])
+            ->assertSessionHasNoErrors();
+        $this->assertFalse($this->organization->fresh()->invoice_show_branding);
+        $this->actAsOrg()->postJson(route('settings.invoice.preview'), [])->assertForbidden();
+    }
+
+    public function test_preview_does_not_use_another_organizations_invoice(): void
+    {
+        $this->setUpOrganization();
+        Invoice::factory()->sent()->create(['organization_id' => Organization::factory()->create()->id]);
+        $this->mock(GenerateQrInvoicePdfAction::class)->shouldNotReceive('preview');
+
+        $this->actAsOrg()->postJson(route('settings.invoice.preview'), [])->assertNotFound();
     }
 
     public function test_preview_without_any_invoice_returns_not_found(): void

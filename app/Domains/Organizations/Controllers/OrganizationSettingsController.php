@@ -177,6 +177,8 @@ class OrganizationSettingsController extends Controller
      */
     public function previewInvoice(UpdateInvoiceSettingsRequest $request, CurrentOrganization $currentOrg, GenerateQrInvoicePdfAction $action, QrBillValidationMessageFormatter $formatter): HttpResponse|JsonResponse
     {
+        $this->authorize('viewAny', Invoice::class);
+
         $organization = $currentOrg->get();
         $candidates = Invoice::query()
             ->where('organization_id', $organization->id)
