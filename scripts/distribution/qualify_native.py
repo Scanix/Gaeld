@@ -26,6 +26,14 @@ ARCHIVE_SHA256 = "537bdd64d100b1483ea559b8239585ec60ad3c6b5df2ae9f6e0cc3824fd0cc
 POSTGRES_BASE = "docker.io/library/postgres@sha256:ce3efec6bc404f6b15ebf5d9bed6b45a9d4655aea238d7dacc3467ccb05a1175"
 POSTGRES_BINARIES = ["/usr/lib/postgresql/16/bin/" + name for name in ("postgres", "pg_dump", "pg_restore")]
 POSTGRES_SECURITY_PACKAGES = {
+    "libc-bin": "2.36-9+deb12u15", "libc-l10n": "2.36-9+deb12u15",
+    "libc6": "2.36-9+deb12u15", "locales": "2.36-9+deb12u15",
+    "bsdutils": "1:2.38.1-5+deb12u4", "libblkid1": "2.38.1-5+deb12u4",
+    "libfdisk1": "2.38.1-5+deb12u4", "libmount1": "2.38.1-5+deb12u4",
+    "libsmartcols1": "2.38.1-5+deb12u4", "libuuid1": "2.38.1-5+deb12u4",
+    "mount": "2.38.1-5+deb12u4", "util-linux": "2.38.1-5+deb12u4",
+    "util-linux-extra": "2.38.1-5+deb12u4",
+    "libzstd1": "1.5.4+dfsg2-5+deb12u1", "zstd": "1.5.4+dfsg2-5+deb12u1",
     "libpam-modules": "1.5.2-6+deb12u3", "libpam-modules-bin": "1.5.2-6+deb12u3",
     "libpam-runtime": "1.5.2-6+deb12u3", "libpam0g": "1.5.2-6+deb12u3", "zlib1g": "1:1.2.13.dfsg-1+deb12u1",
 }
