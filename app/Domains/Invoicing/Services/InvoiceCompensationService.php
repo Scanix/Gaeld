@@ -217,9 +217,11 @@ class InvoiceCompensationService
         try {
             return DB::transaction(function () use ($invoice, $payment): InvoicePayment {
                 $invoice->refreshForUpdate();
-                $payment = InvoicePayment::query()->whereKey($payment->getKey())->lockForUpdate()->firstOrFail();
+                $payment = InvoicePayment::query()->whereKey($payment->getKey())
+                    ->where('organization_id', $invoice->organization_id)
+                    ->where('invoice_id', $invoice->id)->lockForUpdate()->first();
 
-                if ($payment->invoice_id !== $invoice->id || $payment->organization_id !== $invoice->organization_id) {
+                if ($payment === null) {
                     throw new InvalidPaymentException('The payment does not belong to this invoice.');
                 }
                 if (! $payment->isCompensation()) {
@@ -299,9 +301,14 @@ class InvoiceCompensationService
 
         // Serialise with concurrent allocations of the line and with reversals of
         // its entry (LedgerService::reverseEntry locks the same entry row).
-        $locked = TransactionLine::query()->whereKey($data->transactionLineId)->lockForUpdate()->first();
+        $locked = TransactionLine::query()
+            ->whereKey($data->transactionLineId)
+            ->where('account_id', $receivable->id)
+            ->whereHas('journalEntry', fn ($entry) => $entry->where('organization_id', $invoice->organization_id))
+            ->lockForUpdate()->first();
         if ($locked !== null) {
-            JournalEntry::query()->withoutGlobalScopes()->whereKey($locked->journal_entry_id)->lockForUpdate()->first();
+            JournalEntry::query()->where('organization_id', $invoice->organization_id)
+                ->whereKey($locked->journal_entry_id)->lockForUpdate()->firstOrFail();
         }
         $line = $locked === null ? null : $this->compatibleLinesQuery($invoice, $receivable)
             ->where('transaction_lines.id', $locked->id)
@@ -389,6 +396,7 @@ class InvoiceCompensationService
             ->join('journal_entries', 'journal_entries.id', '=', 'transaction_lines.journal_entry_id')
             ->where('journal_entries.organization_id', $organizationId)
             ->where('journal_entries.is_posted', true)
+            ->whereNull('journal_entries.archived_at')
             ->where(fn ($query) => $query->whereNull('journal_entries.type')->orWhereNotIn('journal_entries.type', self::EXCLUDED_ENTRY_TYPES))
             ->where('transaction_lines.account_id', $receivable->id)
             ->where('transaction_lines.credit', '>', 0)

@@ -2,6 +2,7 @@
 
 namespace App\Domains\Invoicing\Controllers;
 
+use App\Domains\Accounting\Models\JournalEntry;
 use App\Domains\Accounting\Queries\VatRateQuery;
 use App\Domains\Banking\Models\BankAccount;
 use App\Domains\Banking\Queries\BankAccountQuery;
@@ -164,12 +165,18 @@ class InvoiceController extends Controller
         $this->authorize('view', $invoice);
 
         $canRecordPayment = $request->user()->can('recordPayment', $invoice);
-        $supportsCompensation = $canRecordPayment && $compensations->supportsCompensation($invoice);
+        $canManageCompensation = $request->user()->can('manageCompensation', $invoice);
+        $supportsCompensation = $canRecordPayment && $canManageCompensation && $compensations->supportsCompensation($invoice);
+        $canViewLedger = $request->user()->can('viewAny', JournalEntry::class);
         $paymentAccount = $bankAccountResolver->resolve($invoice);
         $paymentIban = $bankAccountResolver->paymentIban($invoice);
 
         return Inertia::render('Invoices/Show', [
-            'invoice' => $invoice->load(['customer', 'lines.vatRate', 'journalEntry.lines.account', 'payments.journalEntry']),
+            'invoice' => $invoice->load($canViewLedger
+                ? ['customer', 'lines.vatRate', 'journalEntry.lines.account', 'payments.journalEntry']
+                : ['customer', 'lines.vatRate', 'payments']),
+            'canViewLedger' => $canViewLedger,
+            'canManageCompensation' => $canManageCompensation,
             'canForceDelete' => $request->user()->can('forceDelete', $invoice),
             'canRecordPayment' => $canRecordPayment,
             'supportsCompensation' => $supportsCompensation,

@@ -11,7 +11,11 @@ class RecordPaymentRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()->can('recordPayment', $this->route('invoice'));
+        $invoice = $this->route('invoice');
+
+        return $this->user()->can('recordPayment', $invoice)
+            && ($this->input('payment_method') !== PaymentMethod::Compensation->value
+                || $this->user()->can('manageCompensation', $invoice));
     }
 
     /**

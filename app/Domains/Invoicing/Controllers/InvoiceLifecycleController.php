@@ -106,7 +106,7 @@ class InvoiceLifecycleController extends Controller
 
     public function cancelCompensation(Invoice $invoice, InvoicePayment $payment, InvoiceCompensationService $compensations): RedirectResponse
     {
-        $this->authorize('updatePayment', $invoice);
+        $this->authorize('manageCompensation', $invoice);
 
         try {
             $compensations->cancel($invoice, $payment);

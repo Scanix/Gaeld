@@ -33,6 +33,7 @@ use App\Domains\Invoicing\Exceptions\InvalidPaymentException;
 use App\Domains\Invoicing\Models\Invoice;
 use App\Domains\Invoicing\Models\InvoicePayment;
 use App\Domains\Invoicing\Services\InvoiceCompensationService;
+use App\Domains\Organizations\Enums\Permission;
 use App\Domains\Organizations\Models\Organization;
 use App\Domains\Organizations\Services\CurrentOrganization;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -97,6 +98,59 @@ class InvoiceCompensationTest extends TestCase
                 ->has('compensationCandidates', 1)
                 ->where('compensationCandidates.0.reference', 'COMP-INV-2026-001')
                 ->where('compensationAccounts', fn ($accounts) => collect($accounts)->pluck('code')->doesntContain('1100')));
+    }
+
+    public function test_payment_permission_alone_does_not_expose_the_ledger_or_allow_offsets(): void
+    {
+        $invoice = $this->createSentInvoice();
+        $line = $this->receivableLine($this->postExistingOffset('COMP-INV-2026-001', '600.00'));
+        $this->user->syncRoles([]);
+        $this->user->givePermissionTo(Permission::InvoicingView, Permission::InvoicingRecordPayment);
+        $this->actAsOrg()->get(route('invoices.show', $invoice))->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('canRecordPayment', true)
+                ->where('supportsCompensation', false)
+                ->where('canManageCompensation', false)
+                ->missing('invoice.journal_entry')
+                ->has('compensationCandidates', 0)
+                ->has('compensationAccounts', 0));
+
+        $data = ['amount' => '100.00', 'payment_date' => '2026-03-22', 'payment_method' => 'compensation'];
+        $this->actAsOrg()->post(route('invoices.payment', $invoice), $data + [
+            'compensation_mode' => 'match', 'transaction_line_id' => $line->id,
+        ])->assertForbidden();
+        $this->user->givePermissionTo(Permission::AccountingView, Permission::AccountingCreate);
+        $this->actAsOrg()->post(route('invoices.payment', $invoice), $data + [
+            'compensation_mode' => 'create', 'counter_account_id' => $this->advertising->id,
+        ])->assertForbidden();
+        $this->assertSame(0, $invoice->payments()->count());
+    }
+
+    public function test_cancelling_an_offset_requires_ledger_posting_rights(): void
+    {
+        $invoice = $this->createSentInvoice();
+        $this->recordOffset($invoice, '600.00', counterAccountId: $this->advertising->id);
+        $payment = $invoice->payments()->sole();
+        $before = JournalEntry::count();
+        $this->user->syncRoles([]);
+        $this->user->givePermissionTo(Permission::InvoicingView, Permission::InvoicingRecordPayment);
+        $this->actAsOrg()->post(route('invoices.payments.cancel-compensation', [$invoice, $payment]))
+            ->assertForbidden();
+
+        $this->assertNull($payment->refresh()->cancelled_at);
+        $this->assertSame($before, JournalEntry::count());
+        $this->assertSame(InvoiceStatus::Paid, $invoice->refresh()->status);
+    }
+
+    public function test_archived_entries_are_not_proposed_for_offset(): void
+    {
+        $invoice = $this->createSentInvoice();
+        $source = $this->postExistingOffset('COMP-INV-2026-001', '600.00');
+        $source->forceFill(['archived_at' => now()])->saveQuietly();
+        $this->assertSame([], app(InvoiceCompensationService::class)->candidates($invoice));
+
+        $this->expectException(InvalidPaymentException::class);
+        $this->recordOffset($invoice, '600.00', transactionLineId: $this->receivableLine($source)->id);
     }
 
     public function test_matching_an_existing_entry_settles_the_invoice_without_a_new_entry(): void

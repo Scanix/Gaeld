@@ -41,6 +41,8 @@ const props = defineProps({
   paymentAccount: { type: Object, default: null },
   paymentIban: { type: String, default: null },
   paymentSlip: { type: String, default: 'swiss_qr_bill' },
+  canManageCompensation: { type: Boolean, default: false },
+  canViewLedger: { type: Boolean, default: false },
   supportsCompensation: { type: Boolean, default: false },
   compensationCandidates: { type: Array, default: () => [] },
   compensationAccounts: { type: Array, default: () => [] },
@@ -595,7 +597,7 @@ const bankAccountOptions = computed(() =>
           <DataTable v-if="invoice?.payments?.length" :columns="paymentColumns" :rows="invoice.payments">
             <template #cell-reference="{ row }">
               <a
-                v-if="row.payment_method === 'compensation' && row.journal_entry_id"
+                v-if="canViewLedger && row.payment_method === 'compensation' && row.journal_entry_id"
                 :href="`/accounting/journal-entries/${row.journal_entry_id}`"
                 class="inline-flex items-center gap-1 text-[hsl(var(--primary))] hover:underline"
                 :title="t('compensation_view_entry')"
@@ -607,7 +609,7 @@ const bankAccountOptions = computed(() =>
             </template>
             <template #cell-actions="{ row }">
               <Button
-                v-if="canUpdatePayment && row.payment_method === 'compensation'"
+                v-if="canManageCompensation && row.payment_method === 'compensation'"
                 variant="ghost"
                 size="icon"
                 :aria-label="t('compensation_cancel')"
@@ -617,7 +619,7 @@ const bankAccountOptions = computed(() =>
                 <Ban class="h-4 w-4" />
               </Button>
               <Button
-                v-else-if="canUpdatePayment"
+                v-else-if="canUpdatePayment && row.payment_method !== 'compensation'"
                 variant="ghost"
                 size="icon"
                 :aria-label="t('edit_payment_date')"
