@@ -2259,6 +2259,7 @@ return [
     'compensation_select_entry' => 'Sélectionnez une écriture ou créez une nouvelle écriture de compensation.',
     'compensation_view_entry' => 'Voir l’écriture comptable',
     'compensation_cancel' => 'Annuler la compensation',
+    'compensation_cancel_before_invoice' => 'Annulez toutes les compensations comptables avant d’annuler cette facture.',
     'compensation_cancel_confirm' => 'Annuler cette compensation comptable de :amount ? Le solde de la facture sera rouvert. Une contre-écriture est comptabilisée si la compensation avait créé sa propre écriture ; les écritures rapprochées restent inchangées.',
     'compensation_cancelled' => 'Compensation comptable annulée.',
     'compensation_recorded' => 'Compensation comptable enregistrée.',

@@ -13,6 +13,7 @@ use App\Domains\Accounting\Models\JournalEntry;
 use App\Domains\Accounting\Models\LettrageLot;
 use App\Domains\Accounting\Models\TransactionLine;
 use App\Domains\Accounting\Services\LedgerService;
+use App\Domains\Api\Enums\TokenType;
 use App\Domains\Banking\Actions\UnreconcileTransactionAction;
 use App\Domains\Banking\Enums\BankTransactionType;
 use App\Domains\Banking\Models\BankAccount;
@@ -381,6 +382,53 @@ class InvoiceCompensationTest extends TestCase
         $payment = $this->recordOffset($invoice, '100.00', counterAccountId: $this->advertising->id);
 
         $this->assertSame('COMP-INV-2026-001-1', $payment->journalEntry->reference);
+    }
+
+    public function test_invoice_cancellation_requires_releasing_all_partial_offsets(): void
+    {
+        $invoice = $this->createSentInvoice();
+        $source = $this->postExistingOffset('PARTIAL-MATCH', '125.00');
+        $matched = $this->recordOffset($invoice, '125.00', transactionLineId: $this->receivableLine($source)->id);
+        $created = $this->recordOffset($invoice, '25.00', counterAccountId: $this->advertising->id);
+        $before = JournalEntry::count();
+
+        $this->actAsOrg()->post(route('invoices.cancel', $invoice))
+            ->assertSessionHas('error', __('app.compensation_cancel_before_invoice'));
+        $this->assertSame(InvoiceStatus::Sent, $invoice->refresh()->status);
+        $this->assertSame('450.00', $invoice->amountDue());
+        $this->assertSame($before, JournalEntry::count());
+
+        $this->post(route('invoices.payments.cancel-compensation', [$invoice, $matched]))->assertSessionHas('success');
+        $this->post(route('invoices.cancel', $invoice))->assertSessionHas('error', __('app.compensation_cancel_before_invoice'));
+        $this->assertSame($before, JournalEntry::count());
+        $this->assertSame('575.00', $invoice->fresh()->amountDue());
+
+        $this->post(route('invoices.payments.cancel-compensation', [$invoice, $created]))->assertSessionHas('success');
+        $this->post(route('invoices.cancel', $invoice))->assertSessionHas('success');
+        $this->assertSame(InvoiceStatus::Cancelled, $invoice->refresh()->status);
+        $this->assertSame($before + 2, JournalEntry::count());
+        $this->assertTrue($source->fresh()->is_posted);
+        $this->assertNull($matched->fresh()->cancellation_journal_entry_id);
+        $this->assertNotNull($created->fresh()->cancellation_journal_entry_id);
+    }
+
+    public function test_api_cannot_leave_a_partial_offset_attached_to_a_cancelled_invoice(): void
+    {
+        $invoice = $this->createSentInvoice();
+        $payment = $this->recordOffset($invoice, '100.00', counterAccountId: $this->advertising->id);
+        $before = JournalEntry::count();
+        config(['features.api_access' => true]);
+        $token = $this->user->createToken('invoice-offset-test', ['*']);
+        $token->accessToken->update(['organization_id' => $this->org->id, 'type' => TokenType::Personal]);
+        auth()->forgetGuards();
+
+        $this->withToken($token->plainTextToken)->postJson(route('api.invoices.cancel', $invoice))
+            ->assertUnprocessable()->assertJsonPath('code', 'invalid_invoice_state');
+
+        $this->assertSame(InvoiceStatus::Sent, $invoice->refresh()->status);
+        $this->assertSame($before, JournalEntry::count());
+        $this->assertFalse($payment->fresh()->isCancelled());
+        $this->assertTrue($this->user->can('manageCompensation', $invoice));
     }
 
     public function test_cancelling_a_matched_offset_reopens_the_invoice_without_new_entry(): void

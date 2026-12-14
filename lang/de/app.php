@@ -2252,6 +2252,7 @@ return [
     'compensation_select_entry' => 'Wählen Sie eine Buchung oder erstellen Sie eine neue Verrechnungsbuchung.',
     'compensation_view_entry' => 'Buchung anzeigen',
     'compensation_cancel' => 'Verrechnung stornieren',
+    'compensation_cancel_before_invoice' => 'Stornieren Sie alle Verrechnungen, bevor Sie diese Rechnung stornieren.',
     'compensation_cancel_confirm' => 'Diese buchhalterische Verrechnung von :amount stornieren? Der Rechnungssaldo wird wieder geöffnet. Hat die Verrechnung eine eigene Buchung erstellt, wird eine Gegenbuchung verbucht; abgeglichene Buchungen bleiben unverändert.',
     'compensation_cancelled' => 'Buchhalterische Verrechnung storniert.',
     'compensation_recorded' => 'Buchhalterische Verrechnung erfasst.',

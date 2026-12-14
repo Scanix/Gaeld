@@ -8,6 +8,7 @@ use App\Domains\Api\Services\WebhookService;
 use App\Domains\Invoicing\Enums\InvoiceStatus;
 use App\Domains\Invoicing\Exceptions\InvalidInvoiceStateException;
 use App\Domains\Invoicing\Models\Invoice;
+use App\Domains\Invoicing\Services\InvoiceCompensationService;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -18,6 +19,7 @@ class CancelInvoiceAction
     public function __construct(
         private WebhookService $webhooks,
         private LedgerService $ledgerService,
+        private InvoiceCompensationService $compensations,
     ) {}
 
     public function execute(Invoice $invoice): Invoice
@@ -26,6 +28,12 @@ class CancelInvoiceAction
             $invoice->refreshForUpdate();
             if ($invoice->trashed() || ! $invoice->status->canTransitionTo(InvoiceStatus::Cancelled)) {
                 throw new InvalidInvoiceStateException("Cannot cancel an invoice with status: {$invoice->status->value}.");
+            }
+
+            // The invoice lock also serializes partial offsets. A cancelled
+            // invoice could no longer release the allocated receivable credit.
+            if ($this->compensations->hasActiveCompensation($invoice)) {
+                throw new InvalidInvoiceStateException(__('app.compensation_cancel_before_invoice'));
             }
 
             if ($invoice->journal_entry_id) {
