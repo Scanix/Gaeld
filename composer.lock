@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "98e1c78ab421e4850c04a51035d01c4c",
+    "content-hash": "169852f897242f720afae0ce442fb64e",
     "packages": [
         {
             "name": "appstract/laravel-opcache",
@@ -16793,5 +16793,8 @@
         "php": "^8.2"
     },
     "platform-dev": {},
+    "platform-overrides": {
+        "php": "8.4.1"
+    },
     "plugin-api-version": "2.9.0"
 }
