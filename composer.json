@@ -75,6 +75,7 @@
             "@test"
         ],
         "post-autoload-dump": [
+            "@composer check-platform-reqs",
             "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
             "@php vendor/tecnickcom/tc-lib-pdf-font/util/build_fonts.php",
             "@php artisan package:discover --ansi"
@@ -95,6 +96,9 @@
         }
     },
     "config": {
+        "platform": {
+            "php": "8.4.1"
+        },
         "optimize-autoloader": true,
         "preferred-install": "dist",
         "sort-packages": true,
