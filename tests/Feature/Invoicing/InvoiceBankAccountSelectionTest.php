@@ -16,6 +16,8 @@ use App\Domains\Invoicing\Models\InvoiceLine;
 use App\Domains\Invoicing\Services\InvoiceBankAccountResolver;
 use App\Domains\Invoicing\Services\InvoicePdfRenderer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Mockery\MockInterface;
 use Tests\TestCase;
 use Tests\Traits\WithAuthenticatedOrganization;
@@ -172,6 +174,33 @@ class InvoiceBankAccountSelectionTest extends TestCase
         $text = $this->downloadPdfText($invoice);
         $this->assertStringContainsString('DE89 3704 0044 0532 0130 00', $text);
         $this->assertStringNotContainsString('CH44 3199 9123 0008 8901 2', $text);
+    }
+
+    public function test_an_installation_with_the_original_bank_selection_migration_can_finalize_after_upgrade(): void
+    {
+        $this->createLedgerAccounts();
+        $this->customer->update(['default_bank_account_id' => $this->eurAccount->id]);
+        $invoice = $this->invoice('EUR', ['status' => InvoiceStatus::Draft], withLine: true);
+
+        $repair = '2026_12_14_212224_repair_missing_issued_payment_details_on_invoices';
+        $this->assertDatabaseHas('migrations', ['migration' => '2026_11_30_090000_add_invoice_bank_account_selection']);
+        DB::table('migrations')->where('migration', $repair)->delete();
+        Schema::dropColumns('invoices', 'issued_payment_details');
+        $this->assertFalse(Schema::hasColumn('invoices', 'issued_payment_details'));
+
+        $this->artisan('migrate', ['--path' => "database/migrations/{$repair}.php", '--force' => true])
+            ->assertSuccessful();
+        $this->assertTrue(Schema::hasColumn('invoices', 'issued_payment_details'));
+        $this->assertNull($invoice->refresh()->issued_payment_details);
+        $this->actAsOrg()->post(route('invoices.finalize', $invoice))->assertSessionHasNoErrors();
+        $this->assertSame(InvoiceStatus::Sent, $invoice->refresh()->status);
+        $this->assertSame('LT123250012345678901', $invoice->issued_payment_details['iban']);
+
+        $migration = require database_path("migrations/{$repair}.php");
+        $migration->down();
+        $migration->up();
+        $this->assertSame('LT123250012345678901', $invoice->refresh()->issued_payment_details['iban']);
+        $this->assertStringContainsString('LT12 3250 0123 4567 8901', $this->downloadPdfText($invoice));
     }
 
     public function test_issued_invoice_keeps_its_payment_details_after_the_customer_default_changes(): void

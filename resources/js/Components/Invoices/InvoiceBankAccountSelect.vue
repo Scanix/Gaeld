@@ -29,8 +29,9 @@ const automatic = computed(() => automaticBankAccount(props.accounts, props.curr
 const options = computed(() => bankAccountOptions(
   props.accounts,
   automatic.value
-    ? `${t('invoice_bank_account_automatic')}: ${bankAccountLabel(automatic.value)}`
+    ? `${t('invoice_bank_account_automatic')}: ${bankAccountLabel(automatic.value, props.currency)}`
     : t('invoice_bank_account_automatic'),
+  props.currency,
 ))
 
 const selected = computed(() => props.accounts.find((account) => String(account.id) === String(props.modelValue ?? '')))

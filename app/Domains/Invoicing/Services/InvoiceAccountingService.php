@@ -42,6 +42,7 @@ class InvoiceAccountingService
         private CurrencyConversionService $currencies,
         private InvoiceBankAccountResolver $bankAccountResolver,
         private SwissQrInvoiceService $qrService,
+        private InvoiceCompensationService $compensations,
     ) {}
 
     /**
@@ -312,7 +313,7 @@ class InvoiceAccountingService
                 );
             }
 
-            $paymentRef = $data->reference ?? 'PAY-'.$invoice->number.'-'.($invoice->payments()->count() + 1);
+            $paymentRef = $data->reference ?? 'PAY-'.$invoice->number.'-'.(InvoicePayment::query()->where('invoice_id', $invoice->id)->count() + 1);
             $journalEntry = $this->ledgerService->postEntry($orgId, new JournalEntryData(
                 date: $data->paymentDate,
                 reference: $paymentRef,
@@ -333,6 +334,11 @@ class InvoiceAccountingService
             // Check if invoice is fully paid
             if ($invoice->fresh()->isFullyPaid()) {
                 $invoice->update(['status' => InvoiceStatus::Paid]);
+
+                // A mixed settlement completed by this payment is lettered like a full offset.
+                if ($this->compensations->hasActiveCompensation($invoice)) {
+                    $this->compensations->letterSettledInvoice($invoice);
+                }
             }
 
             $this->webhooks->dispatchInvoice($invoice, WebhookEvent::InvoicePaymentRecorded, $payment);
@@ -348,6 +354,10 @@ class InvoiceAccountingService
     {
         if ($payment->invoice_id !== $invoice->id || $payment->organization_id !== $invoice->organization_id) {
             throw new \DomainException('The payment does not belong to this invoice.');
+        }
+
+        if ($payment->isCompensation() || $payment->isCancelled()) {
+            throw new \DomainException('Accounting offsets cannot be redated; cancel the offset and record it again.');
         }
 
         $payment->loadMissing('journalEntry.lines');

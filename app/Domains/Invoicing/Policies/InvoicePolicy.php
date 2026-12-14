@@ -106,6 +106,16 @@ class InvoicePolicy extends BasePolicy
             && in_array($invoice->status, [InvoiceStatus::Sent, InvoiceStatus::Overdue], true);
     }
 
+    public function manageCompensation(User $user, Invoice $invoice): bool
+    {
+        // Offsets can expose ledger lines, post new entries and reverse them.
+        return $this->updatePayment($user, $invoice)
+            && $user->hasPermissionTo(Permission::InvoicingView)
+            && $user->hasPermissionTo(Permission::AccountingView)
+            && $user->hasPermissionTo(Permission::AccountingCreate)
+            && $user->hasPermissionTo(Permission::AccountingEdit);
+    }
+
     public function updatePayment(User $user, Invoice $invoice): bool
     {
         return $invoice->archived_at === null

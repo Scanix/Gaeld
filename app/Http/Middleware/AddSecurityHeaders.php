@@ -67,7 +67,7 @@ class AddSecurityHeaders
                     "img-src 'self' data: blob: https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://*.googletagmanager.com https://hcaptcha.com https://*.hcaptcha.com".$adsImageSources,
                     "font-src 'self' https://fonts.gstatic.com https://fonts.bunny.net",
                     "connect-src 'self' https://api.stripe.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://region1.google-analytics.com https://hcaptcha.com https://*.hcaptcha.com".$adsConnectSources,
-                    "frame-src 'self' https://js.stripe.com https://hooks.stripe.com https://docs.gaeld.ch https://hcaptcha.com https://*.hcaptcha.com".$adsFrameSources,
+                    "frame-src 'self' blob: https://js.stripe.com https://hooks.stripe.com https://docs.gaeld.ch https://hcaptcha.com https://*.hcaptcha.com".$adsFrameSources,
                     "frame-ancestors 'self'",
                 ]),
             );

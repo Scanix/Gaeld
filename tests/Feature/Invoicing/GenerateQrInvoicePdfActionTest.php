@@ -169,6 +169,9 @@ class GenerateQrInvoicePdfActionTest extends TestCase
 
     #[TestWith(['classic'])]
     #[TestWith(['letter'])]
+    #[TestWith(['modern'])]
+    #[TestWith(['airy'])]
+    #[TestWith(['soft'])]
     public function test_footer_gets_real_page_numbers_and_skips_the_qr_payment_page(string $template): void
     {
         $this->org->update(['invoice_pdf_template' => $template]);
@@ -235,7 +238,8 @@ class GenerateQrInvoicePdfActionTest extends TestCase
         $this->assertIsString($paymentPage);
 
         // With a complete debtor address, the emblem is the only raster on the payment page.
-        $this->assertSame(1, preg_match('/q ([\d.]+) 0 0 ([\d.]+) ([\d.]+) ([\d.]+) cm \/(\w+) Do Q/', $paymentPage, $draw));
+        $this->assertSame(1, preg_match_all('/q ([\d.]+) 0 0 ([\d.]+) ([\d.]+) ([\d.]+) cm \/(\w+) Do Q/', $paymentPage, $draws, PREG_SET_ORDER));
+        $draw = $draws[0];
         $mm = 25.4 / 72;
         $this->assertEqualsWithDelta(7, $draw[1] * $mm, 0.001);
         $this->assertEqualsWithDelta(7, $draw[2] * $mm, 0.001);

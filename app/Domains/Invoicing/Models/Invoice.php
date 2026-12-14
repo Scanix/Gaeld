@@ -195,10 +195,15 @@ class Invoice extends Model
         return $this->hasMany(InvoiceLine::class)->orderBy('sort_order')->orderBy('id');
     }
 
-    /** @return HasMany<InvoicePayment, $this> */
+    /**
+     * Active settlements (cancelled accounting offsets are excluded so they
+     * never count towards the amount paid).
+     *
+     * @return HasMany<InvoicePayment, $this>
+     */
     public function payments(): HasMany
     {
-        return $this->hasMany(InvoicePayment::class);
+        return $this->hasMany(InvoicePayment::class)->whereNull('cancelled_at');
     }
 
     /** @return BelongsTo<self, $this> */

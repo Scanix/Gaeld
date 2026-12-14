@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch, nextTick, computed, onMounted } from 'vue'
+import { ref, watch, nextTick, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useForm, usePage, router, Link } from '@inertiajs/vue3'
 import AppLayout from '@/Components/AppLayout.vue'
 import Card from '@/Components/UI/Card.vue'
@@ -7,6 +7,7 @@ import CardHeader from '@/Components/UI/CardHeader.vue'
 import CardTitle from '@/Components/UI/CardTitle.vue'
 import CardDescription from '@/Components/UI/CardDescription.vue'
 import CardContent from '@/Components/UI/CardContent.vue'
+import Alert from '@/Components/UI/Alert.vue'
 import Button from '@/Components/UI/Button.vue'
 import FormInput from '@/Components/UI/FormInput.vue'
 import FormTextarea from '@/Components/UI/FormTextarea.vue'
@@ -151,8 +152,125 @@ const invoiceForm = useForm({
   default_invoice_notes: props.organization.default_invoice_notes || '',
   invoice_show_branding: props.organization.invoice_show_branding ?? true,
   invoice_pdf_template: props.organization.invoice_pdf_template || 'classic',
+  invoice_pdf_layout: { ...defaultPdfLayout(), ...(props.organization.invoice_pdf_layout || {}) },
   phone: props.organization.phone || '',
   website: props.organization.website || '',
+})
+
+/**
+ * Default PDF layout. Values mirror InvoicePdfStyle on the server; `null`
+ * means "template default" (e.g. the sender follows the logo height).
+ */
+function defaultPdfLayout() {
+  return {
+    show_logo: true,
+    show_sender_name: true,
+    show_contact: true,
+    show_references: true,
+    show_header: true,
+    show_footer: true,
+    title_size: 16,
+    address_size: null,
+    text_size: 8,
+    logo_x: 15,
+    logo_y: 15,
+    logo_width: null,
+    sender_x: 15,
+    sender_y: null,
+    recipient_x: 120,
+    recipient_y: 50,
+  }
+}
+
+const pdfVisibilityFields = ['show_logo', 'show_sender_name', 'show_contact', 'show_references', 'show_header', 'show_footer']
+
+/** Numeric layout fields: sizes in pt, positions in mm. Bounds match UpdateInvoiceSettingsRequest. */
+const pdfNumberFields = [
+  { key: 'title_size', min: 12, max: 22 },
+  { key: 'address_size', min: 7, max: 12, optional: true },
+  { key: 'text_size', min: 7, max: 10 },
+  { key: 'logo_x', min: 15, max: 65 },
+  { key: 'logo_y', min: 10, max: 30 },
+  { key: 'logo_width', min: 15, max: 90, optional: true },
+  { key: 'sender_x', min: 15, max: 100 },
+  { key: 'sender_y', min: 15, max: 55, optional: true },
+  { key: 'recipient_x', min: 105, max: 130 },
+  { key: 'recipient_y', min: 40, max: 65 },
+]
+
+const previewUrl = ref(null)
+const previewError = ref('')
+const previewLoading = ref(false)
+const previewOverlaps = ref([])
+
+function resetPdfLayout() {
+  invoiceForm.invoice_pdf_layout = defaultPdfLayout()
+}
+
+/**
+ * Parse the `X-Invoice-Layout-Overlaps` header: JSON pairs of element names
+ * such as [["logo","title"]], translated into readable warnings.
+ */
+function overlapWarnings(header) {
+  try {
+    const pairs = JSON.parse(header || '[]')
+    return Array.isArray(pairs)
+      ? pairs.map(([first, second]) => t('pdf_layout_overlap_pair', {
+        first: t('pdf_layout_element_' + first),
+        second: t('pdf_layout_element_' + second),
+      }))
+      : []
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Render a recent invoice with the unsaved form values. The PDF comes back
+ * as a blob and is shown in an iframe (the CSP allows `blob:` frames for this).
+ * Validation errors (422) are mapped onto the form fields, and overlapping
+ * header elements are listed as warnings above the preview.
+ */
+async function previewInvoice() {
+  previewLoading.value = true
+  previewError.value = ''
+  previewOverlaps.value = []
+  invoiceForm.clearErrors()
+  try {
+    const response = await fetch('/settings/invoice/preview', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content ?? '',
+      },
+      body: JSON.stringify(invoiceForm.data()),
+    })
+    if (response.status === 422) {
+      const data = await response.json()
+      const errors = Object.entries(data.errors || {})
+      for (const [field, messages] of errors) {
+        invoiceForm.setError(field, messages[0])
+      }
+      previewError.value = errors.length ? errors.map(([, messages]) => messages[0]).join(' ') : (data.message || t('pdf_layout_preview_error'))
+      return
+    }
+    if (!response.ok || !response.headers.get('content-type')?.includes('application/pdf')) throw new Error()
+    previewOverlaps.value = overlapWarnings(response.headers.get('X-Invoice-Layout-Overlaps'))
+    const nextUrl = URL.createObjectURL(await response.blob())
+    if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
+    previewUrl.value = nextUrl
+  } catch {
+    previewError.value = t('pdf_layout_preview_error')
+  } finally {
+    previewLoading.value = false
+  }
+}
+
+onBeforeUnmount(() => {
+  if (previewUrl.value) {
+    URL.revokeObjectURL(previewUrl.value)
+  }
 })
 
 function submitInvoice() {
@@ -660,6 +778,35 @@ const businessTypeOptions = [
                 />
                 <p class="mt-1 text-xs text-[hsl(var(--muted-foreground))]">{{ t('settings_invoice_template_help') }}</p>
               </div>
+
+              <fieldset class="space-y-4 rounded-md border border-[hsl(var(--border))] p-4">
+                <legend class="px-1 font-medium">{{ t('pdf_layout_title') }}</legend>
+                <p class="text-sm text-[hsl(var(--muted-foreground))]">{{ t('pdf_layout_help') }}</p>
+                <div class="grid gap-3 sm:grid-cols-2">
+                  <label v-for="key in pdfVisibilityFields" :key="key" class="flex items-center gap-2 text-sm">
+                    <input v-model="invoiceForm.invoice_pdf_layout[key]" type="checkbox">
+                    {{ t('pdf_layout_' + key) }}
+                  </label>
+                </div>
+                <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <label v-for="{ key, min, max, optional } in pdfNumberFields" :key="key" class="space-y-1 text-sm">
+                    <span class="block">{{ t('pdf_layout_' + key) }}</span>
+                    <input v-model.number="invoiceForm.invoice_pdf_layout[key]" type="number" :min="min" :max="max" :required="!optional" :placeholder="t('pdf_layout_default')" class="w-full rounded-md border border-[hsl(var(--input))] bg-transparent px-3 py-2">
+                    <span v-if="invoiceForm.errors['invoice_pdf_layout.' + key]" class="text-red-600">{{ invoiceForm.errors['invoice_pdf_layout.' + key] }}</span>
+                  </label>
+                </div>
+                <div class="flex flex-wrap gap-3">
+                  <Button type="button" :disabled="previewLoading" @click="previewInvoice">{{ t('pdf_layout_preview') }}</Button>
+                  <Button type="button" variant="outline" @click="resetPdfLayout">{{ t('pdf_layout_reset') }}</Button>
+                </div>
+                <p v-if="previewError" role="alert" class="text-sm text-red-600">{{ previewError }}</p>
+                <Alert v-if="previewOverlaps.length" variant="warning" :title="t('pdf_layout_overlap_title')">
+                  <ul class="list-disc pl-5">
+                    <li v-for="warning in previewOverlaps" :key="warning">{{ warning }}</li>
+                  </ul>
+                </Alert>
+                <iframe v-if="previewUrl" :src="previewUrl" :title="t('pdf_layout_preview')" class="h-[700px] w-full rounded border border-[hsl(var(--border))]" />
+              </fieldset>
 
               <div>
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
