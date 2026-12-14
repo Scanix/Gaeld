@@ -515,6 +515,52 @@ class ManagerTest(unittest.TestCase):
             self.installation.restore(self.root / 'missing', self.root / 'missing-key', False)
         self.assertEqual('ready', self.installation.state['status'])
 
+    def test_restore_preview_and_confirmation_are_mutually_exclusive(self):
+        with self.assertRaisesRegex(manager.OperationError, 'Choose either'):
+            self.installation.restore(self.root / 'missing', self.root / 'missing-key', True, preview=True)
+        self.assertEqual('ready', self.installation.state['status'])
+
+    def test_restore_pins_ciphertext_before_validation_or_stopping_writers(self):
+        selected = self.root / 'selected.age'
+        selected.write_bytes(b'wrong recovery point')
+        with patch.object(self.installation, 'verify_backup') as verify, \
+                patch.object(self.installation, 'stop_writers') as stop:
+            with self.assertRaisesRegex(manager.OperationError, 'SHA-256'):
+                self.installation.restore(selected, self.root / 'identity', True, expected_sha256='e' * 64)
+            verify.assert_not_called()
+            stop.assert_not_called()
+        self.assertEqual('ready', self.installation.state['status'])
+
+    def test_restore_verifies_destination_safety_backup_with_its_own_key(self):
+        source = self.root.parent / (self.root.name + '-source.key')
+        target = self.root.parent / (self.root.name + '-target.key')
+        for key in (source, target):
+            key.touch()
+            self.addCleanup(key.unlink, missing_ok=True)
+        self.installation.state['recovery_identity'] = str(target)
+        self.installation.identity_file = source
+        target_recipient = self.installation.state['backup_recipient']
+        self.installation.runner = lambda args, **kwargs: target_recipient if Path(args[-1]) == target.resolve() else 'other'
+        with patch.object(self.installation, 'verify_backup', return_value=({'version': '3.9.0'}, self.root)), \
+                patch.object(manager, 'verify_release', return_value=self.release('3.9.0')), \
+                patch.object(self.installation, 'stop_writers') as stop, \
+                patch.object(self.installation, 'backup_stopped', side_effect=manager.OperationError('test stop')) as backup, \
+                patch.object(self.installation, 'fail_closed'):
+            target.unlink()
+            with self.assertRaisesRegex(manager.OperationError, 'destination recovery identity'):
+                self.installation.restore(self.root / 'backup.age', source, True)
+            stop.assert_not_called()
+            backup.assert_not_called()
+            target.touch()
+            with self.assertRaisesRegex(manager.OperationError, 'test stop'):
+                self.installation.restore(self.root / 'backup.age', source, True)
+            backup.assert_called_once_with(identity=target.resolve())
+            self.installation.state = manager.read_json(self.installation.meta / 'state.json')
+            self.assertTrue(self.installation.state['safety_backup_pending'])
+            with self.assertRaisesRegex(manager.OperationError, 'test stop'):
+                self.installation.restore(self.root / 'backup.age', source, True)
+            self.assertEqual(2, backup.call_count)
+
     def test_local_source_edits_block_updates_without_touching_data(self):
         directory = self.installation.release_dir()
         directory.mkdir(parents=True)
@@ -563,6 +609,20 @@ class ManagerTest(unittest.TestCase):
         self.assertEqual('3.9.0', manifest['version'])
         self.assertEqual(b'PGDMP real fixture', (content / 'database.dump').read_bytes())
         self.assertEqual(b'%PDF preserved original', (content / 'files/invoice.pdf').read_bytes())
+        self.installation.state['status'] = 'ready'
+        with patch.object(manager, 'verify_release', return_value=self.release('3.9.0')) as signed, \
+                patch.object(self.installation, 'stop_writers') as stop:
+            plan = self.installation.restore(Path(backup['path']), identity, False, preview=True,
+                                             expected_sha256=backup['sha256'])
+            signed.assert_called_once()
+            stop.assert_not_called()
+        self.assertEqual(backup['sha256'], plan['recovery_point']['sha256'])
+        self.assertEqual(backup['created_at'], plan['recovery_point']['created_at'])
+        self.assertEqual('test', plan['destination']['database'])
+        self.assertTrue(plan['pre_restore_backup'])
+        self.assertNotIn('APP_KEY', json.dumps(plan))
+        self.assertEqual('ready', self.installation.state['status'])
+        self.assertFalse(list(self.installation.meta.glob('restore-*')))
         tampered = bytearray(Path(backup['path']).read_bytes())
         tampered[-1] ^= 1
         Path(backup['path']).write_bytes(tampered)
