@@ -5,19 +5,26 @@
  * customer default (same currency) → account in the invoice currency → organization default.
  */
 
-function maskedIban(account) {
-  const iban = (account.qr_iban || account.iban || '').replace(/\s+/g, '')
+// Keep the suffix consistent with InvoiceBankAccountResolver::slipFor.
+// Contacts preview the account's own currency. Invoices use the document currency.
+function maskedIban(account, currency) {
+  const regular = (account.iban || '').replace(/\s+/g, '')
+  const qr = (account.qr_iban || '').replace(/\s+/g, '')
+  const swiss = /^(CH|LI)/i
+  const useQr = ['CHF', 'EUR'].includes((currency || account.currency || 'CHF').toUpperCase())
+    && (!regular || swiss.test(regular)) && swiss.test(qr)
+  const iban = useQr ? qr : regular
   return iban ? `…${iban.slice(-4)}` : ''
 }
 
-export function bankAccountLabel(account) {
-  return [account.name, account.currency, maskedIban(account)].filter(Boolean).join(' · ')
+export function bankAccountLabel(account, currency) {
+  return [account.name, account.currency, maskedIban(account, currency)].filter(Boolean).join(' · ')
 }
 
-export function bankAccountOptions(accounts, emptyLabel) {
+export function bankAccountOptions(accounts, emptyLabel, currency) {
   return [
     { value: '', label: emptyLabel },
-    ...accounts.map((account) => ({ value: String(account.id), label: bankAccountLabel(account) })),
+    ...accounts.map((account) => ({ value: String(account.id), label: bankAccountLabel(account, currency) })),
   ]
 }
 
