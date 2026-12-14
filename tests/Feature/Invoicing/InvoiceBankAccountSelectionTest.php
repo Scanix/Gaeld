@@ -5,16 +5,19 @@ namespace Tests\Feature\Invoicing;
 use App\Domains\Accounting\Enums\AccountType;
 use App\Domains\Accounting\Models\Account;
 use App\Domains\Accounting\Models\ExchangeRate;
+use App\Domains\Accounting\Services\IssuedDocumentPreservation;
 use App\Domains\Banking\Models\BankAccount;
 use App\Domains\Contacts\Models\Contact;
 use App\Domains\Invoicing\Actions\GenerateQrInvoicePdfAction;
 use App\Domains\Invoicing\Enums\InvoicePaymentSlip;
 use App\Domains\Invoicing\Enums\InvoicePdfTemplate;
 use App\Domains\Invoicing\Enums\InvoiceStatus;
+use App\Domains\Invoicing\Exceptions\QrBillValidationException;
 use App\Domains\Invoicing\Models\Invoice;
 use App\Domains\Invoicing\Models\InvoiceLine;
 use App\Domains\Invoicing\Services\InvoiceBankAccountResolver;
 use App\Domains\Invoicing\Services\InvoicePdfRenderer;
+use Com\Tecnick\Pdf\Parser\Parser;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -76,7 +79,7 @@ class InvoiceBankAccountSelectionTest extends TestCase
 
     public function test_prefers_an_account_in_the_invoice_currency(): void
     {
-        $invoice = $this->invoice('EUR');
+        $invoice = $this->invoice('EUR', ['status' => InvoiceStatus::Draft]);
 
         // Alphabetical among equally ranked EUR accounts.
         $this->assertTrue($this->resolver()->resolve($invoice)->is($this->swissEurAccount));
@@ -86,8 +89,8 @@ class InvoiceBankAccountSelectionTest extends TestCase
     {
         $this->customer->update(['default_bank_account_id' => $this->eurAccount->id]);
 
-        $eurInvoice = $this->invoice('EUR');
-        $chfInvoice = $this->invoice('CHF');
+        $eurInvoice = $this->invoice('EUR', ['status' => InvoiceStatus::Draft]);
+        $chfInvoice = $this->invoice('CHF', ['status' => InvoiceStatus::Draft]);
 
         $this->assertTrue($this->resolver()->resolve($eurInvoice)->is($this->eurAccount));
         $this->assertTrue($this->resolver()->resolve($chfInvoice)->is($this->chfAccount));
@@ -98,7 +101,8 @@ class InvoiceBankAccountSelectionTest extends TestCase
         $this->eurAccount->update(['is_active' => false]);
         $this->customer->update(['default_bank_account_id' => $this->eurAccount->id]);
 
-        $this->assertTrue($this->resolver()->resolve($this->invoice('EUR'))->is($this->swissEurAccount));
+        $invoice = $this->invoice('EUR', ['status' => InvoiceStatus::Draft]);
+        $this->assertTrue($this->resolver()->resolve($invoice)->is($this->swissEurAccount));
     }
 
     public function test_account_selected_on_the_invoice_wins(): void
@@ -120,6 +124,96 @@ class InvoiceBankAccountSelectionTest extends TestCase
         $invoice->update(['bank_account_id' => $this->chfAccount->id]);
 
         $this->assertSame('CH9300762011623852957', $this->resolver()->paymentIban($invoice->fresh()));
+    }
+
+    public function test_legacy_invoice_qr_iban_survives_new_foreign_customer_and_organization_defaults(): void
+    {
+        $invoice = $this->invoice('EUR', ['qr_iban' => 'CH4431999123000889012'], withLine: true);
+        $this->customer->update(['default_bank_account_id' => $this->eurAccount->id]);
+        $this->chfAccount->update(['is_default_for_invoicing' => false]);
+        $this->eurAccount->update(['is_default_for_invoicing' => true]);
+
+        $props = $this->actAsOrg()->get(route('invoices.show', $invoice))->assertOk()->viewData('page')['props'];
+        $this->assertSame('CH4431999123000889012', $props['paymentIban']);
+        $this->assertSame(InvoicePaymentSlip::SwissQrBill->value, $props['paymentSlip']);
+        $this->assertNull($props['paymentAccount']);
+        $text = $this->downloadPdfText($invoice);
+        $this->assertStringContainsString('CH44 3199 9123 0008 8901 2', $text);
+        $this->assertStringNotContainsString('LT12 3250 0123 4567 8901', $text);
+        $this->assertNull($invoice->refresh()->issued_payment_details);
+    }
+
+    public function test_legacy_invoice_keeps_the_organization_default_instead_of_selecting_a_new_currency_match(): void
+    {
+        $invoice = $this->invoice('EUR', withLine: true);
+        $this->assertSame('CH9300762011623852957', $this->resolver()->paymentIban($invoice));
+        $this->customer->update(['default_bank_account_id' => $this->eurAccount->id]);
+
+        $this->assertStringContainsString('CH93 0076 2011 6238 5295 7', $this->downloadPdfText($invoice));
+        $this->assertNull($invoice->refresh()->issued_payment_details);
+        $this->assertNull($invoice->bank_account_id);
+    }
+
+    public function test_issuing_before_bank_setup_freezes_only_the_first_successful_payment_pdf(): void
+    {
+        $this->createLedgerAccounts();
+        foreach ([$this->eurAccount, $this->swissEurAccount, $this->chfAccount] as $account) {
+            $account->update(['is_active' => false]);
+        }
+        $invoice = $this->invoice('CHF', ['status' => InvoiceStatus::Draft], withLine: true);
+        $this->actAsOrg()->post(route('invoices.finalize', $invoice))->assertSessionHasNoErrors();
+        $this->assertSame(InvoiceStatus::Sent, $invoice->refresh()->status);
+        $this->assertSame('', $invoice->issued_payment_details['iban']);
+        $action = app(GenerateQrInvoicePdfAction::class);
+
+        try {
+            $action->execute($invoice, $this->organization);
+            $this->fail('A payment PDF needs a receiving account.');
+        } catch (QrBillValidationException $exception) {
+            $this->assertSame([__('app.qr_iban_required')], $exception->violations);
+        }
+        $this->assertDatabaseMissing('issued_document_files', ['document_id' => $invoice->id]);
+
+        $this->chfAccount->update(['is_active' => true]);
+        $stale = $invoice->fresh();
+        $action->preview($invoice, $this->organization);
+        $this->assertSame('', $invoice->refresh()->issued_payment_details['iban']);
+        $this->assertStringContainsString('CH93 0076 2011 6238 5295 7', $this->downloadPdfText($invoice));
+        $this->assertSame($this->chfAccount->id, $invoice->refresh()->bank_account_id);
+
+        $this->chfAccount->update(['iban' => 'CH5604835012345678009']);
+        $action->execute($stale, $this->organization);
+        $this->assertSame('CH9300762011623852957', $invoice->refresh()->issued_payment_details['iban']);
+        $this->assertStringContainsString('CH93 0076 2011 6238 5295 7', $this->downloadPdfText($invoice));
+    }
+
+    public function test_failed_preservation_does_not_freeze_new_bank_details(): void
+    {
+        $invoice = $this->invoice('CHF', ['issued_payment_details' => [
+            'slip' => InvoicePaymentSlip::BankTransfer->value, 'iban' => '', 'bic' => null, 'bank_name' => null,
+        ]], withLine: true);
+        $this->mock(IssuedDocumentPreservation::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('store')->once()->andThrow(new \RuntimeException('Storage unavailable'));
+        });
+
+        try {
+            app(GenerateQrInvoicePdfAction::class)->execute($invoice, $this->organization);
+            $this->fail('The failure must propagate to the caller.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('Storage unavailable', $exception->getMessage());
+        }
+
+        $this->assertNull($invoice->refresh()->bank_account_id);
+        $this->assertSame('', $invoice->issued_payment_details['iban']);
+    }
+
+    public function test_draft_preview_uses_the_current_selection_after_reverting_an_issued_invoice(): void
+    {
+        $invoice = $this->invoice('EUR', ['bank_account_id' => $this->eurAccount->id], withLine: true);
+        $invoice->update($this->resolver()->attributesForIssue($invoice));
+        $invoice->update(['status' => InvoiceStatus::Draft, 'bank_account_id' => $this->swissEurAccount->id]);
+        $this->assertStringContainsString('CH56 0483 5012 3456 7800 9', $this->downloadPdfText($invoice));
+        $this->assertSame('LT123250012345678901', $invoice->refresh()->issued_payment_details['iban']);
     }
 
     public function test_swiss_iban_in_an_unsupported_currency_uses_bank_transfer(): void
@@ -261,6 +355,9 @@ class InvoiceBankAccountSelectionTest extends TestCase
 
         $invoice->refresh();
         $this->assertSame(InvoicePaymentSlip::BankTransfer, $this->resolver()->paymentSlip($invoice));
+        $props = $this->actAsOrg()->get(route('invoices.show', $invoice))->assertOk()->viewData('page')['props'];
+        $this->assertSame('Revolut Bank UAB', $props['paymentAccount']['bank_name']);
+        $this->assertSame('LT123250012345678901', $props['paymentIban']);
         $text = $this->downloadPdfText($invoice);
         foreach (['LT12 3250 0123 4567 8901', 'REVOLT21', 'Revolut Bank UAB'] as $originalDetail) {
             $this->assertStringContainsString($originalDetail, $text);
@@ -369,15 +466,14 @@ class InvoiceBankAccountSelectionTest extends TestCase
         $pdf = (string) $response->getContent();
         $this->assertStringStartsWith('%PDF-', $pdf);
 
-        preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s', $pdf, $streams);
+        [, $objects] = (new Parser)->parse($pdf);
         $text = '';
-        foreach ($streams[1] as $stream) {
-            $content = @gzuncompress($stream);
-            if ($content === false) {
-                continue;
+        foreach ($objects as $object) {
+            foreach ($object as $token) {
+                if ($token[0] === 'stream' && preg_match_all('/\(([^()]*)\) Tj/', $token[3][0], $cells)) {
+                    $text .= implode(' ', $cells[1]).' ';
+                }
             }
-            preg_match_all('/\((.*?)(?<!\\\\)\)\s*Tj/s', $content, $strings);
-            $text .= implode(' ', $strings[1]).' ';
         }
 
         return $text;
