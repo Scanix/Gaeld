@@ -18,6 +18,7 @@ use App\Domains\Invoicing\Models\InvoicePayment;
 use App\Domains\Invoicing\Notifications\InvoicePaymentRecordedNotification;
 use App\Domains\Invoicing\Requests\RecordPaymentRequest;
 use App\Domains\Invoicing\Requests\UpdatePaymentDateRequest;
+use App\Domains\Invoicing\Services\InvoiceCompensationService;
 use App\Domains\Organizations\Enums\Permission;
 use App\Http\Controllers\Concerns\HandlesFlashErrorResponses;
 use App\Http\Controllers\Controller;
@@ -100,7 +101,21 @@ class InvoiceLifecycleController extends Controller
         Notification::send($recipients, new InvoicePaymentRecordedNotification($invoice));
 
         return redirect()->route('invoices.show', $invoice)
-            ->with('success', __('app.payment_recorded'));
+            ->with('success', $dto->paymentMethod->isCompensation() ? __('app.compensation_recorded') : __('app.payment_recorded'));
+    }
+
+    public function cancelCompensation(Invoice $invoice, InvoicePayment $payment, InvoiceCompensationService $compensations): RedirectResponse
+    {
+        $this->authorize('updatePayment', $invoice);
+
+        try {
+            $compensations->cancel($invoice, $payment);
+        } catch (InvalidPaymentException $e) {
+            return $this->backWithError($e);
+        }
+
+        return redirect()->route('invoices.show', $invoice)
+            ->with('success', __('app.compensation_cancelled'));
     }
 
     public function updatePaymentDate(
