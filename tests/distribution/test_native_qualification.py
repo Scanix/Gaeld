@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 import sys
 import tempfile
@@ -8,11 +9,26 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/distribution"))
 from docker_platform import inspect_image, platform_options, supports_platform
 from qualification_bundle import IMAGES, build_inventory
-from qualify_native import BASELINES, HOSTS, collect, matrix
+from qualify_native import BASELINES, HOSTS, POSTGRES_SECURITY_PACKAGES, collect, matrix, verify_postgres_image
 from verify_adoption_receipt import CHECKS
 
 
 class NativeQualificationTest(unittest.TestCase):
+    def test_postgres_package_pins_match_both_native_receipts(self):
+        recipe = Path(__file__).resolve().parents[2] / "docker/production/postgres.Dockerfile"
+        pins = re.findall(r"'([a-z0-9-]+)=([^']+)'", recipe.read_text())
+        self.assertEqual(len(pins), len(POSTGRES_SECURITY_PACKAGES))
+        self.assertEqual(dict(pins), POSTGRES_SECURITY_PACKAGES)
+        for arch in HOSTS:
+            for name, previous in (("libc6", "2.36-9+deb12u14"), ("util-linux", "2.38.1-5+deb12u3"),
+                                   ("libzstd1", "1.5.4+dfsg2-5")):
+                with self.subTest(arch=arch, name=name):
+                    old = {**POSTGRES_SECURITY_PACKAGES, name: previous}
+                    output = "\n".join(f"{key} {value}" for key, value in old.items())
+                    with patch("qualify_native.output", side_effect=["upstream", "upstream", output]):
+                        with self.assertRaisesRegex(ValueError, "Bookworm security packages"):
+                            verify_postgres_image("candidate", arch)
+
     def test_old_cli_uses_the_verified_native_image_without_platform_flags(self):
         local = {"Os": "linux", "Architecture": "arm64", "Id": "sha256:" + "c" * 64}
         def output(args, text):
