@@ -36,10 +36,13 @@ use App\Domains\Invoicing\Services\InvoiceCompensationService;
 use App\Domains\Organizations\Enums\Permission;
 use App\Domains\Organizations\Models\Organization;
 use App\Domains\Organizations\Services\CurrentOrganization;
+use App\Domains\Organizations\Services\OrganizationExportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia;
 use Tests\TestCase;
 use Tests\Traits\WithAuthenticatedOrganization;
+use ZipArchive;
 
 class InvoiceCompensationTest extends TestCase
 {
@@ -418,6 +421,40 @@ class InvoiceCompensationTest extends TestCase
         $this->assertSame(InvoiceStatus::Overdue, $invoice->status);
         $this->assertSame('600.00', $invoice->amountDue());
         $this->assertSame([], app(InvoiceCompensationService::class)->candidates($invoice));
+    }
+
+    public function test_payment_csv_distinguishes_cancelled_offsets_and_preserves_the_original_and_reversal(): void
+    {
+        Storage::fake('local');
+        $invoice = $this->createSentInvoice();
+        $cancelled = $this->recordOffset($invoice, '200.00', counterAccountId: $this->advertising->id);
+        app(InvoiceCompensationService::class)->cancel($invoice, $cancelled);
+        $cancelled->refresh();
+        $line = $this->receivableLine($this->postExistingOffset('EXPORT-INV-2026-001', '200.00'));
+        $active = $this->recordOffset($invoice->fresh(), '200.00', transactionLineId: $line->id);
+
+        $path = app(OrganizationExportService::class)->generate($this->organization->id);
+        $zip = new ZipArchive;
+        $this->assertTrue($zip->open($path));
+        $csv = $zip->getFromName('invoice_payments.csv');
+        $zip->close();
+        $this->assertIsString($csv);
+        $lines = explode("\n", trim(substr($csv, 3)));
+        $headers = str_getcsv(array_shift($lines), ';', '"', '\\');
+        $this->assertCount(2, $lines);
+        $rows = [];
+        foreach ($lines as $row) {
+            $values = array_combine($headers, str_getcsv($row, ';', '"', '\\'));
+            $rows[$values['ID']] = $values;
+        }
+
+        $this->assertSame((string) $cancelled->cancelled_at, $rows[$cancelled->id]['Cancelled At']);
+        $this->assertSame($cancelled->journal_entry_id, $rows[$cancelled->id]['Journal Entry ID']);
+        $this->assertNotNull($cancelled->cancellation_journal_entry_id);
+        $this->assertSame($cancelled->cancellation_journal_entry_id, $rows[$cancelled->id]['Cancellation Journal Entry ID']);
+        $this->assertSame('', $rows[$active->id]['Cancelled At']);
+        $this->assertSame('', $rows[$active->id]['Cancellation Journal Entry ID']);
+        $this->assertSame((string) $line->id, $rows[$active->id]['Matched Transaction Line ID']);
     }
 
     public function test_cancellation_is_limited_to_active_offsets_of_the_invoice(): void
