@@ -89,8 +89,13 @@ final class ArchiveSnapshotService
             unset($snapshot['journal_entry_attachments']);
         }
 
-        // Older snapshots did not contain unused fields from the invoice bank-account migration.
-        foreach (['invoices' => ['bank_account_id', 'issued_payment_details'], 'contacts' => ['default_bank_account_id']] as $dataset => $columns) {
+        // Keep historical hashes stable when optional receiving account and offset fields are unused.
+        $optionalColumns = [
+            'invoices' => ['bank_account_id', 'issued_payment_details'],
+            'contacts' => ['default_bank_account_id'],
+            'invoice_payments' => ['matched_transaction_line_id', 'cancelled_at', 'cancellation_journal_entry_id'],
+        ];
+        foreach ($optionalColumns as $dataset => $columns) {
             foreach ($snapshot[$dataset] as $index => $row) {
                 foreach ($columns as $column) {
                     if (($row[$column] ?? null) === null) {
