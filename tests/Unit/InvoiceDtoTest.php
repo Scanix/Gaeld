@@ -105,6 +105,10 @@ class InvoiceDtoTest extends TestCase
             'payment_method' => 'cash',
             'reference' => 'PAY-002',
             'bank_account_code' => '1020',
+            'compensation_mode' => null,
+            'transaction_line_id' => null,
+            'counter_account_id' => null,
+            'description' => null,
         ], $dto->toArray());
     }
 
