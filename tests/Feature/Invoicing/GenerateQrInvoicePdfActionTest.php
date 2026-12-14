@@ -169,6 +169,9 @@ class GenerateQrInvoicePdfActionTest extends TestCase
 
     #[TestWith(['classic'])]
     #[TestWith(['letter'])]
+    #[TestWith(['modern'])]
+    #[TestWith(['airy'])]
+    #[TestWith(['soft'])]
     public function test_footer_gets_real_page_numbers_and_skips_the_qr_payment_page(string $template): void
     {
         $this->org->update(['invoice_pdf_template' => $template]);
