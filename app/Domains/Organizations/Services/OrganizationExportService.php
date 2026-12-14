@@ -108,9 +108,13 @@ class OrganizationExportService
         $payments = InvoicePayment::where('organization_id', $org->id)->get();
         $zip->addFromString('invoice_payments.json', $this->toJson($payments->toArray()));
         $zip->addFromString('invoice_payments.csv', $this->toCsv(
-            ['ID', 'Invoice ID', 'Amount', 'Payment Date', 'Payment Method', 'Reference', 'Created At'],
+            [
+                'ID', 'Invoice ID', 'Amount', 'Payment Date', 'Payment Method', 'Reference', 'Created At',
+                'Journal Entry ID', 'Matched Transaction Line ID', 'Cancelled At', 'Cancellation Journal Entry ID',
+            ],
             $payments->map(fn (InvoicePayment $p): array => [
                 $p->id, $p->invoice_id, $p->amount, (string) $p->payment_date, $p->payment_method->value, $p->reference, (string) $p->created_at,
+                $p->journal_entry_id, $p->matched_transaction_line_id, (string) $p->cancelled_at, $p->cancellation_journal_entry_id,
             ])->toArray(),
         ));
 

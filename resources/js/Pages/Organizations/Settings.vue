@@ -22,6 +22,7 @@ import { Upload, Trash2, Plus } from 'lucide-vue-next'
 const props = defineProps({
   organization: Object,
   hasLogo: Boolean,
+  canPreviewInvoice: Boolean,
   expenseCategories: { type: Array, default: () => [] },
   expenseAccounts: { type: Array, default: () => [] },
   catalogItems: { type: Array, default: () => [] },
@@ -796,7 +797,7 @@ const businessTypeOptions = [
                   </label>
                 </div>
                 <div class="flex flex-wrap gap-3">
-                  <Button type="button" :disabled="previewLoading" @click="previewInvoice">{{ t('pdf_layout_preview') }}</Button>
+                  <Button v-if="canPreviewInvoice" type="button" :disabled="previewLoading" @click="previewInvoice">{{ t('pdf_layout_preview') }}</Button>
                   <Button type="button" variant="outline" @click="resetPdfLayout">{{ t('pdf_layout_reset') }}</Button>
                 </div>
                 <p v-if="previewError" role="alert" class="text-sm text-red-600">{{ previewError }}</p>

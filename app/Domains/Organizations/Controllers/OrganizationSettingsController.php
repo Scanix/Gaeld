@@ -38,6 +38,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -72,6 +73,7 @@ class OrganizationSettingsController extends Controller
             'vatRates' => VatRateQuery::active(),
             'modules' => OrganizationModule::values(),
             'modulePresets' => OrganizationModule::presets(),
+            'canPreviewInvoice' => Gate::allows('viewAny', Invoice::class),
             'invoicePdfTemplates' => InvoicePdfTemplate::options(),
             'pendingFiscalYearChange' => FiscalYearChangeRequest::query()
                 ->whereIn('status', ['pending', 'approved'])

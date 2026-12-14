@@ -7,6 +7,7 @@ import FormSelect from '@/Components/UI/FormSelect.vue'
 import SearchableSelect from '@/Components/UI/SearchableSelect.vue'
 import { useTranslations } from '@/lib/useTranslations'
 import { useFormatters } from '@/lib/useFormatters'
+import { invoiceAmounts } from '@/lib/invoiceAmounts'
 import { invoiceUnitOptions } from '@/lib/invoiceUnits'
 import { Plus, Trash2, ArrowUp, ArrowDown, Copy } from 'lucide-vue-next'
 
