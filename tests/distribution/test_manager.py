@@ -12,6 +12,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from age_fixture import generate_age_identity
+
 MODULE = Path(__file__).resolve().parents[2] / 'scripts/distribution/manage.py'
 spec = importlib.util.spec_from_file_location('manager', MODULE)
 manager = importlib.util.module_from_spec(spec)
@@ -544,11 +546,17 @@ class ManagerTest(unittest.TestCase):
         self.assertEqual('restore-failed', self.installation.state['status'])
         self.assertEqual(before, (self.installation.shared / '.env').read_bytes())
 
+    def test_backup_rejects_non_x25519_recipients_before_writing_files(self):
+        self.installation.state.update(status='stopped', backup_recipient='age1pq1' + 'a' * 1900)
+        with self.assertRaisesRegex(manager.OperationError, 'X25519'):
+            self.installation.backup_stopped()
+        self.assertFalse((self.root / 'backups').exists())
+
     @unittest.skipUnless(shutil.which('age') and shutil.which('age-keygen'), 'age is required for real encryption round-trip')
     def test_real_encrypted_backup_restores_manifest_database_and_documents(self):
         identity = self.root.parent / (self.root.name + '-recovery.agekey')
         self.addCleanup(lambda: identity.unlink(missing_ok=True))
-        subprocess.run(['age-keygen', '-o', str(identity)], check=True, capture_output=True)
+        generate_age_identity(identity)
         recipient = subprocess.run(['age-keygen', '-y', str(identity)], check=True, capture_output=True, text=True).stdout.strip()
         self.installation.state.update(status='stopped', backup_recipient=recipient)
         self.installation.identity_file = identity

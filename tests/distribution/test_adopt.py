@@ -9,6 +9,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from age_fixture import generate_age_identity
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts/distribution'))
 import adopt
 import manage
@@ -162,7 +164,7 @@ class SailAdoptionTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which('age') and shutil.which('age-keygen'), 'Real age tools required')
     def test_adoption_uses_verified_encrypted_backup_new_volumes_and_original_key(self):
         identity = self.root / 'identity.txt'
-        manage.run(['age-keygen', '-o', str(identity)])
+        generate_age_identity(identity)
         recipient = manage.run(['age-keygen', '-y', str(identity)], capture=True).strip()
         public = self.root / 'release.pub'
         public.write_text('fixture trust key')
@@ -188,7 +190,7 @@ class SailAdoptionTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which('age') and shutil.which('age-keygen'), 'Real age tools required')
     def test_migration_failure_leaves_both_copies_stopped_and_preserves_recovery_backup(self):
         identity = self.root / 'identity.txt'
-        manage.run(['age-keygen', '-o', str(identity)])
+        generate_age_identity(identity)
         recipient = manage.run(['age-keygen', '-y', str(identity)], capture=True).strip()
         public = self.root / 'release.pub'
         public.write_text('fixture trust key')
@@ -218,7 +220,7 @@ class SailAdoptionTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which('age') and shutil.which('age-keygen'), 'Real age tools required')
     def test_retry_after_possible_new_writes_requires_explicit_reconciliation_confirmation(self):
         identity = self.root / 'identity.txt'
-        manage.run(['age-keygen', '-o', str(identity)])
+        generate_age_identity(identity)
         recipient = manage.run(['age-keygen', '-y', str(identity)], capture=True).strip()
         public = self.root / 'release.pub'
         public.write_text('fixture trust key')
