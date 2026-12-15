@@ -2178,6 +2178,8 @@ return [
     'contact_type_individual' => 'Einzelperson',
     'contact_type_organization' => 'Organisation',
     'camt_format_csv' => 'CSV',
+    'camt_account_mismatch' => 'Die Datei enthält einen Auszug für ein anderes Bankkonto. Importieren Sie nur Auszüge für das ausgewählte Konto.',
+    'camt_receipt_account_mismatch' => 'Dieser Import wurde für ein anderes Bankkonto erfasst. Prüfen Sie das ausgewählte Konto.',
     'camt_format_camt053' => 'CAMT.053',
     'camt_format_camt054' => 'CAMT.054',
     'camt_format_mt940' => 'MT940',
