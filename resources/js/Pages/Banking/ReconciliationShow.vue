@@ -335,11 +335,14 @@ const justificationMissingCount = computed(() => (transactionsSafe.value?.data ?
   <AppLayout :title="`${t('reconciliation')} — ${bankAccountSafe.name}`">
     <PageHeader>
       <template #start>
-        <div class="flex items-center gap-3">
+        <div class="flex flex-wrap items-center gap-3">
           <Button as="a" href="/reconciliation" variant="outline" size="sm">← {{ t('back') }}</Button>
           <h2 class="text-xl font-semibold">{{ bankAccountSafe.name }}</h2>
           <Badge v-if="bankAccountSafe.is_mixed_use" variant="outline">{{ t('mixed') }}</Badge>
-          <Badge variant="secondary">{{ formatCurrency(bankAccountSafe.balance, bankAccountSafe.currency) }}</Badge>
+          <Badge variant="secondary" class="gap-1.5">
+            <span v-if="bankAccountSafe.ledger_account && bankAccountSafe.derived_balance != null">{{ t('ledger_balance') }}</span>
+            {{ formatCurrency(bankAccountSafe.derived_balance ?? bankAccountSafe.balance, bankAccountSafe.currency) }}
+          </Badge>
         </div>
       </template>
       <div class="flex items-center gap-2">

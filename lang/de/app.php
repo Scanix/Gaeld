@@ -509,6 +509,7 @@ return [
     'ledger_movements_help' => 'Buchungen auf dieses Konto aus Rechnungszahlungen, Spesen und manuellen Buchungen – sichtbar, bevor Bankauszüge importiert werden.',
     'no_ledger_movements' => 'Noch keine buchhalterischen Bewegungen.',
     'derived_from_ledger' => 'Berechnet aus dem verknüpften Hauptbuchkonto.',
+    'ledger_balance' => 'Hauptbuchsaldo',
     'bank_account' => 'Bankkonto',
     'select_bank_account' => 'Bankkonto auswählen',
     'record_transaction' => 'Transaktion erfassen',

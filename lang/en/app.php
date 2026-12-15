@@ -507,6 +507,7 @@ return [
     'ledger_movements_help' => 'Postings to this account from invoice payments, expenses, and manual journal entries — shown so activity is visible even before bank statements are imported.',
     'no_ledger_movements' => 'No ledger movements yet.',
     'derived_from_ledger' => 'Calculated from the linked GL account.',
+    'ledger_balance' => 'General ledger balance',
     'bank_account' => 'Bank Account',
     'select_bank_account' => 'Select bank account',
     'record_transaction' => 'Record Transaction',
