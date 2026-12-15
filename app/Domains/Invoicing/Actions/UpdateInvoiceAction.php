@@ -19,7 +19,7 @@ class UpdateInvoiceAction
 
     public function execute(Invoice $invoice, UpdateInvoiceData $data, bool $syncLines = true): Invoice
     {
-        if ($data->commercialReferences === []) {
+        if ($data->commercialReferences === [] && (! $syncLines || ! $invoice->exists)) {
             return $this->updateDraft($invoice, $data, $syncLines);
         }
 

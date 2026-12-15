@@ -9,7 +9,6 @@ use App\Domains\Contacts\DTOs\UpdateContactData;
 use App\Domains\Contacts\Models\Contact;
 use App\Domains\Contacts\Queries\ContactQuery;
 use App\Domains\Contacts\Requests\StoreContactRequest;
-use App\Domains\Contacts\Validation\ContactValidationRules;
 use App\Domains\Organizations\Services\CurrentOrganization;
 use App\Http\Controllers\Concerns\HandlesCrudOperations;
 use App\Http\Controllers\Concerns\HandlesFlashErrorResponses;
@@ -44,7 +43,7 @@ class ContactController extends Controller
     protected function createFormProps(): array
     {
         $props = ['invoicingBankAccounts' => BankAccountQuery::forInvoicing()];
-        if (ContactValidationRules::canAssignCostCenter()) {
+        if (CostCenterAssignment::visible()) {
             $props['costCenters'] = CostCenterAssignment::options(app(CurrentOrganization::class)->id());
         }
 

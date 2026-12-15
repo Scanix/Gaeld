@@ -2,6 +2,7 @@
 
 namespace App\Domains\Api\Resources;
 
+use App\Domains\Accounting\Support\CostCenterAssignment;
 use App\Domains\Invoicing\Models\InvoiceLine;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -23,6 +24,10 @@ class InvoiceLineResource extends JsonResource
             'unit' => $this->unit?->value,
             'amount' => $this->amount,
             'vat_rate_id' => $this->vatRate?->uuid,
+            'cost_center_id' => $this->when(
+                $this->cost_center_id !== null && CostCenterAssignment::visible(),
+                (string) $this->cost_center_id,
+            ),
             'vat_amount' => $this->vat_amount,
             'sort_order' => $this->sort_order,
         ];

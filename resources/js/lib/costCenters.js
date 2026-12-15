@@ -3,7 +3,7 @@ export function costCenterLabel(center, id = null) {
   return id == null ? '—' : `#${id}`
 }
 
-export function costCenterOptions(centers, t, selected, previous) {
+export function costCenterOptions(centers, t, selected, previous, emptyLabel = t('none')) {
   const options = centers.map(center => ({
     value: String(center.id),
     label: costCenterLabel(center),
@@ -16,7 +16,7 @@ export function costCenterOptions(centers, t, selected, previous) {
     options.unshift({ value, label: `${costCenterLabel(original, value)} (${t('inactive')})`, disabled: true })
   }
 
-  return [{ value: '', label: t('none') }, ...options]
+  return [{ value: '', label: emptyLabel }, ...options]
 }
 
 export function contactCostCenterData(data, centers, originalId = null) {
@@ -43,6 +43,31 @@ export function journalEntryData(data, centers) {
       centers ? { ...line, cost_center_id: cost_center_id || null } : line
     ),
   }
+}
+
+export function canAssignInvoiceCostCenter(line) {
+  return line.type === 'item' || line.type === 'discount'
+}
+
+export function invoiceCostCenterData(data, centers) {
+  return {
+    ...data,
+    lines: data.lines.map(({ cost_center_id, ...line }) =>
+      centers && canAssignInvoiceCostCenter(line)
+        ? { ...line, cost_center_id: cost_center_id || null }
+        : line
+    ),
+  }
+}
+
+export function duplicateInvoiceLine(line, centers) {
+  const copy = { ...line }
+  // An inactive assignment may be kept only on the original draft line.
+  delete copy.id
+  if (copy.cost_center_id && !centers?.some(center => String(center.id) === String(copy.cost_center_id))) {
+    copy.cost_center_id = ''
+  }
+  return copy
 }
 
 export function analyticalFilters({ from, to, cost_center_id }) {

@@ -4,6 +4,7 @@ namespace Tests\Feature\Accounting;
 
 use App\Domains\Accounting\Models\CostCenter;
 use App\Domains\Accounting\Support\CostCenterAssignment;
+use App\Domains\Invoicing\Models\Invoice;
 use App\Domains\Organizations\Services\CurrentOrganization;
 use Illuminate\Support\Facades\Validator;
 use Inertia\Testing\AssertableInertia;
@@ -61,6 +62,23 @@ class CostCenterAssignmentTest extends SecurityTestCase
             $this->getJson($path.'?cost_center_id=0')->assertUnprocessable();
             $this->getJson($path.'?cost_center_id[]=1')->assertUnprocessable();
             $this->getJson($path.'?from=2026-01-02&to=2026-01-01')->assertUnprocessable();
+        }
+    }
+
+    public function test_referenced_centres_cannot_be_deleted_even_after_archiving_the_invoice(): void
+    {
+        $invoice = Invoice::factory()->for($this->orgA)->create(['customer_id' => null]);
+        $assignment = CostCenter::create(['code' => 'USE', 'name' => 'Services']);
+        $issued = CostCenter::create(['code' => 'OLD', 'name' => 'Issued']);
+        $line = $invoice->lines()->create([
+            'description' => 'Service', 'quantity' => 1, 'unit_price' => 50, 'amount' => 50,
+            'cost_center_id' => $assignment->id,
+        ]);
+        $line->forceFill(['issued_cost_center_id' => $issued->id])->save();
+        $invoice->delete();
+        foreach ([$assignment, $issued] as $center) {
+            $this->delete('/accounting/cost-centers/'.$center->id)->assertSessionHasErrors('cost_center');
+            $this->assertModelExists($center);
         }
     }
 }

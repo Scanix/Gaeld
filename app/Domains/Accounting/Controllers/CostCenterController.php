@@ -9,6 +9,7 @@ use App\Domains\Accounting\Requests\AnalyticalReportRequest;
 use App\Domains\Accounting\Requests\StoreCostCenterRequest;
 use App\Domains\Accounting\Requests\UpdateCostCenterRequest;
 use App\Domains\Accounting\Support\AccountDisplayName;
+use App\Domains\Invoicing\Models\InvoiceLine;
 use App\Domains\Organizations\Services\CurrentOrganization;
 use App\Domains\Reporting\Services\ExportReportService;
 use App\Http\Controllers\Controller;
@@ -78,21 +79,29 @@ class CostCenterController extends Controller
     {
         $this->authorize('delete', $costCenter);
 
-        if ($costCenter->children()->exists()) {
-            return back()->withErrors(['cost_center' => __('app.cannot_delete_with_children')]);
-        }
+        return DB::transaction(function () use ($costCenter) {
+            $center = CostCenter::query()->lockForUpdate()->findOrFail($costCenter->id);
+            if ($center->children()->exists()) {
+                return back()->withErrors(['cost_center' => __('app.cannot_delete_with_children')]);
+            }
 
-        $used = TransactionLine::query()
-            ->where('cost_center_id', (string) $costCenter->id)
-            ->exists();
+            $used = TransactionLine::query()
+                ->where('cost_center_id', (string) $center->id)
+                ->exists();
+            $onInvoice = InvoiceLine::query()
+                ->whereHas('invoice', fn ($invoice) => $invoice->withTrashed()->where('organization_id', $center->organization_id))
+                ->where(fn ($line) => $line->where('cost_center_id', $center->id)
+                    ->orWhere('issued_cost_center_id', $center->id))
+                ->exists();
 
-        if ($used) {
-            return back()->withErrors(['cost_center' => __('app.cannot_delete_used_cost_center')]);
-        }
+            if ($used || $onInvoice) {
+                return back()->withErrors(['cost_center' => __('app.cannot_delete_used_cost_center')]);
+            }
 
-        $costCenter->delete();
+            $center->delete();
 
-        return back()->with('success', __('app.deleted'));
+            return back()->with('success', __('app.deleted'));
+        });
     }
 
     public function analyticalReport(AnalyticalReportRequest $request, CurrentOrganization $currentOrg): Response

@@ -2,14 +2,25 @@
 
 namespace App\Domains\Accounting\Support;
 
+use App\Domains\Accounting\Models\Account;
 use App\Domains\Accounting\Models\CostCenter;
 use App\Domains\Organizations\Models\Organization;
 use App\Domains\Organizations\Services\CurrentOrganization;
 use App\Support\FeatureFlag;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 final class CostCenterAssignment
 {
+    public static function visible(?string $organizationId = null): bool
+    {
+        $current = app(CurrentOrganization::class);
+
+        return $current->isBound()
+            && self::enabled($organizationId ?? $current->id())
+            && Gate::allows('viewAny', Account::class);
+    }
+
     public static function enabled(string $organizationId): bool
     {
         if (FeatureFlag::disabled('analytical')) {

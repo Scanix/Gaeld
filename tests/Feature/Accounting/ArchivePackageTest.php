@@ -173,6 +173,37 @@ class ArchivePackageTest extends TestCase
         $this->assertTrue($service->verify($original)['valid']);
     }
 
+    public function test_optional_invoice_line_centers_preserve_unassigned_archive_bytes_until_an_assignment_is_recorded(): void
+    {
+        $center = CostCenter::create(['code' => 'A', 'name' => 'Members']);
+        $invoice = Invoice::factory()->for($this->org)->create([
+            'customer_id' => null, 'issue_date' => '2026-08-01', 'subtotal' => '25.00', 'total' => '25.00',
+        ]);
+        $line = $invoice->lines()->create(['type' => 'item', 'quantity' => 1, 'unit_price' => 25, 'amount' => '25.00', 'description' => 'Membership']);
+        $service = app(ArchivePackageService::class);
+        $migration = require database_path('migrations/2026_12_15_000616_add_cost_center_ids_to_invoice_lines_table.php');
+        $migration->down();
+        try {
+            $old = $service->prepare($service->request($this->org, $this->year));
+            $original = Storage::disk('local')->get($old->package_path.'/data/snapshot.json');
+            $this->assertNotNull($original);
+        } finally {
+            $migration->up();
+        }
+
+        $unchanged = $service->request($this->org, $this->year);
+        $this->assertSame($old->id, $unchanged->id);
+        $this->assertSame($old->snapshot_sha256, $unchanged->snapshot_sha256);
+        $line->forceFill(['cost_center_id' => $center->id, 'issued_cost_center_id' => $center->id])->save();
+        $current = $service->prepare($service->request($this->org, $this->year));
+        $this->assertSame($old->version + 1, $current->version);
+        $this->assertSame((string) $center->id, $current->snapshot['invoice_lines'][0]['cost_center_id']);
+        $this->assertSame((string) $center->id, $current->snapshot['invoice_lines'][0]['issued_cost_center_id']);
+        $this->assertSame($original, Storage::disk('local')->get($old->package_path.'/data/snapshot.json'));
+        $this->assertTrue($service->verify($old)['valid']);
+        $this->assertTrue($service->verify($current)['valid']);
+    }
+
     public function test_offset_migration_preserves_unchanged_payments_and_archives_cancelled_offsets(): void
     {
         $invoice = Invoice::factory()->for($this->organization)->create([

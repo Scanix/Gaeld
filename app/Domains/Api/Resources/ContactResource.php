@@ -2,8 +2,8 @@
 
 namespace App\Domains\Api\Resources;
 
+use App\Domains\Accounting\Support\CostCenterAssignment;
 use App\Domains\Contacts\Models\Contact;
-use App\Domains\Contacts\Validation\ContactValidationRules;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -35,7 +35,7 @@ class ContactResource extends JsonResource
             'default_cost_center_id' => $this->when(
                 $this->default_cost_center_id !== null
                     && $request->routeIs('api.contacts.*', 'api.customers.*')
-                    && ContactValidationRules::canAssignCostCenter(),
+                    && CostCenterAssignment::visible(),
                 (string) $this->default_cost_center_id,
             ),
             'contact_persons' => ContactPersonResource::collection($this->whenLoaded('contactPersons')),

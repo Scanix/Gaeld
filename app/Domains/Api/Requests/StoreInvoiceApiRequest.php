@@ -7,6 +7,7 @@ use App\Domains\Contacts\Models\Contact;
 use App\Domains\Invoicing\Enums\InvoiceLineUnit;
 use App\Domains\Invoicing\Enums\InvoiceTaxTreatment;
 use App\Domains\Invoicing\Models\Invoice;
+use App\Domains\Invoicing\Support\InvoiceLineCostCenters;
 use App\Domains\Organizations\Services\CurrentOrganization;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -69,6 +70,7 @@ class StoreInvoiceApiRequest extends FormRequest
             'purchase_order_reference' => ['nullable', 'string', 'max:120'],
             'delivery_reference' => ['nullable', 'string', 'max:120'],
             'lines' => 'required|array|min:1|max:500',
+            ...InvoiceLineCostCenters::rules((string) $orgId, upsert: $this->routeIs('api.invoices.upsert')),
             'lines.*.description' => 'required|string',
             'lines.*.quantity' => 'required|numeric|min:0.01',
             'lines.*.unit_price' => 'required|numeric|min:0',

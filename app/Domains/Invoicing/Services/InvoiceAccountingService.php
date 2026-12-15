@@ -6,13 +6,11 @@ use App\Domains\Accounting\Constants\AccountCode;
 use App\Domains\Accounting\DTOs\JournalEntryData;
 use App\Domains\Accounting\DTOs\JournalLineData;
 use App\Domains\Accounting\Enums\VatEntryType;
-use App\Domains\Accounting\Models\TransactionLine;
 use App\Domains\Accounting\Models\VatEntry;
 use App\Domains\Accounting\Services\CurrencyConversionService;
 use App\Domains\Accounting\Services\LedgerQueryService;
 use App\Domains\Accounting\Services\LedgerService;
 use App\Domains\Accounting\Services\VatPeriodLockService;
-use App\Domains\Accounting\Support\CostCenterAssignment;
 use App\Domains\Api\Enums\WebhookEvent;
 use App\Domains\Api\Services\WebhookService;
 use App\Domains\Invoicing\DTOs\RecordPaymentData;
@@ -45,6 +43,7 @@ class InvoiceAccountingService
         private InvoiceBankAccountResolver $bankAccountResolver,
         private SwissQrInvoiceService $qrService,
         private InvoiceCompensationService $compensations,
+        private InvoiceCostCenterResolver $costCenters,
     ) {}
 
     /**
@@ -52,7 +51,7 @@ class InvoiceAccountingService
      *
      * Accounting effect (multi-VAT aware):
      *   Debit  1100 Accounts Receivable  (invoice total incl. VAT)
-     *   Credit 3000 Revenue from Services (net amount per VAT group)
+     *   Credit 3000 Revenue from Services (net per VAT rate and cost center)
      *   Credit 2200 VAT Output Tax        (VAT amount per VAT group)
      *
      * For credit notes, debit/credit are reversed:
@@ -88,34 +87,41 @@ class InvoiceAccountingService
 
             $ar = $this->ledgerQuery->resolveAccount($orgId, AccountCode::ACCOUNTS_RECEIVABLE);
             $revenue = $this->ledgerQuery->resolveAccount($orgId, AccountCode::REVENUE);
-            $costCenterId = $this->revenueCostCenter($invoice, $revenue->id);
+            $this->costCenters->snapshot($invoice, $revenue->id);
 
             $lines = [];
 
-            // Group invoice lines by VAT rate to create separate revenue + VAT entries.
-            // The receivable is the sum of those converted lines so rounding cannot
-            // leave the entry unbalanced.
+            $vatEntries = [];
             $groupedByVat = $invoice->lines->groupBy(fn ($line) => $line->vat_rate_id ?? 'none');
 
             foreach ($groupedByVat as $vatRateId => $invoiceLines) {
-                ['netAmount' => $netAmount, 'vatAmount' => $vatAmount] = $this->calculateGroupTotals($invoiceLines, $reverseLineSigns);
-                $netAmount = $toLedger($netAmount);
-                $vatAmount = $toLedger($vatAmount);
-
-                // Revenue line: Credit for invoice, Debit for credit note
-                if (! Money::isZero($netAmount)) {
-                    $vatLabel = $vatRateId !== 'none' && $invoiceLines->first()->vatRate
-                        ? " ({$invoiceLines->first()->vatRate->name})"
-                        : '';
+                $vatLabel = $vatRateId !== 'none' && $invoiceLines->first()->vatRate
+                    ? " ({$invoiceLines->first()->vatRate->name})"
+                    : '';
+                $net = $converted = $vat = '0';
+                // Round cumulative subtotals in a stable order so splitting a VAT group
+                // never adds an FX cent to its taxable base or to the receivable.
+                foreach ($invoiceLines->groupBy('issued_cost_center_id')->sortKeys() as $centerId => $group) {
+                    $totals = $this->calculateGroupTotals($group, $reverseLineSigns);
+                    $net = Money::add($net, $totals['netAmount']);
+                    $vat = Money::add($vat, $totals['vatAmount']);
+                    $previous = $converted;
+                    $converted = $toLedger($net);
+                    $amount = Money::subtract($converted, $previous);
+                    if (Money::isZero($amount)) {
+                        continue;
+                    }
+                    $debit = $isCreditNote !== Money::isNegative($amount);
                     $lines[] = new JournalLineData(
                         accountId: (string) $revenue->id,
-                        debit: $isCreditNote !== Money::isNegative($netAmount) ? Money::absoluteAmount($netAmount) : '0',
-                        credit: $isCreditNote !== Money::isNegative($netAmount) ? '0' : Money::absoluteAmount($netAmount),
+                        debit: $debit ? Money::absoluteAmount($amount) : '0',
+                        credit: $debit ? '0' : Money::absoluteAmount($amount),
                         description: "Revenue{$vatLabel}",
-                        costCenterId: $costCenterId,
+                        costCenterId: $centerId === '' ? null : (string) $centerId,
                     );
                 }
 
+                $vatAmount = $toLedger($vat);
                 // VAT line: Credit for invoice, Debit for credit note
                 if (! Money::isZero($vatAmount)) {
                     $vatOutputAccount = $this->ledgerQuery->resolveAccount($orgId, AccountCode::VAT_OUTPUT);
@@ -126,6 +132,14 @@ class InvoiceAccountingService
                         credit: $isCreditNote !== Money::isNegative($vatAmount) ? '0' : Money::absoluteAmount($vatAmount),
                         description: "VAT Output — {$rateName}",
                     );
+                    if ($vatRateId !== 'none') {
+                        $vatEntries[] = [
+                            'vat_rate_id' => $vatRateId,
+                            'base_amount' => $isCreditNote ? Money::negate($converted) : $converted,
+                            'vat_amount' => $isCreditNote ? Money::negate($vatAmount) : $vatAmount,
+                            'type' => VatEntryType::Output,
+                        ];
+                    }
                 }
             }
 
@@ -151,25 +165,8 @@ class InvoiceAccountingService
                 lines: $lines,
             ));
 
-            // Create VatEntry records for the VAT report
-            foreach ($groupedByVat as $vatRateId => $invoiceLines) {
-                if ($vatRateId === 'none') {
-                    continue;
-                }
-
-                ['netAmount' => $netAmount, 'vatAmount' => $vatAmount] = $this->calculateGroupTotals($invoiceLines, $reverseLineSigns);
-                $netAmount = $toLedger($netAmount);
-                $vatAmount = $toLedger($vatAmount);
-
-                if (! Money::isZero($vatAmount)) {
-                    VatEntry::create([
-                        'journal_entry_id' => $journalEntry->id,
-                        'vat_rate_id' => $vatRateId,
-                        'base_amount' => $isCreditNote ? Money::negate($netAmount) : $netAmount,
-                        'vat_amount' => $isCreditNote ? Money::negate($vatAmount) : $vatAmount,
-                        'type' => VatEntryType::Output,
-                    ]);
-                }
+            foreach ($vatEntries as $entry) {
+                VatEntry::create(['journal_entry_id' => $journalEntry->id, ...$entry]);
             }
 
             $invoice->update([
@@ -184,35 +181,6 @@ class InvoiceAccountingService
 
             return $invoice->fresh(['lines', 'customer', 'journalEntry.lines']);
         });
-    }
-
-    private function revenueCostCenter(Invoice $invoice, int $revenueAccountId): ?string
-    {
-        $organizationId = $invoice->organization_id;
-        if ($invoice->type !== InvoiceType::CreditNote || $invoice->related_invoice_id === null) {
-            $customer = $invoice->customer;
-
-            return $customer?->organization_id === $organizationId
-                ? CostCenterAssignment::active($organizationId, $customer->default_cost_center_id)
-                : null;
-        }
-
-        // A linked credit reverses the issued allocation, including an unassigned or now inactive centre.
-        $allocations = TransactionLine::query()
-            ->where('account_id', $revenueAccountId)
-            ->whereIn('journal_entry_id', Invoice::withTrashed()
-                ->where('organization_id', $organizationId)
-                ->whereKey($invoice->related_invoice_id)
-                ->select('journal_entry_id'))
-            ->whereHas('journalEntry', fn ($query) => $query->where('organization_id', $organizationId)->where('is_posted', true))
-            ->distinct()
-            ->pluck('cost_center_id');
-
-        if ($allocations->count() !== 1) {
-            throw new InvalidInvoiceStateException('Cannot identify the original invoice revenue allocation.');
-        }
-
-        return $allocations->first();
     }
 
     /**

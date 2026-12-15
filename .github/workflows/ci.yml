@@ -89,7 +89,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Render the invoice editor with new and existing lines
-        run: node --test tests/Frontend/invoiceEditor.test.mjs
+        run: node --test tests/Frontend/invoiceEditor.test.mjs tests/Frontend/costCenters.test.mjs
 
       - name: Build Vite assets
         run: pnpm build

@@ -15,6 +15,7 @@ import DropdownMenu from '@/Components/UI/DropdownMenu.vue'
 import FormInput from '@/Components/UI/FormInput.vue'
 import FormSelect from '@/Components/UI/FormSelect.vue'
 import { useFormatters } from '@/lib/useFormatters'
+import { costCenterLabel } from '@/lib/costCenters'
 import { useTranslations } from '@/lib/useTranslations'
 import { formatQuantityWithUnit } from '@/lib/invoiceUnits'
 import { ref, computed, watch } from 'vue'
@@ -24,6 +25,7 @@ import HelpText from '@/Components/HelpText.vue'
 
 const props = defineProps({
   invoice: Object,
+  costCenters: Array,
   canForceDelete: { type: Boolean, default: false },
   canRecordPayment: { type: Boolean, default: false },
   canUpdatePayment: { type: Boolean, default: false },
@@ -528,8 +530,14 @@ const bankAccountOptions = computed(() =>
         </CardHeader>
         <CardContent>
           <DataTable :columns="lineColumns" :rows="invoice?.lines ?? []">
-            <template #cell-description="{ value }">
+            <template #cell-description="{ value, row }">
               <span class="whitespace-pre-line break-words">{{ value }}</span>
+              <span
+                v-if="costCenters && row.cost_center_id != null"
+                class="block break-words text-xs text-[hsl(var(--muted-foreground))] print:hidden"
+              >
+                {{ t('cost_center') }} · {{ costCenterLabel(row.cost_center, row.cost_center_id) }}
+              </span>
             </template>
           </DataTable>
           <div class="mt-4 flex justify-end">

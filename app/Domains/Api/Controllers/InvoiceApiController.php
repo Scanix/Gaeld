@@ -310,6 +310,8 @@ class InvoiceApiController extends Controller
         foreach ($lines as $index => $line) {
             $existing = $stored[$index];
             if ($existing->type !== $line->type || $existing->description !== $line->description
+                || ($line->id !== null && $line->id !== $existing->id)
+                || ($line->hasCostCenterId && $existing->cost_center_id !== ($line->costCenterId === null ? null : (int) $line->costCenterId))
                 || $existing->discount_type !== $line->discountType
                 || ($existing->vat_rate_id === null ? null : (string) $existing->vat_rate_id) !== $line->vatRateId
                 || $existing->sort_order !== ($line->sortOrder ?? $index)
@@ -553,6 +555,7 @@ class InvoiceApiController extends Controller
     {
         return $invoice->lines
             ->map(fn (InvoiceLine $line): array => [
+                'id' => $line->id,
                 'description' => $line->description,
                 'quantity' => $line->quantity,
                 'unit_price' => $line->unit_price,

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   analyticalFilters, contactCostCenterData, costCenterLabel,
-  costCenterOptions, journalEntryData, journalLine,
+  costCenterOptions, duplicateInvoiceLine, invoiceCostCenterData, journalEntryData, journalLine,
 } from '../../resources/js/lib/costCenters.js'
 
 const active = { id: 3, code: 'M', name: 'Members' }
@@ -65,4 +65,34 @@ test('the applied report and both export formats use the same dates and optional
   for (const value of [null, '', undefined]) {
     assert.deepEqual(analyticalFilters({ ...period, cost_center_id: value }), period)
   }
+})
+
+test('invoice overrides apply only to revenue lines and null restores the customer default', () => {
+  const data = {
+    lines: [
+      { id: 12, type: 'item', cost_center_id: '9' },
+      { type: 'discount', cost_center_id: '3' },
+      { type: 'item', cost_center_id: '' },
+      { id: 13, type: 'text', cost_center_id: '3' },
+      { type: 'subtotal', cost_center_id: '3' },
+    ],
+  }
+  assert.deepEqual(invoiceCostCenterData(data, [active]).lines, [
+    { id: 12, type: 'item', cost_center_id: '9' },
+    { type: 'discount', cost_center_id: '3' },
+    { type: 'item', cost_center_id: null },
+    { id: 13, type: 'text' },
+    { type: 'subtotal' },
+  ])
+  data.lines.reverse()
+  const hidden = invoiceCostCenterData(data, undefined).lines
+  assert.equal(hidden.some(line => 'cost_center_id' in line), false)
+  assert.deepEqual(hidden.at(-1), { id: 12, type: 'item' })
+})
+
+test('duplicating a draft invoice line keeps an active override but never its id or inactive assignment', () => {
+  const original = { id: 5, type: 'item', cost_center_id: '3' }
+  assert.deepEqual(duplicateInvoiceLine(original, [active]), { type: 'item', cost_center_id: '3' })
+  assert.deepEqual(duplicateInvoiceLine(original, []), { type: 'item', cost_center_id: '' })
+  assert.deepEqual(original, { id: 5, type: 'item', cost_center_id: '3' })
 })

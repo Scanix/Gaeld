@@ -3,6 +3,7 @@
 namespace App\Domains\Api\Resources;
 
 use App\Domains\Accounting\Models\TransactionLine;
+use App\Domains\Accounting\Support\CostCenterAssignment;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -25,7 +26,7 @@ class TransactionLineResource extends JsonResource
             'debit' => (string) $this->debit,
             'credit' => (string) $this->credit,
             'description' => $this->description,
-            'cost_center_id' => $this->whenNotNull($this->cost_center_id),
+            'cost_center_id' => $this->when($this->cost_center_id !== null && CostCenterAssignment::visible(), $this->cost_center_id),
         ];
     }
 }

@@ -93,6 +93,7 @@ final class ArchiveSnapshotService
         $optionalColumns = [
             'invoices' => ['bank_account_id', 'issued_payment_details'],
             'contacts' => ['default_bank_account_id', 'default_cost_center_id'],
+            'invoice_lines' => ['cost_center_id', 'issued_cost_center_id'],
             'invoice_payments' => ['matched_transaction_line_id', 'cancelled_at', 'cancellation_journal_entry_id'],
         ];
         foreach ($optionalColumns as $dataset => $columns) {

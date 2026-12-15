@@ -2,11 +2,9 @@
 
 namespace App\Domains\Contacts\Validation;
 
-use App\Domains\Accounting\Models\Account;
 use App\Domains\Accounting\Support\CostCenterAssignment;
 use App\Domains\Organizations\Services\CurrentOrganization;
 use App\Support\Rules\Iban;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Exists;
 
@@ -66,19 +64,10 @@ class ContactValidationRules
         ];
     }
 
-    public static function canAssignCostCenter(): bool
-    {
-        $organization = app(CurrentOrganization::class);
-
-        return $organization->isBound()
-            && Gate::allows('viewAny', Account::class)
-            && CostCenterAssignment::enabled($organization->id());
-    }
-
     /** @return array<int, mixed> */
     public static function defaultCostCenter(): array
     {
-        return self::canAssignCostCenter()
+        return CostCenterAssignment::visible()
             ? CostCenterAssignment::rules(app(CurrentOrganization::class)->id())
             : ['missing'];
     }
