@@ -96,7 +96,8 @@ class LedgerQueryService
     /**
      * Get trial balance for an organization.
      *
-     * Returns all accounts with non-zero posted balances, ordered by code.
+     * Returns non-zero net balances on their actual debit or credit side,
+     * regardless of the account's normal side, ordered by code.
      * Results cached per organization (tag: org:{orgId}:ledger).
      *
      * @param  string  $organizationId  UUID of the organization
@@ -105,7 +106,7 @@ class LedgerQueryService
      */
     public function trialBalance(string $organizationId, ?string $asOfDate = null): array
     {
-        $cacheKey = "trial_balance:v2:{$organizationId}:{$asOfDate}";
+        $cacheKey = "trial_balance:v3:{$organizationId}:{$asOfDate}";
         $orgTag = "org:{$organizationId}:ledger";
 
         return Cache::tags([$orgTag])->remember($cacheKey, now()->addMinutes(30), function () use ($organizationId, $asOfDate) {
@@ -193,31 +194,26 @@ class LedgerQueryService
 
     /**
      * @param  Collection<int, \stdClass>  $rows
-     * @return array<int, array{account_code: string, account_name: string, account_type: string, debit: string, credit: string}>
+     * @return array<int, array{account_code: string, account_name: string, account_type: AccountType|string, debit: string, credit: string}>
      */
     private function computeTrialBalances(Collection $rows): array
     {
         $balances = [];
 
         foreach ($rows as $row) {
-            $isDebitNormal = $this->isDebitNormalAccount($row->type);
-            /** @var numeric-string $totalDebit */
-            $totalDebit = (string) $row->total_debit;
-            /** @var numeric-string $totalCredit */
-            $totalCredit = (string) $row->total_credit;
-            $balance = $isDebitNormal
-                ? bcsub($totalDebit, $totalCredit, 2)
-                : bcsub($totalCredit, $totalDebit, 2);
-
-            if (bccomp($balance, '0', 2) !== 0) {
-                $balances[] = [
-                    'account_code' => $row->code,
-                    'account_name' => $row->name,
-                    'account_type' => $row->type,
-                    'debit' => $isDebitNormal && bccomp($balance, '0', 2) > 0 ? $balance : '0',
-                    'credit' => ! $isDebitNormal && bccomp($balance, '0', 2) > 0 ? $balance : '0',
-                ];
+            $netDebit = Money::subtract((string) $row->total_debit, (string) $row->total_credit);
+            if (Money::isZero($netDebit)) {
+                continue;
             }
+
+            $isDebit = Money::isPositive($netDebit);
+            $balances[] = [
+                'account_code' => $row->code,
+                'account_name' => $row->name,
+                'account_type' => $row->type,
+                'debit' => $isDebit ? $netDebit : '0',
+                'credit' => $isDebit ? '0' : Money::negate($netDebit),
+            ];
         }
 
         return $balances;
