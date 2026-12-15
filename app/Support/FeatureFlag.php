@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Domains\Organizations\Models\Organization;
 use App\Support\Contracts\FeatureResolver;
 
 /**
@@ -47,11 +48,15 @@ class FeatureFlag
 
     /**
      * Check if a feature is enabled for a specific organization.
-     * In CE, this defers to the global flag — all orgs are equal.
-     * The EE plugin overrides via SubscriptionFeatureResolver.
+     * A plan may allow analytics, but the organization can still opt out.
      */
     public static function enabledForOrg(string $feature, mixed $org): bool
     {
+        if ($feature === 'analytical' && $org instanceof Organization
+            && ($org->enabled_modules['analytical'] ?? null) === false) {
+            return false;
+        }
+
         return self::resolver()->enabledForOrg($feature, $org);
     }
 }

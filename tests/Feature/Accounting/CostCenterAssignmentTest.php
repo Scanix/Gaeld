@@ -6,6 +6,8 @@ use App\Domains\Accounting\Models\CostCenter;
 use App\Domains\Accounting\Support\CostCenterAssignment;
 use App\Domains\Invoicing\Models\Invoice;
 use App\Domains\Organizations\Services\CurrentOrganization;
+use App\Support\Contracts\FeatureResolver;
+use App\Support\FeatureFlag;
 use Illuminate\Support\Facades\Validator;
 use Inertia\Testing\AssertableInertia;
 use Tests\Security\SecurityTestCase;
@@ -45,6 +47,29 @@ class CostCenterAssignmentTest extends SecurityTestCase
         $this->assertTrue($valid(null));
         $this->assertNull(CostCenterAssignment::active($id, $center->id));
         $this->assertSame([], CostCenterAssignment::options($id));
+    }
+
+    public function test_an_entitlement_cannot_override_an_owner_disabling_analytical_accounting(): void
+    {
+        CostCenter::create(['code' => 'A', 'name' => 'Members']);
+        $resolver = $this->createStub(FeatureResolver::class);
+        $resolver->method('enabled')->willReturn(true);
+        $resolver->method('enabledForOrg')->willReturn(true);
+        $this->app->instance(FeatureResolver::class, $resolver);
+        $this->orgA->update(['enabled_modules' => ['analytical' => false]]);
+
+        $this->assertFalse(FeatureFlag::enabledForOrg('analytical', $this->orgA));
+        $this->assertFalse(CostCenterAssignment::enabled($this->orgA->id));
+        $this->assertTrue(FeatureFlag::enabledForOrg('analytical', $this->orgB));
+        $this->assertTrue(FeatureFlag::enabledForOrg('multi_currency', $this->orgA));
+        $this->assertSame([], CostCenterAssignment::options($this->orgA->id));
+
+        $denied = $this->createStub(FeatureResolver::class);
+        $denied->method('enabled')->willReturn(true);
+        $denied->method('enabledForOrg')->willReturn(false);
+        $this->app->instance(FeatureResolver::class, $denied);
+        $this->orgA->update(['enabled_modules' => ['analytical' => true]]);
+        $this->assertFalse(FeatureFlag::enabledForOrg('analytical', $this->orgA));
     }
 
     public function test_reports_retain_inactive_filters_and_do_not_fall_back_to_unfiltered_data(): void
