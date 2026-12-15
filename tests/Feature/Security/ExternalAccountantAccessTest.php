@@ -38,6 +38,21 @@ class ExternalAccountantAccessTest extends SecurityTestCase
         $this->assertFalse($user->can('update', $other));
     }
 
+    public function test_read_only_access_allows_a_vat_export_but_not_a_settlement_entry(): void
+    {
+        $dates = ['from_date' => '2026-01-01', 'to_date' => '2026-03-31'];
+        foreach ([Role::Viewer, Role::ExternalAccountant] as $role) {
+            $user = $this->createUserInOrg($this->orgA, $role->value);
+            $this->actingAs($user)->withSession(['current_organization_id' => $this->orgA->id]);
+            $this->get(route('reports.vat.export', ['format' => 'csv'] + $dates))
+                ->assertOk()->assertStreamed();
+            if ($role === Role::Viewer) {
+                $this->postJson(route('reports.vat.settlement'), $dates)->assertForbidden();
+            }
+        }
+        $this->assertDatabaseCount('journal_entries', 0);
+    }
+
     public function test_only_owners_and_administrators_can_prepare_outgoing_files(): void
     {
         foreach (Role::cases() as $role) {

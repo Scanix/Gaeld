@@ -142,6 +142,7 @@ class VatReportController extends Controller
         CurrentOrganization $currentOrg,
     ): RedirectResponse {
         $this->authorize('viewAny', Account::class);
+        $this->authorize('create', JournalEntry::class);
 
         $validated = $request->validated();
 
