@@ -4,6 +4,7 @@ namespace Tests\Feature\Accounting;
 
 use App\Domains\Accounting\Enums\AccountType;
 use App\Domains\Accounting\Models\Account;
+use App\Domains\Accounting\Models\CostCenter;
 use App\Domains\Accounting\Models\JournalEntry;
 use App\Domains\Accounting\Models\TransactionLine;
 use App\Domains\Organizations\Models\Organization;
@@ -120,6 +121,88 @@ class ManualJournalEntryTest extends TestCase
             'reference' => 'JE-DRAFT-1',
             'is_posted' => false,
         ]);
+    }
+
+    public function test_manual_draft_can_assign_reassign_and_clear_a_centre(): void
+    {
+        config(['features.analytical' => true]);
+        $first = CostCenter::create(['organization_id' => $this->organization->id, 'code' => 'A', 'name' => 'Members']);
+        $second = CostCenter::create(['organization_id' => $this->organization->id, 'code' => 'B', 'name' => 'Guests']);
+        $this->actAsOrg()->get('/accounting/journal-entries/create')->assertOk()
+            ->assertInertia(fn ($page) => $page->has('costCenters', 2)->where('costCenters.0.code', 'A'));
+
+        $payload = $this->draftWithCenter($first);
+        $this->actAsOrg()->post('/accounting/journal-entries', $payload)->assertSessionHas('success');
+        $entry = JournalEntry::query()->sole();
+        $url = '/accounting/journal-entries/'.$entry->id;
+        $this->actAsOrg()->get($url)->assertOk()->assertInertia(fn ($page) => $page
+            ->has('costCenters', 2)->where('entry.lines.1.cost_center.code', 'A')->has('entry.lines.1.account'));
+        $this->actAsOrg()->get('/accounting/journal-entries')->assertOk()->assertInertia(fn ($page) => $page
+            ->has('costCenters', 2)->where('entries.data.0.lines.1.cost_center_id', (string) $first->id));
+
+        $payload['lines'][1]['id'] = $entry->lines()->where('account_id', $this->revenue->id)->sole()->id;
+        $payload['lines'][1]['cost_center_id'] = $second->id;
+        $this->actAsOrg()->put($url, $payload)->assertSessionHas('success');
+        $line = $entry->lines()->where('account_id', $this->revenue->id)->sole();
+        $this->assertSame((string) $second->id, $line->cost_center_id);
+
+        $payload['lines'][1]['id'] = $line->id;
+        $payload['lines'][1]['cost_center_id'] = null;
+        $this->actAsOrg()->put($url, $payload)->assertSessionHas('success');
+        $this->assertFalse($entry->lines()->whereNotNull('cost_center_id')->exists());
+    }
+
+    public function test_inactive_centre_can_be_retained_on_its_draft_line_but_cannot_be_assigned_again(): void
+    {
+        config(['features.analytical' => true]);
+        $center = CostCenter::create(['organization_id' => $this->organization->id, 'code' => 'A', 'name' => 'Members']);
+        $payload = $this->draftWithCenter($center);
+        $this->actAsOrg()->post('/accounting/journal-entries', $payload)->assertSessionHas('success');
+        $entry = JournalEntry::query()->sole();
+        $url = '/accounting/journal-entries/'.$entry->id;
+        $center->update(['is_active' => false]);
+        $this->actAsOrg()->get($url)->assertOk()->assertInertia(fn ($page) => $page
+            ->has('costCenters', 0)->where('entry.lines.1.cost_center.code', 'A'));
+
+        $payload['lines'][1]['id'] = $entry->lines()->where('account_id', $this->revenue->id)->sole()->id;
+        $payload['description'] = 'Edited description';
+        $this->actAsOrg()->put($url, $payload)->assertSessionHas('success');
+        $payload['lines'][1]['id'] = $entry->lines()->where('account_id', $this->revenue->id)->sole()->id;
+        $payload['lines'][0]['cost_center_id'] = $center->id;
+        $this->actAsOrg()->put($url, $payload)->assertSessionHasErrors('lines.0.cost_center_id');
+
+        config(['features.analytical' => false]);
+        $this->actAsOrg()->get($url)->assertInertia(fn ($page) => $page->missing('costCenters'));
+        unset($payload['lines'][0]['cost_center_id'], $payload['lines'][1]['cost_center_id']);
+        $this->actAsOrg()->put($url, $payload)->assertSessionHas('success');
+        $this->assertSame((string) $center->id, $entry->lines()->where('account_id', $this->revenue->id)->sole()->cost_center_id);
+    }
+
+    public function test_manual_journal_rejects_cross_organisation_and_disabled_assignments(): void
+    {
+        config(['features.analytical' => true]);
+        $foreign = CostCenter::create(['organization_id' => Organization::factory()->create()->id, 'code' => 'OTHER', 'name' => 'Other']);
+        $this->actAsOrg()->post('/accounting/journal-entries', $this->draftWithCenter($foreign))
+            ->assertSessionHasErrors('lines.1.cost_center_id');
+        $local = CostCenter::create(['organization_id' => $this->organization->id, 'code' => 'LOCAL', 'name' => 'Local']);
+        config(['features.analytical' => false]);
+        $this->actAsOrg()->post('/accounting/journal-entries', $this->draftWithCenter($local))
+            ->assertSessionHasErrors('lines.1.cost_center_id');
+        $this->assertDatabaseCount('journal_entries', 0);
+    }
+
+    /** @return array<string, mixed> */
+    private function draftWithCenter(CostCenter $center): array
+    {
+        return [
+            'date' => '2026-03-15',
+            'reference' => 'ANALYTICAL-DRAFT',
+            'is_posted' => false,
+            'lines' => [
+                ['account_id' => $this->bank->id, 'debit' => '100.00', 'credit' => '0.00'],
+                ['account_id' => $this->revenue->id, 'debit' => '0.00', 'credit' => '100.00', 'cost_center_id' => $center->id],
+            ],
+        ];
     }
 
     public function test_store_rejects_unbalanced_entry(): void

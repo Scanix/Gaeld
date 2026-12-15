@@ -1739,6 +1739,7 @@ return [
     'cost_center_deleted' => 'Cost center deleted.',
     'analytical_report' => 'Analytical Report',
     'analytical_report_desc' => 'Profit and loss breakdown by cost center.',
+    'analytical_report_apply_filters' => 'Apply the filters before printing or exporting this report.',
     'feature_analytical' => 'Analytical Accounting',
 
     // Bank sync
@@ -2667,6 +2668,10 @@ return [
     'contact_default_bank_account' => 'Default payment account',
     'contact_default_bank_account_none' => 'None (use the account matching the invoice currency)',
     'contact_default_bank_account_hint' => 'Used for this customer\'s invoices when the account currency matches the invoice currency.',
+    'contact_default_cost_center' => 'Default cost center',
+    'contact_default_cost_center_hint' => 'When you post an invoice, lines without their own cost center use this one if it is active.',
+    'invoice_customer_default' => 'Customer default',
+    'invoice_line_cost_center_unavailable' => 'A cost center on this invoice is no longer available. Review the draft before posting.',
     'invoice_payment_details' => 'Payment details',
     'invoice_payment_slip_swiss_qr_bill' => 'Swiss QR-bill',
     'invoice_payment_slip_bank_transfer' => 'Bank transfer details',

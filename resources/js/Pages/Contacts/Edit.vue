@@ -16,12 +16,14 @@ import BicField from '@/Components/BicField.vue'
 import { useTranslations } from '@/lib/useTranslations'
 import { useUnsavedChanges } from '@/lib/useUnsavedChanges'
 import { countryOptions, currencyOptions } from '@/lib/contactOptions'
+import { contactCostCenterData, costCenterOptions } from '@/lib/costCenters'
 import { bankAccountOptions } from '@/lib/bankAccountOptions'
 
 const { t } = useTranslations()
 
 const props = defineProps({
   contact: { type: Object, required: true },
+  costCenters: Array,
   invoicingBankAccounts: { type: Array, default: () => [] },
 })
 
@@ -42,15 +44,23 @@ const form = useForm({
   bic: props.contact.bic ?? '',
   default_expense_category: props.contact.default_expense_category ?? '',
   payment_terms: props.contact.payment_terms ?? '',
+  default_cost_center_id: String(props.contact.default_cost_center_id ?? ''),
   default_bank_account_id: props.contact.default_bank_account_id != null ? String(props.contact.default_bank_account_id) : '',
 })
+
+form.transform(data => contactCostCenterData(data, props.costCenters, props.contact.default_cost_center_id))
+
+const centerOptions = computed(() => costCenterOptions(props.costCenters ?? [], t, form.default_cost_center_id, props.contact.default_cost_center))
 
 const { forceClear } = useUnsavedChanges(computed(() => form.isDirty))
 
 function submit() {
   forceClear.value = true
   form.put(`/contacts/${props.contact.uuid}`, {
-    onError: () => { forceClear.value = false },
+    onError: errors => {
+      forceClear.value = false
+      if (errors.default_cost_center_id) activeTab.value = 'billing'
+    },
   })
 }
 
@@ -217,6 +227,18 @@ const tabs = [
                 :error="form.errors.payment_terms"
                 class="sm:col-span-2"
               />
+              <div v-if="costCenters" class="min-w-0 sm:col-span-2">
+                <FormSelect
+                  id="default_cost_center_id"
+                  v-model="form.default_cost_center_id"
+                  :label="t('contact_default_cost_center')"
+                  :options="centerOptions"
+                  :error="form.errors.default_cost_center_id"
+                />
+                <p class="mt-1 text-xs text-[hsl(var(--muted-foreground))]">
+                  {{ t('contact_default_cost_center_hint') }}
+                </p>
+              </div>
               <div v-if="invoicingBankAccounts.length" class="sm:col-span-2">
                 <FormSelect
                   id="default_bank_account_id"

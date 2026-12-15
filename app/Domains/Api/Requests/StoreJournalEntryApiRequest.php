@@ -3,6 +3,7 @@
 namespace App\Domains\Api\Requests;
 
 use App\Domains\Accounting\Models\JournalEntry;
+use App\Domains\Accounting\Support\CostCenterAssignment;
 use App\Domains\Organizations\Services\CurrentOrganization;
 use App\Support\Money;
 use Illuminate\Foundation\Http\FormRequest;
@@ -42,6 +43,7 @@ class StoreJournalEntryApiRequest extends FormRequest
             'lines.*.debit' => $amountRule,
             'lines.*.credit' => $amountRule,
             'lines.*.description' => ['nullable', 'string', 'max:500'],
+            'lines.*.cost_center_id' => CostCenterAssignment::rules($organizationId),
         ];
     }
 

@@ -3,6 +3,7 @@
 namespace Tests\Feature\Accounting;
 
 use App\Domains\Accounting\DTOs\JournalEntryData;
+use App\Domains\Accounting\DTOs\JournalLineData;
 use App\Domains\Accounting\Enums\AccountType;
 use App\Domains\Accounting\Enums\TaxDeclarationStatus;
 use App\Domains\Accounting\Models\Account;
@@ -183,17 +184,14 @@ class AdvancedAccountingModulesTest extends TestCase
 
         app(LedgerService::class)->createDraft($this->organization->id, new JournalEntryData(date: '2026-03-10', reference: 'AR-REV', description: 'Analytical fixture', lines: [
             $this->journalLine($this->bankAccount, '500.00', '0.00', 'Receipt'),
-            $this->journalLine($this->revenueAccount, '0.00', '500.00', 'Revenue'),
+            new JournalLineData((string) $this->revenueAccount->id, '0.00', '500.00', 'Revenue', (string) $center->id),
         ]));
 
         app(LedgerService::class)->createDraft($this->organization->id, new JournalEntryData(date: '2026-03-11', reference: 'AR-EXP', description: 'Analytical fixture', lines: [
-            $this->journalLine($this->expenseAccount, '200.00', '0.00', 'Expense'),
+            new JournalLineData((string) $this->expenseAccount->id, '200.00', '0.00', 'Expense', (string) $center->id),
             $this->journalLine($this->bankAccount, '0.00', '200.00', 'Payment'),
         ]));
 
-        TransactionLine::query()
-            ->whereIn('account_id', [$this->revenueAccount->id, $this->expenseAccount->id])
-            ->update(['cost_center_id' => (string) $center->id]);
         JournalEntry::whereIn('reference', ['AR-REV', 'AR-EXP'])->each(fn (JournalEntry $entry) => app(LedgerService::class)->postDraft($entry));
 
         $this->actAsOrg()->get('/accounting/analytical-report?from=2026-01-01&to=2026-12-31&cost_center_id='.$center->id)

@@ -14,7 +14,8 @@ import Modal from '@/Components/UI/Modal.vue'
 import ConfirmDialog from '@/Components/UI/ConfirmDialog.vue'
 import Button from '@/Components/UI/Button.vue'
 import FormInput from '@/Components/UI/FormInput.vue'
-import FormSelect from '@/Components/UI/FormSelect.vue'
+import JournalEntryLines from '@/Components/JournalEntryLines.vue'
+import { journalLine, journalEntryData, costCenterLabel } from '@/lib/costCenters'
 import HelpText from '@/Components/HelpText.vue'
 import EmptyState from '@/Components/UI/EmptyState.vue'
 import { useFormatters } from '@/lib/useFormatters'
@@ -22,6 +23,7 @@ import { useTranslations } from '@/lib/useTranslations'
 import { BookText, Plus, Check, RotateCcw, Trash2, Pencil, HelpCircle } from 'lucide-vue-next'
 
 const props = defineProps({
+  costCenters: Array,
   entries: Object,
   accounts: { type: Array, default: () => [] },
   can: { type: Object, default: () => ({ create: false, edit: false, delete: false }) },
@@ -38,11 +40,6 @@ const columns = computed(() => [
   { key: 'actions', label: '', align: 'right' },
 ])
 
-const accountOptions = computed(() => [
-  { value: '', label: t('select_placeholder') },
-  ...props.accounts.map(a => ({ value: String(a.id), label: `${a.code} — ${a.name}` })),
-])
-
 // Form modal state
 const showForm = ref(false)
 const editingEntry = ref(null)
@@ -52,40 +49,32 @@ const form = useForm({
   reference: '',
   description: '',
   is_posted: true,
-  lines: [
-    { account_id: '', debit: '0.00', credit: '0.00', description: '' },
-    { account_id: '', debit: '0.00', credit: '0.00', description: '' },
-  ],
+  lines: [journalLine(), journalLine()],
 })
+
+form.transform(data => journalEntryData(data, props.costCenters))
 
 function openCreate() {
   editingEntry.value = null
-  form.reset()
+  form.resetAndClearErrors()
   form.date = new Date().toISOString().split('T')[0]
   form.is_posted = true
-  form.lines = [
-    { account_id: '', debit: '0.00', credit: '0.00', description: '' },
-    { account_id: '', debit: '0.00', credit: '0.00', description: '' },
-  ]
+  form.lines = [journalLine(), journalLine()]
   showForm.value = true
 }
 
 function openEdit(entry) {
   editingEntry.value = entry
-  
+  form.clearErrors()
+
   // Format date to YYYY-MM-DD for date input (handle both string and object dates)
   const dateStr = typeof entry.date === 'string' ? entry.date : entry.date?.toString()
   form.date = dateStr ? dateStr.split('T')[0].split(' ')[0] : new Date().toISOString().split('T')[0]
-  
+
   form.reference = entry.reference || ''
   form.description = entry.description || ''
   form.is_posted = entry.is_posted
-  form.lines = entry.lines.map(line => ({
-    account_id: String(line.account_id),
-    debit: String(line.debit || '0.00'),
-    credit: String(line.credit || '0.00'),
-    description: line.description || '',
-  }))
+  form.lines = entry.lines.map(journalLine)
   showForm.value = true
 }
 
@@ -106,12 +95,14 @@ function submitForm(post = true) {
 }
 
 function addLine() {
-  form.lines.push({ account_id: '', debit: '0.00', credit: '0.00', description: '' })
+  form.lines.push(journalLine())
 }
 
 function removeLine(index) {
   if (form.lines.length <= 2) return
   form.lines.splice(index, 1)
+  const lineErrors = Object.keys(form.errors).filter(key => key.startsWith('lines.'))
+  if (lineErrors.length) form.clearErrors(...lineErrors)
 }
 
 const totalDebit = computed(() =>
@@ -122,10 +113,6 @@ const totalCredit = computed(() =>
 )
 const difference = computed(() => +(totalDebit.value - totalCredit.value).toFixed(2))
 const isBalanced = computed(() => difference.value === 0 && totalDebit.value > 0)
-
-function lineError(index, field) {
-  return form.errors[`lines.${index}.${field}`]
-}
 
 // Post action
 const postingEntry = ref(null)
@@ -257,7 +244,12 @@ function doDelete() {
                 </thead>
                 <tbody>
                   <tr v-for="line in row.lines" :key="line.id">
-                    <td>{{ line.account?.code }} — {{ line.account?.name }}</td>
+                    <td class="pr-3">
+                      {{ line.account?.code }} — {{ line.account?.name }}
+                      <div v-if="costCenters && line.cost_center_id != null" class="text-xs text-[hsl(var(--muted-foreground))]">
+                        {{ t('cost_center') }} · {{ costCenterLabel(line.cost_center, line.cost_center_id) }}
+                      </div>
+                    </td>
                     <td class="text-right">{{ formatCurrency(line.debit) }}</td>
                     <td class="text-right">{{ formatCurrency(line.credit) }}</td>
                   </tr>
@@ -313,65 +305,14 @@ function doDelete() {
               </Button>
             </div>
 
-            <div class="space-y-2">
-              <div
-                v-for="(line, index) in form.lines"
-                :key="index"
-                class="grid grid-cols-12 gap-2 items-start"
-              >
-                <div class="col-span-12 sm:col-span-5">
-                  <FormSelect
-                    :id="`account_${index}`"
-                    v-model="line.account_id"
-                    :label="index === 0 ? t('account') : ''"
-                    :options="accountOptions"
-                    :error="lineError(index, 'account_id')"
-                    required
-                  />
-                </div>
-                <div class="col-span-5 sm:col-span-2">
-                  <FormInput
-                    :id="`debit_${index}`"
-                    v-model="line.debit"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    :label="index === 0 ? t('debit') : ''"
-                    :error="lineError(index, 'debit')"
-                  />
-                </div>
-                <div class="col-span-5 sm:col-span-2">
-                  <FormInput
-                    :id="`credit_${index}`"
-                    v-model="line.credit"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    :label="index === 0 ? t('credit') : ''"
-                    :error="lineError(index, 'credit')"
-                  />
-                </div>
-                <div class="col-span-10 sm:col-span-2">
-                  <FormInput
-                    :id="`line_desc_${index}`"
-                    v-model="line.description"
-                    :label="index === 0 ? t('description') : ''"
-                    :error="lineError(index, 'description')"
-                  />
-                </div>
-                <div class="col-span-2 sm:col-span-1 flex items-end pb-2">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    :disabled="form.lines.length <= 2"
-                    @click="removeLine(index)"
-                  >
-                    <Trash2 class="h-4 w-4" />
-                  </Button>
-                </div>
-              </div>
-            </div>
+            <JournalEntryLines
+              v-model="form.lines"
+              :accounts="accounts"
+              :cost-centers="costCenters"
+              :original-lines="editingEntry?.lines"
+              :errors="form.errors"
+              @remove="removeLine"
+            />
           </div>
 
           <!-- Balance summary -->

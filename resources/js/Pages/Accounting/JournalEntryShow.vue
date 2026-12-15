@@ -12,10 +12,12 @@ import Button from '@/Components/UI/Button.vue'
 import Badge from '@/Components/UI/Badge.vue'
 import Breadcrumb from '@/Components/UI/Breadcrumb.vue'
 import ConfirmDialog from '@/Components/UI/ConfirmDialog.vue'
+import { costCenterLabel } from '@/lib/costCenters'
 import { useTranslations } from '@/lib/useTranslations'
 import { useFormatters } from '@/lib/useFormatters'
 
 const props = defineProps({
+  costCenters: Array,
   entry: { type: Object, required: true },
   attachments: { type: Array, default: () => [] },
   uploadAttachmentUrl: { type: String, default: null },
@@ -119,7 +121,12 @@ function removeAttachment() {
               </thead>
               <tbody class="divide-y divide-[hsl(var(--border))]">
                 <tr v-for="line in entry.lines" :key="line.id">
-                  <td class="py-2">{{ line.account?.code }} — {{ line.account?.name }}</td>
+                  <td class="py-2 pr-3">
+                    {{ line.account?.code }} — {{ line.account?.name }}
+                    <div v-if="costCenters && line.cost_center_id != null" class="text-xs text-[hsl(var(--muted-foreground))]">
+                      {{ t('cost_center') }} · {{ costCenterLabel(line.cost_center, line.cost_center_id) }}
+                    </div>
+                  </td>
                   <td class="py-2">{{ line.description || '—' }}</td>
                   <td class="py-2 text-right font-mono">{{ formatCurrency(line.debit) }}</td>
                   <td class="py-2 text-right font-mono">{{ formatCurrency(line.credit) }}</td>

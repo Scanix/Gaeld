@@ -2,6 +2,7 @@
 
 namespace App\Domains\Invoicing\Actions;
 
+use App\Domains\Accounting\Models\CostCenter;
 use App\Domains\Api\Enums\WebhookEvent;
 use App\Domains\Api\Services\WebhookService;
 use App\Domains\Invoicing\DTOs\InvoiceLineData;
@@ -10,6 +11,7 @@ use App\Domains\Invoicing\Enums\InvoiceTaxTreatment;
 use App\Domains\Invoicing\Models\Invoice;
 use App\Domains\Invoicing\Services\InvoiceNumberGenerator;
 use App\Domains\Invoicing\Support\InvoiceDueDate;
+use App\Domains\Invoicing\Support\InvoiceLineCostCenters;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -45,6 +47,12 @@ class DuplicateInvoiceAction
                 'total' => 0,
             ]);
 
+            $selected = $invoice->lines->pluck('cost_center_id')->filter()->unique();
+            $active = $selected->isNotEmpty() && InvoiceLineCostCenters::allowed($invoice->organization_id, $invoice)
+                ? CostCenter::query()->where('organization_id', $invoice->organization_id)
+                    ->where('is_active', true)->whereKey($selected->all())->sharedLock()->pluck('id')
+                : collect();
+
             $this->syncInvoiceLines->create($newInvoice, $invoice->lines->map(
                 fn ($line) => new InvoiceLineData(
                     description: $line->description,
@@ -56,6 +64,7 @@ class DuplicateInvoiceAction
                     sortOrder: $line->sort_order,
                     discountPercent: (string) $line->discount_percent,
                     unit: $line->unit?->value,
+                    costCenterId: $active->containsStrict($line->cost_center_id) ? (string) $line->cost_center_id : null,
                 )
             )->all(), ($invoice->tax_treatment ?? InvoiceTaxTreatment::Standard)->appliesSwissVat());
 

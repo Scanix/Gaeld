@@ -8,7 +8,7 @@ defineProps({
   options: {
     type: Array,
     required: true,
-    // Each option: { value: string, label: string } or plain string
+    // Each option: { value: string, label: string, disabled?: boolean } or plain string
   },
   error: String,
   required: Boolean,
@@ -47,6 +47,7 @@ defineEmits(['update:modelValue'])
       <option
         v-for="opt in options"
         :key="typeof opt === 'string' ? opt : opt.value"
+        :disabled="typeof opt !== 'string' && opt.disabled"
         :value="typeof opt === 'string' ? opt : opt.value"
       >
         {{ typeof opt === 'string' ? opt : opt.label }}

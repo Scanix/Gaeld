@@ -13,6 +13,7 @@ import FormSelect from '@/Components/UI/FormSelect.vue'
 import SearchableSelect from '@/Components/UI/SearchableSelect.vue'
 import Breadcrumb from '@/Components/UI/Breadcrumb.vue'
 import QuickCreateContactModal from '@/Components/QuickCreateContactModal.vue'
+import { invoiceCostCenterData } from '@/lib/costCenters'
 import { useTranslations } from '@/lib/useTranslations'
 import { useFormatters } from '@/lib/useFormatters'
 import { currencyOptions } from '@/lib/contactOptions'
@@ -30,6 +31,7 @@ const props = defineProps({
   invoice: Object,
   customers: { type: Array, default: () => [] },
   vatRates: { type: Array, default: () => [] },
+  costCenters: Array,
   catalogItems: { type: Array, default: () => [] },
   justificatifUrl: { type: String, default: null },
   defaultVatRateId: { type: [String, Number], default: null },
@@ -53,6 +55,8 @@ const form = useForm({
   tax_treatment: props.invoice.tax_treatment ?? 'standard',
   bank_account_id: props.invoice.bank_account_id != null ? String(props.invoice.bank_account_id) : '',
   lines: (props.invoice.lines ?? []).map(l => ({
+    id: l.id,
+    cost_center_id: String(l.cost_center_id ?? ''),
     type: l.type ?? 'item',
     discount_type: l.discount_type ?? 'flat',
     description: l.description,
@@ -65,8 +69,10 @@ const form = useForm({
   justificatif: null,
 })
 
+form.transform(data => invoiceCostCenterData(data, props.costCenters))
+
 if (form.lines.length === 0) {
-  form.lines.push({ type: 'item', discount_type: 'flat', description: '', quantity: 1, unit_price: 0, discount_percent: 0, unit: '', vat_rate_id: props.defaultVatRateId ? String(props.defaultVatRateId) : '' })
+  form.lines.push({ type: 'item', discount_type: 'flat', description: '', quantity: 1, unit_price: 0, discount_percent: 0, unit: '', cost_center_id: '', vat_rate_id: props.defaultVatRateId ? String(props.defaultVatRateId) : '' })
 }
 
 function saveDraft() {
@@ -215,6 +221,8 @@ function onCustomerCreated(customer) {
             v-model="form.lines"
             :vat-rates="vatRates"
             :catalog-items="catalogItems"
+            :cost-centers="costCenters"
+            :original-lines="invoice.lines"
             :errors="form.errors"
             :currency="form.currency"
             :default-vat-rate-id="defaultVatRateId"

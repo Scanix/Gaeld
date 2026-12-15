@@ -1,8 +1,8 @@
 {
   "_meta": {
-    "generated": "2026-11-23",
+    "generated": "2026-12-15",
     "method": "source-code-audit",
-    "note": "API contract from the application source, with v3.10 integration paths covered by feature tests.",
+    "note": "API contract from the application source, including the v3.14 cost center assignments covered by feature tests.",
     "base_url": "/api/v1",
     "auth_note": "All routes except GET /api/v1/ require Sanctum token with api-org middleware + feature:api_access flag. Mutations also use the shared idempotency boundary when applicable."
   },
@@ -314,10 +314,10 @@
       "name": "api.customers.index",
       "method": "GET",
       "path": "/api/v1/customers",
-      "controller": "CustomerApiController@index",
+      "controller": "ContactApiController@index",
       "auth_required": true,
       "abilities_required": ["contacts.view"],
-      "policy": "viewAny on Customer",
+      "policy": "viewAny on Contact",
       "request": {
         "query": {
           "external_source": { "type": "string", "required": false, "max": 100 },
@@ -329,7 +329,7 @@
         }
       },
       "response_200": {
-        "data": ["CustomerResource[]"],
+        "data": ["ContactResource[]"],
         "links": {},
         "meta": { "current_page": "int", "per_page": "int", "total": "int" }
       }
@@ -338,13 +338,13 @@
     {
       "name": "api.customers.show",
       "method": "GET",
-      "path": "/api/v1/customers/{customer}",
-      "controller": "CustomerApiController@show",
+      "path": "/api/v1/customers/{contact}",
+      "controller": "ContactApiController@show",
       "auth_required": true,
       "abilities_required": ["contacts.view"],
-      "policy": "view on Customer",
+      "policy": "view on Contact",
       "request": {
-        "params": { "customer": "uuid" }
+        "params": { "contact": "uuid" }
       },
       "response_200": {
         "data": {
@@ -364,6 +364,7 @@
           "vat_number": "string|null",
           "currency": "string|null (ISO 4217)",
           "payment_terms": "string|null",
+          "default_cost_center_id": "decimal string when assigned and visible with accounting.view and analytical accounting",
           "contact_persons": "ContactPersonResource[] (when loaded)",
           "created_at": "ISO8601|null",
           "updated_at": "ISO8601|null"
@@ -406,12 +407,12 @@
       "name": "api.customers.store",
       "method": "POST",
       "path": "/api/v1/customers",
-      "controller": "CustomerApiController@store",
+      "controller": "ContactApiController@store",
       "auth_required": true,
       "abilities_required": ["contacts.create"],
-      "policy": "create on Customer",
+      "policy": "create on Contact",
       "request": {
-        "validation_class": "StoreCustomerApiRequest",
+        "validation_class": "ContactApiRequest",
         "body": {
           "external_source": { "type": "string", "required_with": "external_id", "max": 100 },
           "external_id": { "type": "string", "required_with": "external_source", "max": 255 },
@@ -427,23 +428,24 @@
           "vat_number": { "type": "string|null", "required": false, "max": 50 },
           "currency": { "type": "string|null", "required": false, "size": 3, "note": "ISO 4217" },
           "payment_terms": { "type": "string|null", "required": false, "max": 255 },
+          "default_cost_center_id": { "type": "string|integer|null", "required": false, "note": "Active local cost center ID. Requires accounting.view and analytical accounting. Omit to retain, send null to clear." },
           "internal_notes": { "type": "string|null", "required": false }
         }
       },
-      "response_201": { "data": "CustomerResource" }
+      "response_201": { "data": "ContactResource" }
     },
 
     {
       "name": "api.customers.update",
       "method": "PUT",
-      "path": "/api/v1/customers/{customer}",
-      "controller": "CustomerApiController@update",
+      "path": "/api/v1/customers/{contact}",
+      "controller": "ContactApiController@update",
       "auth_required": true,
       "abilities_required": ["contacts.edit"],
-      "policy": "update on Customer",
+      "policy": "update on Contact",
       "request": {
-        "validation_class": "UpdateCustomerApiRequest",
-        "params": { "customer": "uuid" },
+        "validation_class": "ContactApiRequest",
+        "params": { "contact": "uuid" },
         "body": {
           "external_source": { "type": "string", "required_with": "external_id", "max": 100 },
           "external_id": { "type": "string", "required_with": "external_source", "max": 255 },
@@ -459,26 +461,27 @@
           "vat_number": { "type": "string|null", "required": false, "max": 50 },
           "currency": { "type": "string|null", "required": false, "size": 3 },
           "payment_terms": { "type": "string|null", "required": false, "max": 255 },
+          "default_cost_center_id": { "type": "string|integer|null", "required": false, "note": "Active local cost center ID. Requires accounting.view and analytical accounting. Omit to retain, send null to clear." },
           "internal_notes": { "type": "string|null", "required": false }
         }
       },
-      "response_200": { "data": "CustomerResource" },
+      "response_200": { "data": "ContactResource" },
       "notes": "Sparse update — only provided fields are changed."
     },
 
     {
       "name": "api.customers.destroy",
       "method": "DELETE",
-      "path": "/api/v1/customers/{customer}",
-      "controller": "CustomerApiController@destroy",
+      "path": "/api/v1/customers/{contact}",
+      "controller": "ContactApiController@destroy",
       "auth_required": true,
       "abilities_required": ["contacts.delete"],
-      "policy": "delete on Customer",
+      "policy": "delete on Contact",
       "request": {
-        "params": { "customer": "uuid" }
+        "params": { "contact": "uuid" }
       },
       "response_204": null,
-      "notes": "ISSUE: No FK constraint handling. Will throw unhandled QueryException if customer has linked invoices."
+      "notes": "The contact is soft-deleted. Existing external references remain reserved."
     },
 
     {
@@ -694,6 +697,7 @@
               "unit_price": "numeric",
               "discount_percent": "decimal string, 0.00 to 100.00",
               "unit": "UN/ECE unit code or null",
+              "cost_center_id": "decimal string when the line has a visible explicit override",
               "amount": "numeric",
               "vat_rate_id": "uuid|null",
               "vat_amount": "numeric",
@@ -729,6 +733,7 @@
       },
       "request": {
         "body_inherits": "api.invoices.store",
+        "lines_note": "When replacing an existing draft, send the current line id to retain the override on an omitted cost_center_id.",
         "required": [
           "external_source",
           "external_id"
@@ -780,6 +785,7 @@
               "quantity": { "type": "numeric", "required": true, "min": 0.01 },
               "unit_price": { "type": "numeric", "required": true, "min": 0 },
               "discount_percent": { "type": "numeric", "required": false, "min": 0, "max": 100, "precision": "maximum two fractional digits", "default": 0 },
+              "cost_center_id": { "type": "string|integer|null", "required": false, "note": "Active local ID from /cost-centers. Requires accounting.view and analytical accounting. Null uses the contact default at posting. Omit on linked credit notes." },
               "unit": { "type": "string|null", "required": false, "allowed": ["H87", "HUR", "MIN", "DAY", "WEE", "MON", "ANN", "LS", "KMT", "MTR", "MTK", "KGM", "LTR"] },
               "vat_rate_id": { "type": "uuid|null", "required": false, "note": "Must exist in vat_rates for current org" }
             }
@@ -814,7 +820,7 @@
           "currency": { "type": "string", "required": false, "size": 3 },
           "notes": { "type": "string|null", "required": false },
           "payment_terms": { "type": "string|null", "required": false },
-          "lines": { "type": "array|null", "required": false, "items": "same as store" }
+          "lines": { "type": "array", "required": false, "items": "same as store plus the existing numeric line id", "note": "Send the complete replacement list. Include the current line id and omit cost_center_id to retain its override. Send null to clear it. Linked credits keep the original allocations." }
         }
       },
       "response_200": { "data": "InvoiceResource" },
@@ -956,6 +962,29 @@
     },
 
     {
+      "name": "api.cost-centers.index",
+      "method": "GET",
+      "path": "/api/v1/cost-centers",
+      "controller": "AccountApiController@costCenters",
+      "auth_required": true,
+      "abilities_required": ["accounting.view"],
+      "feature_gate": "analytical",
+      "policy": "viewAny on Account",
+      "request": {
+        "query": {
+          "page": { "type": "integer", "required": false, "min": 1 },
+          "per_page": { "type": "integer", "required": false, "min": 1, "max": 100, "default": 50 }
+        }
+      },
+      "response_200": {
+        "data": [{ "id": "decimal string", "code": "string", "name": "string" }],
+        "links": {},
+        "meta": { "current_page": "int", "per_page": "int", "total": "int" }
+      },
+      "notes": "Active centers of the current organization, sorted by code. Use id for assignments."
+    },
+
+    {
       "name": "api.journal-entries.index",
       "method": "GET",
       "path": "/api/v1/journal-entries",
@@ -985,7 +1014,8 @@
       "abilities_required": ["accounting.view"],
       "policy": "view on JournalEntry",
       "request": { "params": { "journalEntry": "uuid" } },
-      "response_200": { "data": "JournalEntryResource" }
+      "response_200": { "data": "JournalEntryResource" },
+      "notes": "Journal lines expose cost_center_id as a decimal string when assigned and visible. Reversals preserve the original allocation."
     },
 
     {
@@ -1003,7 +1033,17 @@
           "reference": { "type": "string|null", "required": false, "max": 100 },
           "description": { "type": "string|null", "required": false, "max": 1000 },
           "status": { "type": "string", "required": true, "values": ["draft", "posted"] },
-          "lines": { "type": "array", "required": true, "min_items": 2, "max_items": 100, "account_identifier": "account_code", "amount_precision": "maximum two fractional digits" }
+          "lines": {
+            "type": "array", "required": true, "min_items": 2, "max_items": 100,
+            "account_identifier": "account_code", "amount_precision": "maximum two fractional digits",
+            "items": {
+              "account_code": { "type": "string", "required": true },
+              "debit": { "type": "decimal string", "required": true },
+              "credit": { "type": "decimal string", "required": true },
+              "description": { "type": "string|null", "required": false },
+              "cost_center_id": { "type": "string|integer|null", "required": false, "note": "Active local ID from /cost-centers with analytical accounting enabled. Omit for an unassigned line." }
+            }
+          }
         }
       },
       "response_201": { "data": "JournalEntryResource" }

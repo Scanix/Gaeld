@@ -29,6 +29,8 @@ readonly class UpdateContactData
         private bool $hasCountryName = false,
         public ?int $defaultBankAccountId = null,
         private bool $hasDefaultBankAccountId = false,
+        public ?int $defaultCostCenterId = null,
+        private bool $hasDefaultCostCenterId = false,
     ) {}
 
     /** @param  array<string, mixed>  $data */
@@ -54,6 +56,8 @@ readonly class UpdateContactData
             hasCountryName: array_key_exists('country_name', $data),
             defaultBankAccountId: filled($data['default_bank_account_id'] ?? null) ? (int) $data['default_bank_account_id'] : null,
             hasDefaultBankAccountId: array_key_exists('default_bank_account_id', $data),
+            defaultCostCenterId: filled($data['default_cost_center_id'] ?? null) ? (int) $data['default_cost_center_id'] : null,
+            hasDefaultCostCenterId: array_key_exists('default_cost_center_id', $data),
         );
     }
 
@@ -87,6 +91,10 @@ readonly class UpdateContactData
 
         if ($this->hasDefaultBankAccountId) {
             $data['default_bank_account_id'] = $this->defaultBankAccountId;
+        }
+
+        if ($this->hasDefaultCostCenterId) {
+            $data['default_cost_center_id'] = $this->defaultCostCenterId;
         }
 
         return $data;
