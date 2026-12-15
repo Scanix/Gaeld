@@ -13,6 +13,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Verify exports on an independent machine using trusted certificate material and the expected inventory. Archives from supported v3.12 upgrades retain their original content and capture dates.
 - The first-party preservation profile is for enrolled hosted organizations under a separate agreement. Self-hosted operators configure their own keys, storage and timestamp service.
 
+### Accounting and bank imports
+
+- Trial balances show net debits and credits on the correct side, including accounts with a balance opposite to their usual side. The reconciliation detail page uses the posted ledger balance for linked bank accounts.
+- CAMT.053 and CAMT.054 imports check statement IBANs against the selected account and its QR-IBAN before saving entries. An API retry cannot reuse a receipt for a different account. Existing imports and postings are unchanged.
+
+### Managed recovery
+
+- When installations have different recovery keys, the manager checks the destination key before stopping writers and uses it to verify the safety backup. Keep both the source and destination keys available. After an interrupted safety backup, retry with the updated manager.
+
 ## [3.12.3]
 
 - Restored QR-bill marks when generating invoice PDFs through the web application. The payment QR code prints the original Swiss cross at 7 × 7 mm. The PDF renderer loads logos from the issuing organization's own files.
