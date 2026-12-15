@@ -29,6 +29,7 @@ import time
 import urllib.request
 import urllib.parse
 
+from age_fixture import generate_age_identity
 from image_payload import registry_image_payload, saved_image_payload
 
 HERE = Path(__file__).resolve().parent
@@ -240,7 +241,7 @@ def inside():
         raise AssertionError('The installation does not match the exact baseline release tag.')
     old_volumes = [json.loads(line) for line in execute(['docker', 'volume', 'ls', '--filter', 'label=com.docker.compose.project=gaeld-rehearsal-baseline', '--format', 'json']).splitlines()]
     identity = workspace / 'recovery.identity'
-    execute(['age-keygen', '-o', identity])
+    generate_age_identity(identity)
     recipient = execute(['age-keygen', '-y', identity]).strip()
     release_root = workspace / 'https'
     release_dir = release_root / ('v' + inputs['version'])
@@ -340,7 +341,7 @@ def inside():
         raise AssertionError('Real restore did not recover database, supporting files, encryption and queue.')
     login('http://localhost:18081', credentials)
     wrong_identity = workspace / 'wrong-recovery.identity'
-    execute(['age-keygen', '-o', wrong_identity])
+    generate_age_identity(wrong_identity)
     refused = subprocess.run(['/candidate/gaeld', 'backup', '--root', str(target), '--identity-file', str(wrong_identity)],
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if refused.returncode == 0 or manage.Installation(target).state.get('status') != 'failed':
