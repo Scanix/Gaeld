@@ -538,6 +538,7 @@ return [
     'ledger_movements_help' => 'Registrazioni su questo conto da pagamenti di fatture, spese e scritture manuali — visibili prima dell’importazione degli estratti bancari.',
     'no_ledger_movements' => 'Nessun movimento contabile.',
     'derived_from_ledger' => 'Calcolato dal conto del libro mastro collegato.',
+    'ledger_balance' => 'Saldo del libro mastro',
     'bank_account' => 'Conto bancario',
     'select_bank_account' => 'Seleziona conto bancario',
     'record_transaction' => 'Registra transazione',

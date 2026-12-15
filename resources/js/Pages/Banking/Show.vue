@@ -146,7 +146,7 @@ const ledgerColumns = computed(() => [
         <CardHeader><CardTitle class="text-sm">{{ t('balance') }}</CardTitle></CardHeader>
         <CardContent>
           <p class="text-2xl font-bold">{{ formatCurrency(bankAccount.derived_balance ?? bankAccount.balance, bankAccount.currency) }}</p>
-          <p class="text-xs text-[hsl(var(--muted-foreground))] mt-1">{{ t('derived_from_ledger') }}</p>
+          <p v-if="bankAccount.ledger_account && bankAccount.derived_balance != null" class="text-xs text-[hsl(var(--muted-foreground))] mt-1">{{ t('derived_from_ledger') }}</p>
         </CardContent>
       </Card>
       <Card>

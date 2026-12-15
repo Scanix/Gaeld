@@ -536,6 +536,7 @@ return [
     'ledger_movements_help' => 'Écritures sur ce compte issues des paiements de factures, des frais et des écritures manuelles — affichées pour que l’activité soit visible avant l’import des relevés bancaires.',
     'no_ledger_movements' => 'Aucun mouvement comptable.',
     'derived_from_ledger' => 'Calculé depuis le compte du grand livre lié.',
+    'ledger_balance' => 'Solde du grand livre',
     'bank_account' => 'Compte bancaire',
     'select_bank_account' => 'Sélectionner un compte bancaire',
     'record_transaction' => 'Enregistrer une transaction',

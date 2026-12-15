@@ -63,6 +63,7 @@ const reconciliationSchema = z.object({
     uuid: z.string().optional(),
     name: z.string().optional(),
     balance: moneyValue.optional(),
+    derived_balance: moneyValue.optional(),
     currency: z.string().optional(),
     is_mixed_use: z.boolean().optional(),
   }).passthrough().optional(),

@@ -81,10 +81,6 @@ class YearEndBalanceContinuityTest extends TestCase
 
     public function test_banking_pages_keep_the_closing_balance_and_exclude_drafts(): void
     {
-        $this->seedPermissions();
-        $owner = User::factory()->create();
-        $this->organization->users()->attach($owner->id, ['role' => 'owner']);
-        $this->assignOrganizationRole($owner, $this->organization);
         $bankAccount = BankAccount::factory()->for($this->organization)->create([
             'account_id' => $this->accounts['bank']->id,
             'balance' => '999.00',
@@ -92,19 +88,44 @@ class YearEndBalanceContinuityTest extends TestCase
         $this->recordIncomeAndExpense(2025, '2568.00', '2500.00');
         $this->closeYear(2025);
         $this->createBankEquityDraft('2026-02-01', 'DRAFT-DEPOSIT', '900.00');
+        $this->assertBankingPagesBalance($bankAccount, '68.00');
+    }
+
+    private function assertBankingPagesBalance(BankAccount $bankAccount, string $expected): void
+    {
+        $this->seedPermissions();
+        $owner = User::factory()->create();
+        $this->organization->users()->attach($owner->id, ['role' => 'owner']);
+        $this->assignOrganizationRole($owner, $this->organization);
         $this->actingAs($owner)->withSession(['current_organization_id' => $this->organization->id]);
 
         $this->get(route('banking.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Banking/Index')
-                ->where('bankAccounts.data.0.derived_balance', '68.00'));
+                ->where('bankAccounts.data.0.derived_balance', $expected));
 
         $this->get(route('banking.show', $bankAccount))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Banking/Show')
-                ->where('bankAccount.derived_balance', '68.00'));
+                ->where('bankAccount.derived_balance', $expected));
+
+        $this->get(route('reconciliation.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Banking/Reconciliation')
+                ->where('bankAccounts.data.0.derived_balance', $expected));
+
+        $this->get(route('reconciliation.show', $bankAccount))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Banking/ReconciliationShow')
+                ->where('bankAccount.derived_balance', $expected)
+                ->where('bankAccount.balance', $bankAccount->balance)
+                ->where('bankAccount.ledger_account', fn ($account) => data_get($account, 'code') === $bankAccount->ledgerAccount?->code));
+
+        $this->assertSame($bankAccount->balance, $bankAccount->fresh()->balance);
     }
 
     public function test_linked_credit_normal_accounts_keep_the_bank_balance_sign(): void
@@ -132,6 +153,7 @@ class YearEndBalanceContinuityTest extends TestCase
         ]);
 
         $this->assertSame('123.45', $bankAccount->derivedBalance());
+        $this->assertBankingPagesBalance($bankAccount, '123.45');
     }
 
     public function test_consecutive_closings_carry_forward_balances_only_once(): void
