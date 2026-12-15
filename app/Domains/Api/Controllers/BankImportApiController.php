@@ -57,6 +57,10 @@ class BankImportApiController extends Controller
             }
 
             if ($reservation->replay) {
+                if (data_get($reservation->record->response_body, 'data.bank_account_id') !== $bankAccount->uuid) {
+                    throw new ApiIdempotencyConflictException(__('app.camt_receipt_account_mismatch'));
+                }
+
                 return $idempotency->replay($reservation);
             }
 

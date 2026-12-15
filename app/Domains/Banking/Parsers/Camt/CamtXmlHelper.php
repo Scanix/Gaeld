@@ -8,13 +8,50 @@ use Illuminate\Support\Facades\Log;
 
 trait CamtXmlHelper
 {
+    /** @var list<string> */
+    private array $statementIbans = [];
+
+    public function getIban(): ?string
+    {
+        return $this->statementIbans[0] ?? null;
+    }
+
+    /** @return list<string> */
+    public function getStatementIbans(): array
+    {
+        return $this->statementIbans;
+    }
+
+    private function parseStatements(\DOMXPath $xpath, string $path, string $prefix): void
+    {
+        // Inspect all statement and notification accounts, including empty sections and
+        // mixed namespaces. Never use the debtor or creditor accounts inside entries.
+        $sections = '(//*[local-name()="BkToCstmrStmt"]/*[local-name()="Stmt"]'
+            .' | //*[local-name()="BkToCstmrDbtCdtNtfctn"]/*[local-name()="Ntfctn"])';
+        $account = '*[local-name()="Acct"]/*[local-name()="Id"]/*[local-name()="IBAN"]';
+        $this->statementIbans = [];
+        foreach ($xpath->query($sections.'/'.$account) as $node) {
+            $value = trim($node->textContent);
+            if ($value !== '') {
+                $this->statementIbans[] = $value;
+            }
+        }
+
+        foreach ($xpath->query($path) as $statement) {
+            $iban = $this->contextText($xpath, $account, $statement);
+            foreach ($xpath->query("{$prefix}Ntry", $statement) as $entry) {
+                $this->parseEntry($xpath, $entry, $prefix, $iban);
+            }
+        }
+    }
+
     /**
      * Parse an individual bank statement entry (<Ntry> element).
      *
      * Extracts amounts, dates, and transaction details from the entry.
      * When transaction details are present, each is parsed separately.
      */
-    private function parseEntry(\DOMXPath $xpath, \DOMElement $entryNode, string $prefix): void
+    private function parseEntry(\DOMXPath $xpath, \DOMElement $entryNode, string $prefix, ?string $iban): void
     {
         // Stage 1: Extract entry-level amounts and indicators
         $amount = $this->contextText($xpath, "{$prefix}Amt", $entryNode);
@@ -29,7 +66,6 @@ trait CamtXmlHelper
 
         if (! $amount || ! $creditDebitIndicator) {
             Log::warning('CamtXmlHelper: skipping malformed entry — missing amount or credit/debit indicator', [
-                'iban' => $this->iban ?? 'unknown',
                 'has_amount' => (bool) $amount,
                 'has_indicator' => (bool) $creditDebitIndicator,
             ]);
@@ -39,9 +75,7 @@ trait CamtXmlHelper
 
         $date = $bookingDate ?? $valueDate ?? null;
         if ($date === null) {
-            Log::warning('CamtXmlHelper: missing booking and value date — falling back to today', [
-                'iban' => $this->iban ?? 'unknown',
-            ]);
+            Log::warning('CamtXmlHelper: missing booking and value date — falling back to today');
             $date = date('Y-m-d');
         }
         // Truncate datetime to date if needed
@@ -57,7 +91,7 @@ trait CamtXmlHelper
         if ($transactionDetails->length > 0) {
             // Parse each transaction detail separately
             foreach ($transactionDetails as $detail) {
-                $this->entries[] = $this->parseTxDetail($xpath, $detail, $prefix, $date, $amount, $currency, $type);
+                $this->entries[] = $this->parseTxDetail($xpath, $detail, $prefix, $date, $amount, $currency, $type, $iban);
             }
         } else {
             // No transaction details — use entry-level info
@@ -72,7 +106,7 @@ trait CamtXmlHelper
                 type: $type,
                 reference: $ref,
                 description: $desc,
-                iban: $this->iban,
+                iban: $iban,
                 debtorName: null,
                 creditorName: null,
                 endToEndId: null,
@@ -83,7 +117,7 @@ trait CamtXmlHelper
     /**
      * Parse a single transaction detail (<TxDtls> element) into a CamtEntry.
      */
-    private function parseTxDetail(\DOMXPath $xpath, \DOMElement $detail, string $prefix, string $date, string $fallbackAmount, ?string $fallbackCurrency, BankTransactionType $type): CamtEntry
+    private function parseTxDetail(\DOMXPath $xpath, \DOMElement $detail, string $prefix, string $date, string $fallbackAmount, ?string $fallbackCurrency, BankTransactionType $type, ?string $iban): CamtEntry
     {
         // Stage 1: Amount — use detail-level if available, otherwise fall back to entry-level
         $txAmount = $this->contextText($xpath, "{$prefix}Amt", $detail) ?? $fallbackAmount;
@@ -132,7 +166,7 @@ trait CamtXmlHelper
             type: $type,
             reference: $ref,
             description: $description,
-            iban: $this->iban,
+            iban: $iban,
             debtorName: $debtorName,
             creditorName: $creditorName,
             endToEndId: $endToEndId,

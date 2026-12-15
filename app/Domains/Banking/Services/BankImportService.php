@@ -48,6 +48,7 @@ class BankImportService
         $xml = ImportedXml::document($xml);
         $format = $this->detectFormat($xml);
         $parsedStatement = $this->parseEntries($xml, $format);
+        $this->assertStatementAccount($bankAccount, $parsedStatement['ibans']);
 
         return DB::transaction(function () use ($bankAccount, $filename, $format, $parsedStatement) {
             $import = BankImport::create([
@@ -227,21 +228,39 @@ class BankImportService
     }
 
     /**
-     * @return array{entries: CamtEntry[], statementId: ?string}
+     * @return array{entries: CamtEntry[], statementId: ?string, ibans: list<string>}
      */
     private function parseEntries(string $xml, CamtFormat $format): array
     {
-        if ($format === CamtFormat::Camt053) {
-            $parser = new Camt053Parser;
-            $parser->parse($xml);
-
-            return ['entries' => $parser->getEntries(), 'statementId' => $parser->getStatementId()];
-        }
-
-        $parser = new Camt054Parser;
+        $parser = $format === CamtFormat::Camt053 ? new Camt053Parser : new Camt054Parser;
         $parser->parse($xml);
 
-        return ['entries' => $parser->getEntries(), 'statementId' => $parser->getNotificationId()];
+        return [
+            'entries' => $parser->getEntries(),
+            'statementId' => $parser instanceof Camt053Parser ? $parser->getStatementId() : $parser->getNotificationId(),
+            'ibans' => $parser->getStatementIbans(),
+        ];
+    }
+
+    /** @param  list<string>  $ibans */
+    private function assertStatementAccount(BankAccount $account, array $ibans): void
+    {
+        $normalize = static fn (?string $value): string => strtoupper(preg_replace('/\s+/u', '', $value ?? '') ?? '');
+        $allowed = array_filter([$normalize($account->iban), $normalize($account->qr_iban)]);
+
+        foreach ($ibans as $value) {
+            $iban = $normalize($value);
+            if ($iban === '') {
+                continue;
+            }
+
+            // Legacy accounts without identifiers may still import one account per file.
+            if ($allowed === []) {
+                $allowed[] = $iban;
+            } elseif (! in_array($iban, $allowed, true)) {
+                throw new \InvalidArgumentException(__('app.camt_account_mismatch'));
+            }
+        }
     }
 
     /**
