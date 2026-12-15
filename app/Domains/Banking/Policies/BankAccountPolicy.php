@@ -18,6 +18,11 @@ class BankAccountPolicy extends BasePolicy
             && $user->hasPermissionTo(Permission::BankingView);
     }
 
+    public function preparePayments(User $user): bool
+    {
+        return $this->viewAny($user) && $user->hasPermissionTo(Permission::BankingPreparePayments);
+    }
+
     public function view(User $user, BankAccount $bankAccount): bool
     {
         return $this->belongsToOrganization($user, $bankAccount)

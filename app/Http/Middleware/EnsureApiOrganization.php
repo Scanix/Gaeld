@@ -84,6 +84,7 @@ class EnsureApiOrganization
         }
 
         app(PermissionRegistrar::class)->setPermissionsTeamId($org->id);
+        $request->user()->unsetRelation('roles')->unsetRelation('permissions');
 
         // Register a Gate::before callback so that token abilities are enforced.
         // For organization tokens, this also bypasses policies' org-membership checks.

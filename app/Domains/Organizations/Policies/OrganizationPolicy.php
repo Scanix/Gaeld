@@ -39,28 +39,40 @@ class OrganizationPolicy extends BasePolicy
 
     public function update(User $user, Organization $organization): bool
     {
-        return $this->userBelongsToOrg($user, $organization)
-            && $user->hasPermissionTo(Permission::OrganizationEdit);
+        return $this->hasPermissionIn($user, $organization, Permission::OrganizationEdit);
     }
 
     public function delete(User $user, Organization $organization): bool
     {
-        return $this->userBelongsToOrg($user, $organization)
-            && $user->hasPermissionTo(Permission::OrganizationDelete);
+        return $this->hasPermissionIn($user, $organization, Permission::OrganizationDelete);
     }
 
     public function manageUsers(User $user, Organization $organization): bool
     {
-        app(PermissionRegistrar::class)->setPermissionsTeamId($organization->id);
-
-        return $this->userBelongsToOrg($user, $organization)
-            && $user->hasPermissionTo(Permission::OrganizationManageUsers);
+        return $this->hasPermissionIn($user, $organization, Permission::OrganizationManageUsers);
     }
 
     public function viewAuditLog(User $user, Organization $organization): bool
     {
-        return $this->userBelongsToOrg($user, $organization)
-            && $user->hasPermissionTo(Permission::OrganizationViewAuditLog);
+        return $this->hasPermissionIn($user, $organization, Permission::OrganizationViewAuditLog);
+    }
+
+    private function hasPermissionIn(User $user, Organization $organization, Permission $permission): bool
+    {
+        if (! $this->userBelongsToOrg($user, $organization)) {
+            return false;
+        }
+
+        $registrar = app(PermissionRegistrar::class);
+        $previous = $registrar->getPermissionsTeamId();
+        try {
+            $registrar->setPermissionsTeamId($organization->id);
+
+            // A user can administer one organization and only keep books for another.
+            return $user->withoutRelations()->hasPermissionTo($permission);
+        } finally {
+            $registrar->setPermissionsTeamId($previous);
+        }
     }
 
     /**

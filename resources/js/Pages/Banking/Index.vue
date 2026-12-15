@@ -17,6 +17,7 @@ import { Plus, Landmark, Send } from 'lucide-vue-next'
 import HelpText from '@/Components/HelpText.vue'
 import IbanHint from '@/Components/IbanHint.vue'
 import BicField from '@/Components/BicField.vue'
+import { usePermissions } from '@/lib/usePermissions'
 import { useTranslations } from '@/lib/useTranslations'
 import { useFormatters } from '@/lib/useFormatters'
 import { currencyOptions } from '@/lib/contactOptions'
@@ -24,6 +25,7 @@ import { buildAccountOptions } from '@/lib/accountOptions'
 import { useDocsUrl } from '@/lib/useDocsUrl'
 import { ref, computed } from 'vue'
 
+const { can } = usePermissions()
 const props = defineProps({
   bankAccounts: { type: Object, default: () => ({}) },
   accounts: { type: Array, default: () => [] },
@@ -74,7 +76,7 @@ const columns = computed(() => [
     </HelpText>
 
     <PageHeader :title="t('bank_accounts')">
-      <a href="/payments/outgoing">
+      <a v-if="can('banking.prepare-payments')" href="/payments/outgoing">
         <Button variant="outline" class="mr-2"><Send class="mr-2 h-4 w-4" /> {{ t('payments_outgoing') }}</Button>
       </a>
       <Button @click="showModal = true"><Plus class="mr-2 h-4 w-4" /> {{ t('add_account') }}</Button>

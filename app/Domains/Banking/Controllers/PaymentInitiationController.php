@@ -24,7 +24,7 @@ class PaymentInitiationController extends Controller
 
     public function index(CurrentOrganization $currentOrg, PaymentInitiationService $service): InertiaResponse
     {
-        $this->authorize('viewAny', BankAccount::class);
+        $this->authorize('preparePayments', BankAccount::class);
 
         $expenses = $service->pendingExpenses($currentOrg->get())
             ->map(fn ($e) => [

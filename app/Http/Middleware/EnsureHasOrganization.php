@@ -51,6 +51,7 @@ class EnsureHasOrganization
         $this->currentOrganization->set($org);
 
         app(PermissionRegistrar::class)->setPermissionsTeamId($org->id);
+        $request->user()->unsetRelation('roles')->unsetRelation('permissions');
 
         return $next($request);
     }
