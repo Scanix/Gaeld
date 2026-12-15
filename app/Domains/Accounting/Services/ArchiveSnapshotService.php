@@ -89,10 +89,10 @@ final class ArchiveSnapshotService
             unset($snapshot['journal_entry_attachments']);
         }
 
-        // Keep historical hashes stable when optional receiving account and offset fields are unused.
+        // Keep historical hashes stable when optional assignment and offset fields are unused.
         $optionalColumns = [
             'invoices' => ['bank_account_id', 'issued_payment_details'],
-            'contacts' => ['default_bank_account_id'],
+            'contacts' => ['default_bank_account_id', 'default_cost_center_id'],
             'invoice_payments' => ['matched_transaction_line_id', 'cancelled_at', 'cancellation_journal_entry_id'],
         ];
         foreach ($optionalColumns as $dataset => $columns) {

@@ -14,6 +14,7 @@ use App\Domains\Accounting\Exceptions\FiscalYearClosedException;
 use App\Domains\Accounting\Exceptions\InvalidEntryDataException;
 use App\Domains\Accounting\Exceptions\UnbalancedEntryException;
 use App\Domains\Accounting\Models\Account;
+use App\Domains\Accounting\Models\CostCenter;
 use App\Domains\Accounting\Models\FiscalYear;
 use App\Domains\Accounting\Models\JournalEntry;
 use App\Domains\Accounting\Models\TransactionLine;
@@ -91,6 +92,26 @@ class LedgerService
         JournalDraftCreated::dispatch($journalEntry);
 
         return $journalEntry;
+    }
+
+    public function updateDraft(JournalEntry $journalEntry, JournalEntryData $entry): void
+    {
+        DB::transaction(function () use ($journalEntry, $entry): void {
+            $draft = JournalEntry::query()->whereKey($journalEntry->id)->lockForUpdate()->firstOrFail();
+            if ($draft->is_posted || $draft->archived_at !== null) {
+                throw new InvalidEntryDataException('Only unarchived drafts can be edited.');
+            }
+
+            $this->validateBalance($entry->lines);
+            $this->validateAccounts($draft->organization_id, $entry->lines);
+            $draft->update([
+                'date' => $entry->date,
+                'reference' => $entry->reference,
+                'description' => $entry->description,
+            ]);
+            $draft->lines()->delete();
+            $this->persistLines($draft, $entry->lines);
+        });
     }
 
     /**
@@ -184,6 +205,7 @@ class LedgerService
                 debit: (string) $line->credit,
                 credit: (string) $line->debit,
                 description: 'Reversal: '.($line->description ?? ''),
+                costCenterId: $line->cost_center_id,
             ))->all();
 
             $reversalEntry = $this->createDraft($original->organization_id, new JournalEntryData(
@@ -303,15 +325,7 @@ class LedgerService
                     'type' => $entry->type,
                 ]);
 
-                foreach ($entry->lines as $line) {
-                    TransactionLine::create([
-                        'journal_entry_id' => $journalEntry->id,
-                        'account_id' => $line->accountId,
-                        'debit' => $line->debit,
-                        'credit' => $line->credit,
-                        'description' => $line->description,
-                    ]);
-                }
+                $this->persistLines($journalEntry, $entry->lines);
 
                 if ($isPosted) {
                     $journalEntry->update(['is_posted' => true]);
@@ -333,6 +347,27 @@ class LedgerService
         }
     }
 
+    /** @param  JournalLineData[]  $lines */
+    private function persistLines(JournalEntry $entry, array $lines): void
+    {
+        // New assignments are validated at intake. Historical reversals may retain inactive centres.
+        $ids = array_unique(array_filter(array_column($lines, 'costCenterId'), static fn (?string $id): bool => $id !== null));
+        if ($ids !== []) {
+            $owned = CostCenter::query()
+                ->where('organization_id', $entry->organization_id)
+                ->whereIn('id', $ids)
+                ->sharedLock()
+                ->pluck('id');
+            if ($owned->count() !== count($ids)) {
+                throw new InvalidEntryDataException('One or more cost centres do not belong to this organization.');
+            }
+        }
+
+        foreach ($lines as $line) {
+            TransactionLine::create(['journal_entry_id' => $entry->id, ...$line->toArray()]);
+        }
+    }
+
     private function isJournalReferenceConflict(QueryException $exception): bool
     {
         return ($exception->errorInfo[0] ?? null) === '23505'
@@ -344,11 +379,10 @@ class LedgerService
      *
      * Uses bcmath for precision — no floating-point rounding errors.
      *
+     * @param  JournalLineData[]  $lines
+     *
      * @throws UnbalancedEntryException When debits ≠ credits
      * @throws InvalidEntryDataException When all amounts are zero
-     */
-    /**
-     * @param  array<string, mixed>  $lines
      */
     private function validateBalance(array $lines): void
     {

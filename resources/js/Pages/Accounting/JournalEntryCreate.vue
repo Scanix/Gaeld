@@ -6,15 +6,17 @@ import CardTitle from '@/Components/UI/CardTitle.vue'
 import CardContent from '@/Components/UI/CardContent.vue'
 import Button from '@/Components/UI/Button.vue'
 import FormInput from '@/Components/UI/FormInput.vue'
-import FormSelect from '@/Components/UI/FormSelect.vue'
+import JournalEntryLines from '@/Components/JournalEntryLines.vue'
+import { journalLine, journalEntryData } from '@/lib/costCenters'
 import HelpText from '@/Components/HelpText.vue'
 import { useForm, Link } from '@inertiajs/vue3'
 import { useTranslations } from '@/lib/useTranslations'
 import { useFormatters } from '@/lib/useFormatters'
 import { computed } from 'vue'
-import { Plus, Trash2 } from 'lucide-vue-next'
+import { Plus } from 'lucide-vue-next'
 
 const props = defineProps({
+  costCenters: Array,
   accounts: { type: Array, default: () => [] },
   defaultDate: { type: String, default: '' },
 })
@@ -22,29 +24,25 @@ const props = defineProps({
 const { t } = useTranslations()
 const { formatCurrency } = useFormatters()
 
-const accountOptions = computed(() => [
-  { value: '', label: t('select_placeholder') },
-  ...props.accounts.map(a => ({ value: String(a.id), label: `${a.code} — ${a.name}` })),
-])
-
 const form = useForm({
   date: props.defaultDate,
   reference: '',
   description: '',
   is_posted: true,
-  lines: [
-    { account_id: '', debit: '0.00', credit: '0.00', description: '' },
-    { account_id: '', debit: '0.00', credit: '0.00', description: '' },
-  ],
+  lines: [journalLine(), journalLine()],
 })
 
+form.transform(data => journalEntryData(data, props.costCenters))
+
 function addLine() {
-  form.lines.push({ account_id: '', debit: '0.00', credit: '0.00', description: '' })
+  form.lines.push(journalLine())
 }
 
 function removeLine(index) {
   if (form.lines.length <= 2) return
   form.lines.splice(index, 1)
+  const lineErrors = Object.keys(form.errors).filter(key => key.startsWith('lines.'))
+  if (lineErrors.length) form.clearErrors(...lineErrors)
 }
 
 const totalDebit = computed(() =>
@@ -59,10 +57,6 @@ const isBalanced = computed(() => difference.value === 0 && totalDebit.value > 0
 function submit(post = true) {
   form.is_posted = post
   form.post('/accounting/journal-entries', { preserveScroll: true })
-}
-
-function lineError(index, field) {
-  return form.errors[`lines.${index}.${field}`]
 }
 </script>
 
@@ -112,67 +106,14 @@ function lineError(index, field) {
           </div>
         </CardHeader>
         <CardContent>
-          <div class="space-y-3">
-            <div
-              v-for="(line, index) in form.lines"
-              :key="index"
-              class="grid grid-cols-12 gap-2 items-start"
-            >
-              <div class="col-span-12 sm:col-span-5">
-                <FormSelect
-                  :id="`account_${index}`"
-                  v-model="line.account_id"
-                  :label="index === 0 ? t('account') : ''"
-                  :options="accountOptions"
-                  :error="lineError(index, 'account_id')"
-                  required
-                />
-              </div>
-              <div class="col-span-5 sm:col-span-2">
-                <FormInput
-                  :id="`debit_${index}`"
-                  v-model="line.debit"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  :label="index === 0 ? t('debit') : ''"
-                  :error="lineError(index, 'debit')"
-                  required
-                />
-              </div>
-              <div class="col-span-5 sm:col-span-2">
-                <FormInput
-                  :id="`credit_${index}`"
-                  v-model="line.credit"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  :label="index === 0 ? t('credit') : ''"
-                  :error="lineError(index, 'credit')"
-                  required
-                />
-              </div>
-              <div class="col-span-10 sm:col-span-2">
-                <FormInput
-                  :id="`line_desc_${index}`"
-                  v-model="line.description"
-                  :label="index === 0 ? t('description') : ''"
-                  :error="lineError(index, 'description')"
-                />
-              </div>
-              <div class="col-span-2 sm:col-span-1 flex items-end pb-2">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  :disabled="form.lines.length <= 2"
-                  @click="removeLine(index)"
-                >
-                  <Trash2 class="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-          </div>
+          <JournalEntryLines
+            v-model="form.lines"
+            :accounts="accounts"
+            :cost-centers="costCenters"
+            require-amounts
+            :errors="form.errors"
+            @remove="removeLine"
+          />
 
           <div class="mt-6 rounded-md border border-[hsl(var(--border))] bg-[hsl(var(--muted)/0.4)] p-4">
             <div class="grid grid-cols-3 gap-2 text-sm">

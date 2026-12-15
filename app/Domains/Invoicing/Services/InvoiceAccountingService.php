@@ -6,11 +6,13 @@ use App\Domains\Accounting\Constants\AccountCode;
 use App\Domains\Accounting\DTOs\JournalEntryData;
 use App\Domains\Accounting\DTOs\JournalLineData;
 use App\Domains\Accounting\Enums\VatEntryType;
+use App\Domains\Accounting\Models\TransactionLine;
 use App\Domains\Accounting\Models\VatEntry;
 use App\Domains\Accounting\Services\CurrencyConversionService;
 use App\Domains\Accounting\Services\LedgerQueryService;
 use App\Domains\Accounting\Services\LedgerService;
 use App\Domains\Accounting\Services\VatPeriodLockService;
+use App\Domains\Accounting\Support\CostCenterAssignment;
 use App\Domains\Api\Enums\WebhookEvent;
 use App\Domains\Api\Services\WebhookService;
 use App\Domains\Invoicing\DTOs\RecordPaymentData;
@@ -86,6 +88,7 @@ class InvoiceAccountingService
 
             $ar = $this->ledgerQuery->resolveAccount($orgId, AccountCode::ACCOUNTS_RECEIVABLE);
             $revenue = $this->ledgerQuery->resolveAccount($orgId, AccountCode::REVENUE);
+            $costCenterId = $this->revenueCostCenter($invoice, $revenue->id);
 
             $lines = [];
 
@@ -109,6 +112,7 @@ class InvoiceAccountingService
                         debit: $isCreditNote !== Money::isNegative($netAmount) ? Money::absoluteAmount($netAmount) : '0',
                         credit: $isCreditNote !== Money::isNegative($netAmount) ? '0' : Money::absoluteAmount($netAmount),
                         description: "Revenue{$vatLabel}",
+                        costCenterId: $costCenterId,
                     );
                 }
 
@@ -180,6 +184,35 @@ class InvoiceAccountingService
 
             return $invoice->fresh(['lines', 'customer', 'journalEntry.lines']);
         });
+    }
+
+    private function revenueCostCenter(Invoice $invoice, int $revenueAccountId): ?string
+    {
+        $organizationId = $invoice->organization_id;
+        if ($invoice->type !== InvoiceType::CreditNote || $invoice->related_invoice_id === null) {
+            $customer = $invoice->customer;
+
+            return $customer?->organization_id === $organizationId
+                ? CostCenterAssignment::active($organizationId, $customer->default_cost_center_id)
+                : null;
+        }
+
+        // A linked credit reverses the issued allocation, including an unassigned or now inactive centre.
+        $allocations = TransactionLine::query()
+            ->where('account_id', $revenueAccountId)
+            ->whereIn('journal_entry_id', Invoice::withTrashed()
+                ->where('organization_id', $organizationId)
+                ->whereKey($invoice->related_invoice_id)
+                ->select('journal_entry_id'))
+            ->whereHas('journalEntry', fn ($query) => $query->where('organization_id', $organizationId)->where('is_posted', true))
+            ->distinct()
+            ->pluck('cost_center_id');
+
+        if ($allocations->count() !== 1) {
+            throw new InvalidInvoiceStateException('Cannot identify the original invoice revenue allocation.');
+        }
+
+        return $allocations->first();
     }
 
     /**

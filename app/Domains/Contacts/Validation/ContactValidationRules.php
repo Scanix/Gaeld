@@ -2,8 +2,11 @@
 
 namespace App\Domains\Contacts\Validation;
 
+use App\Domains\Accounting\Models\Account;
+use App\Domains\Accounting\Support\CostCenterAssignment;
 use App\Domains\Organizations\Services\CurrentOrganization;
 use App\Support\Rules\Iban;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Exists;
 
@@ -30,6 +33,7 @@ class ContactValidationRules
             'bic' => ['nullable', 'string', 'max:11'],
             'payment_terms' => ['nullable', 'string', 'max:255'],
             'default_bank_account_id' => ['nullable', 'integer', self::activeBankAccount()],
+            'default_cost_center_id' => self::defaultCostCenter(),
             'internal_notes' => ['nullable', 'string'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ];
@@ -56,9 +60,27 @@ class ContactValidationRules
             'bic' => ['nullable', 'string', 'max:11'],
             'payment_terms' => ['nullable', 'string', 'max:255'],
             'default_bank_account_id' => ['nullable', 'integer', self::activeBankAccount()],
+            'default_cost_center_id' => self::defaultCostCenter(),
             'internal_notes' => ['nullable', 'string'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ];
+    }
+
+    public static function canAssignCostCenter(): bool
+    {
+        $organization = app(CurrentOrganization::class);
+
+        return $organization->isBound()
+            && Gate::allows('viewAny', Account::class)
+            && CostCenterAssignment::enabled($organization->id());
+    }
+
+    /** @return array<int, mixed> */
+    public static function defaultCostCenter(): array
+    {
+        return self::canAssignCostCenter()
+            ? CostCenterAssignment::rules(app(CurrentOrganization::class)->id())
+            : ['missing'];
     }
 
     /**

@@ -5,6 +5,7 @@ namespace App\Domains\Api\Services;
 use App\Domains\Api\Exceptions\ApiIdempotencyConflictException;
 use App\Domains\Api\Models\ApiIdempotencyKey;
 use App\Domains\Api\Support\ApiIdempotencyReservation;
+use App\Domains\Contacts\Validation\ContactValidationRules;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -86,6 +87,10 @@ class ApiIdempotencyService
 
     public function replay(ApiIdempotencyReservation $reservation): JsonResponse
     {
+        if (data_get($reservation->record->response_body, 'data.default_cost_center_id') !== null) {
+            abort_unless(ContactValidationRules::canAssignCostCenter(), 403);
+        }
+
         return response()->json(
             $reservation->record->response_body,
             $reservation->record->response_status ?? 200,

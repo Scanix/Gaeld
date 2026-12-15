@@ -4,6 +4,7 @@ namespace App\Domains\Api\Requests;
 
 use App\Domains\Api\Support\ExternalReference;
 use App\Domains\Contacts\Enums\ContactType;
+use App\Domains\Contacts\Validation\ContactValidationRules;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -37,6 +38,7 @@ class ContactApiRequest extends FormRequest
             'default_expense_category' => ['nullable', 'string', 'max:255'],
             'currency' => ['nullable', 'string', 'size:3'],
             'payment_terms' => ['nullable', 'string', 'max:255'],
+            'default_cost_center_id' => ContactValidationRules::defaultCostCenter(),
             'notes' => ['nullable', 'array'],
             'internal_notes' => ['nullable', 'string', 'max:2000'],
         ];

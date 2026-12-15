@@ -2,6 +2,7 @@
 
 namespace App\Domains\Contacts\Models;
 
+use App\Domains\Accounting\Models\CostCenter;
 use App\Domains\Banking\Models\BankAccount;
 use App\Domains\Contacts\Enums\ContactType;
 use App\Domains\Expenses\Models\Expense;
@@ -46,6 +47,7 @@ use Laravel\Scout\Searchable;
  * @property string|null $currency
  * @property string|null $payment_terms
  * @property int|null $default_bank_account_id
+ * @property int|null $default_cost_center_id
  * @property array<string, mixed>|null $notes
  * @property string|null $internal_notes
  * @property Carbon|null $created_at
@@ -53,6 +55,7 @@ use Laravel\Scout\Searchable;
  * @property Carbon|null $deleted_at
  * @property-read Organization $organization
  * @property-read BankAccount|null $defaultBankAccount
+ * @property-read CostCenter|null $defaultCostCenter
  * @property-read Collection<int, Invoice> $invoices
  * @property-read Collection<int, Expense> $expenses
  * @property-read Collection<int, ContactPerson> $contactPersons
@@ -63,6 +66,8 @@ class Contact extends Model
     use Auditable, BelongsToOrganization, HasFactory, HasPublicUuid, Searchable, SoftDeletes;
 
     protected $table = 'contacts';
+
+    protected $hidden = ['default_cost_center_id'];
 
     protected $fillable = [
         'external_source',
@@ -86,6 +91,7 @@ class Contact extends Model
         'currency',
         'payment_terms',
         'default_bank_account_id',
+        'default_cost_center_id',
         'notes',
         'internal_notes',
     ];
@@ -93,6 +99,7 @@ class Contact extends Model
     protected function casts(): array
     {
         return [
+            'default_cost_center_id' => 'integer',
             'notes' => 'array',
             'type' => ContactType::class,
             'iban' => 'encrypted',
@@ -114,6 +121,12 @@ class Contact extends Model
     public function defaultBankAccount(): BelongsTo
     {
         return $this->belongsTo(BankAccount::class, 'default_bank_account_id')->withoutGlobalScope('organization');
+    }
+
+    /** @return BelongsTo<CostCenter, $this> */
+    public function defaultCostCenter(): BelongsTo
+    {
+        return $this->belongsTo(CostCenter::class, 'default_cost_center_id');
     }
 
     /** @return HasMany<Invoice, $this> */

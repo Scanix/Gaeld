@@ -1,0 +1,66 @@
+<?php
+
+namespace Tests\Feature\Accounting;
+
+use App\Domains\Accounting\Models\CostCenter;
+use App\Domains\Accounting\Support\CostCenterAssignment;
+use App\Domains\Organizations\Services\CurrentOrganization;
+use Illuminate\Support\Facades\Validator;
+use Inertia\Testing\AssertableInertia;
+use Tests\Security\SecurityTestCase;
+
+class CostCenterAssignmentTest extends SecurityTestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['features.analytical' => true]);
+        app(CurrentOrganization::class)->set($this->orgA);
+        $this->actingAs($this->ownerA)->withSession(['current_organization_id' => $this->orgA->id]);
+    }
+
+    public function test_new_assignments_require_analytics_and_an_active_centre_inside_the_bound_tenant(): void
+    {
+        $center = CostCenter::create(['code' => 'A', 'name' => 'Members']);
+        $other = CostCenter::create(['organization_id' => $this->orgB->id, 'code' => 'B', 'name' => 'Other']);
+        $old = CostCenter::create(['code' => 'OLD', 'name' => 'Inactive', 'is_active' => false]);
+        $id = $this->orgA->id;
+        $valid = fn (mixed $value): bool => Validator::make(['id' => $value], ['id' => CostCenterAssignment::rules($id)])->passes();
+
+        $this->assertCount(1, CostCenterAssignment::options($id));
+        $this->assertSame([], CostCenterAssignment::options($this->orgB->id));
+        $this->assertSame((string) $center->id, CostCenterAssignment::active($id, $center->id));
+        $this->assertNull(CostCenterAssignment::active($id, $old->id));
+        $this->assertNull(CostCenterAssignment::active($id, $other->id));
+        foreach ([$center->id, (string) $center->id, null] as $value) {
+            $this->assertTrue($valid($value));
+        }
+        foreach ([$old->id, $other->id, true, false, '1x', '+1', '0', -1, [$center->id], '9999999999999999999999999'] as $value) {
+            $this->assertFalse($valid($value));
+        }
+
+        $this->orgA->forceFill(['enabled_modules' => ['analytical' => false]]);
+        $this->assertFalse($valid($center->id));
+        $this->assertTrue($valid(null));
+        $this->assertNull(CostCenterAssignment::active($id, $center->id));
+        $this->assertSame([], CostCenterAssignment::options($id));
+    }
+
+    public function test_reports_retain_inactive_filters_and_do_not_fall_back_to_unfiltered_data(): void
+    {
+        $other = CostCenter::create(['organization_id' => $this->orgB->id, 'code' => 'B', 'name' => 'Other']);
+        $old = CostCenter::create(['code' => 'OLD', 'name' => 'Inactive', 'is_active' => false]);
+        $this->get('/accounting/analytical-report?cost_center_id='.$old->id)
+            ->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('costCenters', 1)->where('costCenters.0.is_active', false)
+            ->where('filters.cost_center_id', (string) $old->id));
+
+        foreach (['', '/export/csv', '/export/pdf'] as $suffix) {
+            $path = '/accounting/analytical-report'.$suffix;
+            $this->getJson($path.'?cost_center_id='.$other->id)->assertNotFound();
+            $this->getJson($path.'?cost_center_id=0')->assertUnprocessable();
+            $this->getJson($path.'?cost_center_id[]=1')->assertUnprocessable();
+            $this->getJson($path.'?from=2026-01-02&to=2026-01-01')->assertUnprocessable();
+        }
+    }
+}

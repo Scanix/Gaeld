@@ -1656,6 +1656,7 @@ return [
     'cost_center_deleted' => 'Centre de coût supprimé.',
     'analytical_report' => 'Rapport analytique',
     'analytical_report_desc' => 'Résultat par centre de coût.',
+    'analytical_report_apply_filters' => 'Appliquez les filtres avant d’imprimer ou d’exporter ce rapport.',
     'feature_analytical' => 'Comptabilité analytique',
 
     // Synchronisation bancaire
@@ -2616,6 +2617,8 @@ return [
     'contact_default_bank_account' => 'Compte de paiement par défaut',
     'contact_default_bank_account_none' => 'Aucun (utiliser le compte dans la devise de la facture)',
     'contact_default_bank_account_hint' => 'Utilisé pour les factures de ce client lorsque la devise du compte correspond à celle de la facture.',
+    'contact_default_cost_center' => 'Centre de coût par défaut',
+    'contact_default_cost_center_hint' => 'Lors de la comptabilisation d’une facture, les produits sont affectés à ce centre de coût s’il est actif.',
     'invoice_payment_details' => 'Informations de paiement',
     'invoice_payment_slip_swiss_qr_bill' => 'QR-facture',
     'invoice_payment_slip_bank_transfer' => 'Coordonnées de virement',

@@ -10,6 +10,7 @@ use App\Domains\Accounting\Enums\FiscalYearStatus;
 use App\Domains\Accounting\Models\Account;
 use App\Domains\Accounting\Models\ArchiveOutbox;
 use App\Domains\Accounting\Models\ArchivePackage;
+use App\Domains\Accounting\Models\CostCenter;
 use App\Domains\Accounting\Models\FiscalYear;
 use App\Domains\Accounting\Models\IssuedDocumentFile;
 use App\Domains\Accounting\Models\JournalEntry;
@@ -135,6 +136,41 @@ class ArchivePackageTest extends TestCase
         $this->assertTrue($service->verify($original)['valid']);
         $this->assertSame($manifest, $disk->get($original->package_path.'/manifest.json'));
         $this->assertSame($snapshot, $disk->get($original->package_path.'/data/snapshot.json'));
+    }
+
+    public function test_contact_center_migration_preserves_earlier_archives_and_captures_new_assignments(): void
+    {
+        $center = CostCenter::create(['organization_id' => $this->org->id, 'code' => 'A', 'name' => 'Members']);
+        $contact = Contact::factory()->for($this->org)->create();
+        $service = app(ArchivePackageService::class);
+        $migration = require database_path('migrations/2026_12_15_000041_add_default_cost_center_id_to_contacts_table.php');
+        $migration->down();
+        try {
+            $original = $service->prepare($service->request($this->org, $this->year));
+            $this->assertArrayHasKey('cost_center_id', $original->snapshot['transaction_lines'][0]);
+            $this->assertNull($original->snapshot['transaction_lines'][0]['cost_center_id']);
+        } finally {
+            $migration->up();
+        }
+
+        $same = $service->request($this->org, $this->year);
+        $this->assertSame($original->id, $same->id);
+        $this->assertSame($original->snapshot_sha256, $same->snapshot_sha256);
+
+        $contact->update(['default_cost_center_id' => $center->id]);
+        app(LedgerService::class)->postEntry($this->org->id, new JournalEntryData(
+            date: '2026-08-01', reference: 'FEE', description: 'Membership',
+            lines: [
+                new JournalLineData(accountId: (string) Account::where('code', '1020')->sole()->id, debit: '50.00', credit: '0'),
+                new JournalLineData(accountId: (string) Account::where('code', '3000')->sole()->id, debit: '0', credit: '50.00', costCenterId: (string) $center->id),
+            ],
+        ));
+        $next = $service->prepare($service->request($this->org, $this->year));
+        $this->assertSame($original->version + 1, $next->version);
+        $this->assertSame((string) $center->id, $next->snapshot['contacts'][0]['default_cost_center_id']);
+        $this->assertSame([null, null, null, (string) $center->id], array_column($next->snapshot['transaction_lines'], 'cost_center_id'));
+        $this->assertTrue($service->verify($next)['valid']);
+        $this->assertTrue($service->verify($original)['valid']);
     }
 
     public function test_offset_migration_preserves_unchanged_payments_and_archives_cancelled_offsets(): void

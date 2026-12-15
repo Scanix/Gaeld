@@ -2,12 +2,15 @@
 
 namespace App\Domains\Contacts\Controllers;
 
+use App\Domains\Accounting\Support\CostCenterAssignment;
 use App\Domains\Banking\Queries\BankAccountQuery;
 use App\Domains\Contacts\DTOs\CreateContactData;
 use App\Domains\Contacts\DTOs\UpdateContactData;
 use App\Domains\Contacts\Models\Contact;
 use App\Domains\Contacts\Queries\ContactQuery;
 use App\Domains\Contacts\Requests\StoreContactRequest;
+use App\Domains\Contacts\Validation\ContactValidationRules;
+use App\Domains\Organizations\Services\CurrentOrganization;
 use App\Http\Controllers\Concerns\HandlesCrudOperations;
 use App\Http\Controllers\Concerns\HandlesFlashErrorResponses;
 use App\Http\Controllers\Controller;
@@ -40,13 +43,23 @@ class ContactController extends Controller
     /** @return array<string, mixed> */
     protected function createFormProps(): array
     {
-        return ['invoicingBankAccounts' => BankAccountQuery::forInvoicing()];
+        $props = ['invoicingBankAccounts' => BankAccountQuery::forInvoicing()];
+        if (ContactValidationRules::canAssignCostCenter()) {
+            $props['costCenters'] = CostCenterAssignment::options(app(CurrentOrganization::class)->id());
+        }
+
+        return $props;
     }
 
     /** @return array<string, mixed> */
     protected function editFormProps(mixed $model): array
     {
-        return ['invoicingBankAccounts' => BankAccountQuery::forInvoicing()];
+        $props = $this->createFormProps();
+        if (isset($props['costCenters'])) {
+            $model->makeVisible('default_cost_center_id')->load('defaultCostCenter:id,code,name');
+        }
+
+        return $props;
     }
 
     protected function modelClass(): string

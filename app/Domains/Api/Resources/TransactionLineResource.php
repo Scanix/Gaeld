@@ -25,6 +25,7 @@ class TransactionLineResource extends JsonResource
             'debit' => (string) $this->debit,
             'credit' => (string) $this->credit,
             'description' => $this->description,
+            'cost_center_id' => $this->whenNotNull($this->cost_center_id),
         ];
     }
 }

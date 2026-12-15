@@ -5,6 +5,7 @@ namespace App\Domains\Accounting\Controllers;
 use App\Domains\Accounting\Models\Account;
 use App\Domains\Accounting\Models\CostCenter;
 use App\Domains\Accounting\Models\TransactionLine;
+use App\Domains\Accounting\Requests\AnalyticalReportRequest;
 use App\Domains\Accounting\Requests\StoreCostCenterRequest;
 use App\Domains\Accounting\Requests\UpdateCostCenterRequest;
 use App\Domains\Accounting\Support\AccountDisplayName;
@@ -12,7 +13,6 @@ use App\Domains\Organizations\Services\CurrentOrganization;
 use App\Domains\Reporting\Services\ExportReportService;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -95,20 +95,18 @@ class CostCenterController extends Controller
         return back()->with('success', __('app.deleted'));
     }
 
-    public function analyticalReport(Request $request, CurrentOrganization $currentOrg): Response
+    public function analyticalReport(AnalyticalReportRequest $request, CurrentOrganization $currentOrg): Response
     {
-        $this->authorize('viewAny', Account::class);
-
-        $from = $request->input('from', now()->startOfYear()->toDateString());
-        $to = $request->input('to', now()->toDateString());
-        $costCenterId = $request->input('cost_center_id');
+        $from = $request->validated('from');
+        $to = $request->validated('to');
+        $costCenterId = $request->validated('cost_center_id');
 
         $report = $this->buildAnalyticalReport($currentOrg->id(), $from, $to, $costCenterId);
 
         $costCenters = CostCenter::query()
-            ->where('is_active', true)
+            ->where('organization_id', $currentOrg->id())
             ->orderBy('code')
-            ->get(['id', 'code', 'name']);
+            ->get(['id', 'code', 'name', 'is_active']);
 
         return Inertia::render('Reports/AnalyticalReport', [
             'report' => $report,
@@ -122,16 +120,14 @@ class CostCenterController extends Controller
     }
 
     public function exportAnalyticalReport(
-        Request $request,
+        AnalyticalReportRequest $request,
         CurrentOrganization $currentOrg,
         ExportReportService $exporter,
         string $format,
     ): HttpResponse {
-        $this->authorize('viewAny', Account::class);
-
-        $from = $request->input('from', now()->startOfYear()->toDateString());
-        $to = $request->input('to', now()->toDateString());
-        $costCenterId = $request->input('cost_center_id');
+        $from = $request->validated('from');
+        $to = $request->validated('to');
+        $costCenterId = $request->validated('cost_center_id');
 
         $report = $this->buildAnalyticalReport($currentOrg->id(), $from, $to, $costCenterId);
         $org = $currentOrg->get();
@@ -176,11 +172,13 @@ class CostCenterController extends Controller
             ->join('accounts', 'accounts.id', '=', 'transaction_lines.account_id')
             ->join('journal_entries', 'journal_entries.id', '=', 'transaction_lines.journal_entry_id')
             ->where('journal_entries.organization_id', $organizationId)
+            ->where('accounts.organization_id', $organizationId)
             ->where('journal_entries.is_posted', true)
             ->whereBetween('journal_entries.date', [$from, $to]);
 
         if ($costCenterId) {
             $centerExists = CostCenter::query()
+                ->where('organization_id', $organizationId)
                 ->whereKey((int) $costCenterId)
                 ->exists();
             abort_unless($centerExists, 404);
