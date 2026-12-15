@@ -675,7 +675,7 @@ $gaeld_restore_guard$;
                     shutil.copyfileobj(source, stream)
             self.postgres('psql', '--no-psqlrc', '--set=ON_ERROR_STOP=1', '--single-transaction', '--file=-', input_file=script)
 
-    def backup_stopped(self):
+    def backup_stopped(self, *, identity=None):
         if self.state.get('status') != 'stopped':
             raise OperationError('All writers must be stopped before a recovery backup.')
         if env_values(self.shared / '.env').get('FILESYSTEM_DISK', 'local') not in ('local', 'public'):
@@ -683,7 +683,7 @@ $gaeld_restore_guard$;
         recipient = self.state.get('backup_recipient', '')
         if not re.fullmatch(r'age1[0-9a-z]{58}', recipient):
             raise OperationError('Configure an age X25519 recipient; keep its recovery identity separately.')
-        identity = self.identity_file or self.state.get('recovery_identity')
+        identity = identity or self.identity_file or self.state.get('recovery_identity')
         if not identity or not Path(identity).is_file():
             raise OperationError('A recovery identity file is required to decrypt and verify the backup before continuing.')
         if Path(identity).resolve().is_relative_to(self.root):
@@ -803,6 +803,20 @@ $gaeld_restore_guard$;
             raise OperationError('Backup is missing its original application key.')
         return manifest, content
 
+    def safety_backup_identity(self, source_identity):
+        # A separate drill installation normally has its own recovery recipient.
+        # Also allow an operator to supply a relocated copy of the original key.
+        recipient = self.state.get('backup_recipient')
+        for candidate in (self.state.get('recovery_identity'), source_identity):
+            if not candidate:
+                continue
+            path = Path(candidate).resolve()
+            if not path.is_file() or path.is_relative_to(self.root):
+                continue
+            if self.runner(['age-keygen', '-y', str(path)], capture=True).strip() == recipient:
+                return path
+        raise OperationError('The destination recovery identity is required to verify its pre-restore backup.')
+
     def restore(self, archive, identity, confirm):
         if not confirm:
             raise OperationError('Restoring replaces current database/files. Review the backup then pass --confirm-replace-data.')
@@ -814,15 +828,19 @@ $gaeld_restore_guard$;
             release = verify_release(self.release_dir(target), target, self.meta / 'release.pub', self.release_policy(self.meta / 'release.pub'))
             if manifest.get('ee_version') != self.state.get('ee_version'):
                 raise OperationError('Restore requires the exact EE package from the recovery backup.')
+            needs_backup = self.state.get('status') == 'ready' or self.state.get('safety_backup_pending')
+            safety_key = self.safety_backup_identity(identity) if needs_backup else None
             try:
                 # Preserve current files before any destructive restoration. An existing failed
                 # migration may not boot Artisan, so a stopped failed install is handled directly.
-                if self.state.get('status') == 'ready':
+                if safety_key is not None:
+                    # A failed or interrupted safety backup must still run on retry.
+                    self.save('draining', safety_backup_pending=True)
                     self.stop_writers()
-                    self.backup_stopped()
+                    self.backup_stopped(identity=safety_key)
                 else:
                     self.stop_runtime()
-                self.save('restoring')
+                self.save('restoring', safety_backup_pending=False)
                 self.database('pg_restore', archive=content / 'database.dump')
                 infrastructure = {'DB_HOST', 'DB_PORT', 'DB_DATABASE', 'DB_USERNAME', 'DB_PASSWORD',
                                   'REDIS_HOST', 'REDIS_PORT', 'REDIS_PASSWORD', 'REDIS_DB', 'REDIS_CACHE_DB'}

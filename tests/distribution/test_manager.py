@@ -515,6 +515,39 @@ class ManagerTest(unittest.TestCase):
             self.installation.restore(self.root / 'missing', self.root / 'missing-key', False)
         self.assertEqual('ready', self.installation.state['status'])
 
+    def test_restore_verifies_destination_safety_backup_with_its_own_key(self):
+        source = self.root.parent / (self.root.name + '-source.key')
+        target = self.root.parent / (self.root.name + '-target.key')
+        for key in (source, target):
+            key.touch()
+            self.addCleanup(key.unlink, missing_ok=True)
+        self.installation.state['recovery_identity'] = str(target)
+        self.installation.identity_file = source
+        target_recipient = self.installation.state['backup_recipient']
+        self.installation.runner = lambda args, **kwargs: target_recipient if Path(args[-1]) == target.resolve() else 'other'
+        with patch.object(self.installation, 'verify_backup', return_value=({'version': '3.9.0'}, self.root)), \
+                patch.object(manager, 'verify_release', return_value=self.release('3.9.0')), \
+                patch.object(self.installation, 'stop_writers') as stop, \
+                patch.object(self.installation, 'backup_stopped', side_effect=manager.OperationError('test stop')) as backup, \
+                patch.object(self.installation, 'stop_runtime') as closed:
+            target.unlink()
+            with self.assertRaisesRegex(manager.OperationError, 'destination recovery identity'):
+                self.installation.restore(self.root / 'backup.age', source, True)
+            stop.assert_not_called()
+            backup.assert_not_called()
+            target.touch()
+            with self.assertRaisesRegex(manager.OperationError, 'test stop'):
+                self.installation.restore(self.root / 'backup.age', source, True)
+            backup.assert_called_once_with(identity=target.resolve())
+            self.installation.state = manager.read_json(self.installation.meta / 'state.json')
+            self.assertEqual('restore-failed', self.installation.state['status'])
+            self.assertTrue(self.installation.state['safety_backup_pending'])
+            closed.assert_called_once_with()
+            with self.assertRaisesRegex(manager.OperationError, 'test stop'):
+                self.installation.restore(self.root / 'backup.age', source, True)
+            self.assertEqual(2, backup.call_count)
+            backup.assert_called_with(identity=target.resolve())
+
     def test_local_source_edits_block_updates_without_touching_data(self):
         directory = self.installation.release_dir()
         directory.mkdir(parents=True)
@@ -544,12 +577,63 @@ class ManagerTest(unittest.TestCase):
         self.assertEqual('restore-failed', self.installation.state['status'])
         self.assertEqual(before, (self.installation.shared / '.env').read_bytes())
 
+    def recovery_key(self, name):
+        identity = self.root.parent / (self.root.name + '-' + name + '.agekey')
+        self.addCleanup(identity.unlink, missing_ok=True)
+        # age 1.4 defaults to hybrid keys. Older versions only generate X25519.
+        help_text = subprocess.run(['age-keygen', '--help'], check=True, text=True,
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT).stdout
+        options = ['-pq=false'] if '-pq' in help_text else []
+        subprocess.run(['age-keygen', *options, '-o', str(identity)], check=True, capture_output=True)
+        return identity, manager.run(['age-keygen', '-y', str(identity)], capture=True).strip()
+
+    @unittest.skipUnless(shutil.which('age') and shutil.which('age-keygen'), 'age is required for real encryption round-trip')
+    def test_restore_keeps_the_destinations_independently_encrypted_backup(self):
+        source, source_recipient = self.recovery_key('source')
+        destination, destination_recipient = self.recovery_key('destination')
+        install = self.installation
+        install.state.update(status='stopped', backup_recipient=source_recipient)
+        install.identity_file = source
+        install.artisan = lambda *args, **kwargs: json.dumps({'schema': 1, 'connections': {}})
+        install.database = lambda command, output=None, **kwargs: output.write(b'PGDMP source')
+        archive = Path(install.backup_stopped()['path'])
+        document = install.shared / 'storage/app/invoice.pdf'
+        document.write_bytes(b'%PDF destination')
+        install.save('ready', backup_recipient=destination_recipient, recovery_identity=str(destination))
+
+        def database(command, output=None, archive=None):
+            self.operations.append(command)
+            if command == 'pg_dump':
+                output.write(b'PGDMP destination')
+            else:
+                self.assertFalse(install.state['safety_backup_pending'])
+                self.assertEqual(b'PGDMP source', archive.read_bytes())
+                self.assertTrue(Path(install.state['backup']['path']).is_file())
+
+        install.database = database
+        with patch.object(manager, 'verify_release', return_value=self.release('3.9.0')), \
+                patch.object(install, 'stop_writers', side_effect=lambda: install.save('stopped')), \
+                patch.object(install, 'stop_runtime'), patch.object(install, 'configure_runtime'), \
+                patch.object(install, 'fix_permissions'), patch.object(install, 'activate'), patch.object(install, 'start'):
+            install.restore(archive, source, True)
+        self.assertEqual(['pg_dump', 'pg_restore'], self.operations)
+        self.assertEqual('ready', install.state['status'])
+        self.assertEqual(b'%PDF preserved original', document.read_bytes())
+        safety = Path(install.state['backup']['path'])
+        self.assertNotEqual(archive, safety)
+        verify = self.root / 'verify-safety'
+        verify.mkdir()
+        _, content = install.verify_backup(safety, destination, verify)
+        self.assertEqual(b'PGDMP destination', (content / 'database.dump').read_bytes())
+        self.assertEqual(b'%PDF destination', (content / 'files/invoice.pdf').read_bytes())
+        with self.assertRaises(manager.OperationError):
+            install.verify_backup(safety, source, self.root)
+        install.state['recovery_identity'] = str(self.root / 'missing')
+        self.assertEqual(destination.resolve(), install.safety_backup_identity(destination))
+
     @unittest.skipUnless(shutil.which('age') and shutil.which('age-keygen'), 'age is required for real encryption round-trip')
     def test_real_encrypted_backup_restores_manifest_database_and_documents(self):
-        identity = self.root.parent / (self.root.name + '-recovery.agekey')
-        self.addCleanup(lambda: identity.unlink(missing_ok=True))
-        subprocess.run(['age-keygen', '-o', str(identity)], check=True, capture_output=True)
-        recipient = subprocess.run(['age-keygen', '-y', str(identity)], check=True, capture_output=True, text=True).stdout.strip()
+        identity, recipient = self.recovery_key('recovery')
         self.installation.state.update(status='stopped', backup_recipient=recipient)
         self.installation.identity_file = identity
         self.installation.database = lambda command, output=None, **kwargs: output.write(b'PGDMP real fixture')
