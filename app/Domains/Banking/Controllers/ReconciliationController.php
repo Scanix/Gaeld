@@ -152,8 +152,11 @@ class ReconciliationController extends Controller
             ->orderByDesc('date')
             ->get(['id', 'description', 'vendor', 'category', 'amount', 'currency', 'date', 'status', 'expense_account_code']);
 
+        $bankAccount->load('ledgerAccount');
+        $bankAccount->setAttribute('derived_balance', $bankAccount->derivedBalance());
+
         return Inertia::render('Banking/ReconciliationShow', [
-            'bankAccount' => $bankAccount->load('ledgerAccount'),
+            'bankAccount' => $bankAccount,
             'transactions' => $transactions,
             'suggestions' => $suggestions,
             'personalSuggestions' => $personalSuggestions,
