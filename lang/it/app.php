@@ -2086,6 +2086,8 @@ return [
     'contact_type_individual' => 'Persona fisica',
     'contact_type_organization' => 'Organizzazione',
     'camt_format_csv' => 'CSV',
+    'camt_account_mismatch' => 'Il file contiene un estratto di un altro conto bancario. Importa solo gli estratti del conto selezionato.',
+    'camt_receipt_account_mismatch' => 'Questa importazione è stata registrata per un altro conto bancario. Verifica il conto selezionato.',
     'camt_format_camt053' => 'CAMT.053',
     'camt_format_camt054' => 'CAMT.054',
     'camt_format_mt940' => 'MT940',

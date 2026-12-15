@@ -18,8 +18,6 @@ class Camt054Parser
     /** @var CamtEntry[] */
     private array $entries = [];
 
-    private ?string $iban = null;
-
     private ?string $notificationId = null;
 
     private ?string $creationDate = null;
@@ -38,7 +36,7 @@ class Camt054Parser
         $doc = $this->loadXml($xml);
         $xpath = new \DOMXPath($doc);
 
-        $ns = $doc->documentElement->lookupNamespaceURI(null) ?? '';
+        $ns = $doc->documentElement->namespaceURI ?? '';
         if ($ns) {
             $xpath->registerNamespace('c', $ns);
             $prefix = 'c:';
@@ -55,13 +53,7 @@ class Camt054Parser
         // Notification-level metadata
         $this->notificationId = $this->xpathText($xpath, "//{$prefix}BkToCstmrDbtCdtNtfctn/{$prefix}Ntfctn/{$prefix}Id");
         $this->creationDate = $this->xpathText($xpath, "//{$prefix}BkToCstmrDbtCdtNtfctn/{$prefix}Ntfctn/{$prefix}CreDtTm");
-        $this->iban = $this->xpathText($xpath, "//{$prefix}BkToCstmrDbtCdtNtfctn/{$prefix}Ntfctn/{$prefix}Acct/{$prefix}Id/{$prefix}IBAN");
-
-        $entries = $xpath->query("//{$prefix}BkToCstmrDbtCdtNtfctn/{$prefix}Ntfctn/{$prefix}Ntry");
-
-        foreach ($entries as $entryNode) {
-            $this->parseEntry($xpath, $entryNode, $prefix);
-        }
+        $this->parseStatements($xpath, "//{$prefix}BkToCstmrDbtCdtNtfctn/{$prefix}Ntfctn", $prefix);
 
         return $this;
     }
@@ -70,11 +62,6 @@ class Camt054Parser
     public function getEntries(): array
     {
         return $this->entries;
-    }
-
-    public function getIban(): ?string
-    {
-        return $this->iban;
     }
 
     public function getNotificationId(): ?string

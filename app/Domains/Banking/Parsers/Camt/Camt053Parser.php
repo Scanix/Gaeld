@@ -17,8 +17,6 @@ class Camt053Parser
     /** @var CamtEntry[] */
     private array $entries = [];
 
-    private ?string $iban = null;
-
     private ?string $statementId = null;
 
     private ?string $creationDate = null;
@@ -38,7 +36,7 @@ class Camt053Parser
         $xpath = new \DOMXPath($doc);
 
         // Register the namespace — works across CAMT.053 versions
-        $ns = $doc->documentElement->lookupNamespaceURI(null) ?? '';
+        $ns = $doc->documentElement->namespaceURI ?? '';
         if ($ns) {
             $xpath->registerNamespace('c', $ns);
             $prefix = 'c:';
@@ -55,14 +53,7 @@ class Camt053Parser
         // Extract statement-level metadata
         $this->statementId = $this->xpathText($xpath, "//{$prefix}BkToCstmrStmt/{$prefix}Stmt/{$prefix}Id");
         $this->creationDate = $this->xpathText($xpath, "//{$prefix}BkToCstmrStmt/{$prefix}Stmt/{$prefix}CreDtTm");
-        $this->iban = $this->xpathText($xpath, "//{$prefix}BkToCstmrStmt/{$prefix}Stmt/{$prefix}Acct/{$prefix}Id/{$prefix}IBAN");
-
-        // Parse entries — each <Ntry> is a bank statement entry
-        $entries = $xpath->query("//{$prefix}BkToCstmrStmt/{$prefix}Stmt/{$prefix}Ntry");
-
-        foreach ($entries as $entryNode) {
-            $this->parseEntry($xpath, $entryNode, $prefix);
-        }
+        $this->parseStatements($xpath, "//{$prefix}BkToCstmrStmt/{$prefix}Stmt", $prefix);
 
         return $this;
     }
@@ -71,11 +62,6 @@ class Camt053Parser
     public function getEntries(): array
     {
         return $this->entries;
-    }
-
-    public function getIban(): ?string
-    {
-        return $this->iban;
     }
 
     public function getStatementId(): ?string

@@ -2215,6 +2215,8 @@ return [
     'contact_type_individual' => 'Individual',
     'contact_type_organization' => 'Organization',
     'camt_format_csv' => 'CSV',
+    'camt_account_mismatch' => 'The file contains a statement for another bank account. Import statements for the selected account only.',
+    'camt_receipt_account_mismatch' => 'This import was recorded for another bank account. Check the selected account.',
     'camt_format_camt053' => 'CAMT.053',
     'camt_format_camt054' => 'CAMT.054',
     'camt_format_mt940' => 'MT940',

@@ -2144,6 +2144,8 @@ return [
     'contact_type_individual' => 'Personne physique',
     'contact_type_organization' => 'Organisation',
     'camt_format_csv' => 'CSV',
+    'camt_account_mismatch' => 'Le fichier contient un relevé d’un autre compte bancaire. Importez uniquement les relevés du compte sélectionné.',
+    'camt_receipt_account_mismatch' => 'Cet import a été enregistré pour un autre compte bancaire. Vérifiez le compte sélectionné.',
     'camt_format_camt053' => 'CAMT.053',
     'camt_format_camt054' => 'CAMT.054',
     'camt_format_mt940' => 'MT940',
