@@ -20,6 +20,7 @@ enum Permission: string
     case BankingDelete = 'banking.delete';
     case BankingImport = 'banking.import';
     case BankingReconcile = 'banking.reconcile';
+    case BankingPreparePayments = 'banking.prepare-payments';
 
     // Contacts
     case ContactsView = 'contacts.view';

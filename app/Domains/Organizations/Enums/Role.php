@@ -8,6 +8,7 @@ enum Role: string
     case Owner = 'owner';
     case Admin = 'admin';
     case Accountant = 'accountant';
+    case ExternalAccountant = 'external_accountant';
     case Member = 'member';
     case Employee = 'employee';
     case Viewer = 'viewer';
@@ -21,6 +22,28 @@ enum Role: string
             self::Owner => Permission::cases(),
             self::Admin => $this->adminPermissions(),
             self::Accountant => $this->accountantPermissions(),
+            self::ExternalAccountant => [
+                Permission::AccountingView,
+                Permission::AccountingCreate,
+                Permission::AccountingEdit,
+                Permission::AccountingCloseYear,
+                Permission::BankingView,
+                Permission::BankingImport,
+                Permission::BankingReconcile,
+                Permission::ContactsView,
+                Permission::ContactsCreate,
+                Permission::ContactsEdit,
+                Permission::ExpensesView,
+                Permission::ExpensesCreate,
+                Permission::ExpensesEdit,
+                Permission::InvoicingView,
+                Permission::InvoicingCreate,
+                Permission::InvoicingEdit,
+                Permission::InvoicingFinalize,
+                Permission::InvoicingRecordPayment,
+                Permission::OrganizationView,
+                Permission::ReportingView,
+            ],
             self::Member => $this->memberPermissions(),
             self::Employee => $this->employeePermissions(),
             self::Viewer => $this->viewerPermissions(),
@@ -49,6 +72,7 @@ enum Role: string
             self::Owner => __('app.role_owner'),
             self::Admin => __('app.role_admin'),
             self::Accountant => __('app.role_accountant'),
+            self::ExternalAccountant => __('app.role_external_accountant'),
             self::Member => __('app.role_member'),
             self::Employee => __('app.role_employee'),
             self::Viewer => __('app.role_viewer'),

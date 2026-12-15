@@ -138,7 +138,7 @@ const navigation = computed(() => {
     { key: 'banking', href: '/banking', icon: Landmark, children: [
       { key: 'bank_accounts', href: '/banking' },
       { key: 'reconciliation', href: '/reconciliation' },
-      { key: 'payments_outgoing', href: '/payments/outgoing' },
+      ...(can('banking.prepare-payments') ? [{ key: 'payments_outgoing', href: '/payments/outgoing' }] : []),
     ]},
     { type: 'group', label: 'nav_accounting' },
     { key: 'accounting', href: '/accounting/journal-entries', icon: BookOpen, children: [

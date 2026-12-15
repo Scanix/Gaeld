@@ -27,6 +27,7 @@ class ExpenseWorkflowController extends Controller
     public function approve(Expense $expense, ApproveExpenseAction $action, DashboardService $dashboardService): RedirectResponse
     {
         $this->authorize('update', $expense);
+        $this->authorize('approve', $expense);
 
         try {
             $action->execute($expense);
@@ -49,6 +50,7 @@ class ExpenseWorkflowController extends Controller
     public function unapprove(Expense $expense, UnapproveExpenseAction $action, DashboardService $dashboardService): RedirectResponse
     {
         $this->authorize('update', $expense);
+        $this->authorize('approve', $expense);
 
         try {
             $action->execute($expense);

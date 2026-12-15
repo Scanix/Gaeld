@@ -15,7 +15,7 @@ class DownloadPaymentBatchRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return $this->user()?->can('viewAny', BankAccount::class) ?? false;
+        return $this->user()?->can('preparePayments', BankAccount::class) ?? false;
     }
 
     /** @return array<string, mixed> */
