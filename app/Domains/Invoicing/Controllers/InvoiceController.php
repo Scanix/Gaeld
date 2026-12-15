@@ -22,6 +22,7 @@ use App\Domains\Invoicing\Requests\UpdateInvoiceRequest;
 use App\Domains\Invoicing\Services\InvoiceBankAccountResolver;
 use App\Domains\Invoicing\Services\InvoiceCompensationService;
 use App\Domains\Invoicing\Services\InvoiceNumberGenerator;
+use App\Domains\Invoicing\Support\InvoiceLineCostCenters;
 use App\Domains\Organizations\Models\Organization;
 use App\Domains\Organizations\Services\CurrentOrganization;
 use App\Domains\Organizations\Services\OrganizationDocumentStorageService;
@@ -84,6 +85,7 @@ class InvoiceController extends Controller
         }
 
         return Inertia::render('Invoices/Create', [
+            ...InvoiceLineCostCenters::props($currentOrg->id()),
             'customers' => ContactQuery::forSelect(),
             'vatRates' => VatRateQuery::active(),
             'suggestedNumber' => $numberGenerator->next($currentOrg->id(), null, $forYear),
@@ -184,6 +186,7 @@ class InvoiceController extends Controller
         }
 
         return Inertia::render('Invoices/Show', [
+            ...InvoiceLineCostCenters::props($invoice->organization_id, $invoice),
             'invoice' => $invoice,
             'canViewLedger' => $canViewLedger,
             'canManageCompensation' => $canManageCompensation,
@@ -228,8 +231,11 @@ class InvoiceController extends Controller
     {
         $this->authorize('update', $invoice);
 
+        $invoice->load('lines.vatRate');
+
         return Inertia::render('Invoices/Edit', [
-            'invoice' => $invoice->load('lines.vatRate'),
+            ...InvoiceLineCostCenters::props($invoice->organization_id, $invoice),
+            'invoice' => $invoice,
             'customers' => ContactQuery::forSelect(),
             'vatRates' => VatRateQuery::active(),
             'justificatifUrl' => $invoice->justificatif_path

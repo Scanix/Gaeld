@@ -2,6 +2,7 @@
 
 namespace App\Domains\Api\Services;
 
+use App\Domains\Accounting\Support\CostCenterAssignment;
 use App\Domains\Api\Exceptions\ApiIdempotencyConflictException;
 use App\Domains\Api\Models\ApiIdempotencyKey;
 use App\Domains\Api\Support\ApiIdempotencyReservation;
@@ -86,6 +87,14 @@ class ApiIdempotencyService
 
     public function replay(ApiIdempotencyReservation $reservation): JsonResponse
     {
+        $data = data_get($reservation->record->response_body, 'data');
+        if (data_get($data, 'default_cost_center_id') !== null
+            || data_get($data, 'customer.default_cost_center_id') !== null
+            || array_filter(data_get($data, 'lines.*.cost_center_id') ?? [])
+            || array_filter(data_get($data, 'journal_entry.lines.*.cost_center_id') ?? [])) {
+            abort_unless(CostCenterAssignment::visible(), 403);
+        }
+
         return response()->json(
             $reservation->record->response_body,
             $reservation->record->response_status ?? 200,

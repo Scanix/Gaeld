@@ -1,5 +1,5 @@
 <script setup>
-import { router } from '@inertiajs/vue3'
+import { useForm } from '@inertiajs/vue3'
 import AppLayout from '@/Components/AppLayout.vue'
 import Card from '@/Components/UI/Card.vue'
 import CardHeader from '@/Components/UI/CardHeader.vue'
@@ -13,7 +13,8 @@ import ExportDropdown from '@/Components/UI/ExportDropdown.vue'
 import SharePrintButton from '@/Components/UI/SharePrintButton.vue'
 import { useFormatters } from '@/lib/useFormatters'
 import { useTranslations } from '@/lib/useTranslations'
-import { ref, computed } from 'vue'
+import { analyticalFilters, costCenterLabel } from '@/lib/costCenters'
+import { computed } from 'vue'
 
 const props = defineProps({
   report: Object,
@@ -22,28 +23,37 @@ const props = defineProps({
 })
 
 const { t } = useTranslations()
-const { formatCurrency } = useFormatters()
+const { formatCurrency, formatDate } = useFormatters()
 
-const from = ref(props.filters.from)
-const to = ref(props.filters.to)
-const costCenterId = ref(props.filters?.cost_center_id ? String(props.filters.cost_center_id) : '')
+const applied = computed(() => analyticalFilters(props.filters))
+const form = useForm({
+  from: applied.value.from,
+  to: applied.value.to,
+  cost_center_id: applied.value.cost_center_id ?? '',
+})
 
 const costCenterOptions = computed(() => [
   { value: '', label: t('all') },
-  ...props.costCenters.map(cc => ({ value: cc.id, label: `${cc.code} — ${cc.name}` })),
+  ...props.costCenters.map(center => ({
+    value: String(center.id),
+    label: center.is_active === false
+      ? `${costCenterLabel(center)} (${t('inactive')})`
+      : costCenterLabel(center),
+  })),
 ])
 
-function applyFilter() {
-  const params = { from: from.value, to: to.value }
-  if (costCenterId.value) params.cost_center_id = costCenterId.value
-  router.get('/accounting/analytical-report', params, { preserveState: true })
-}
-
-const exportParams = computed(() => {
-  const params = { from: from.value, to: to.value }
-  if (costCenterId.value) params.cost_center_id = costCenterId.value
-  return params
+const appliedCenter = computed(() => {
+  const id = applied.value.cost_center_id ?? ''
+  return costCenterOptions.value.find(option => option.value === id)?.label ?? `#${id}`
 })
+
+const pendingChanges = computed(() => form.from !== applied.value.from
+  || form.to !== applied.value.to
+  || form.cost_center_id !== (applied.value.cost_center_id ?? ''))
+
+function applyFilter() {
+  form.transform(analyticalFilters).get('/accounting/analytical-report', { preserveState: true })
+}
 
 const columns = [
   { key: 'code', label: t('code') },
@@ -56,18 +66,31 @@ const columns = [
   <AppLayout :title="t('analytical_report')">
     <p class="mb-4 text-sm text-[hsl(var(--muted-foreground))]">{{ t('analytical_report_desc') }}</p>
 
-    <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div class="flex flex-wrap items-end gap-4">
-        <FormInput id="from" v-model="from" type="date" :label="t('from')" />
-        <FormInput id="to" v-model="to" type="date" :label="t('to')" />
-        <FormSelect id="cost_center_id" v-model="costCenterId" :label="t('cost_center')" :options="costCenterOptions" />
-        <Button @click="applyFilter">{{ t('apply') }}</Button>
-      </div>
-      <div class="flex items-center gap-2">
+    <div class="mb-6 flex flex-wrap items-end justify-between gap-4 print:hidden">
+      <form class="flex min-w-0 flex-wrap items-end gap-4" @submit.prevent="applyFilter">
+        <FormInput id="from" v-model="form.from" type="date" :label="t('from')" :error="form.errors.from" required />
+        <FormInput id="to" v-model="form.to" type="date" :label="t('to')" :error="form.errors.to" required />
+        <FormSelect
+          id="cost_center_id"
+          v-model="form.cost_center_id"
+          class="min-w-0 max-w-full"
+          :label="t('cost_center')"
+          :options="costCenterOptions"
+          :error="form.errors.cost_center_id"
+        />
+        <Button type="submit" :disabled="form.processing">{{ t('apply') }}</Button>
+      </form>
+      <p v-if="pendingChanges" role="status" class="text-sm text-[hsl(var(--muted-foreground))]">
+        {{ t('analytical_report_apply_filters') }}
+      </p>
+      <div v-else class="flex items-center gap-2">
         <SharePrintButton :title="t('analytical_report')" />
-        <ExportDropdown base-url="/accounting/analytical-report/export" :params="exportParams" />
+        <ExportDropdown base-url="/accounting/analytical-report/export" :params="applied" />
       </div>
     </div>
+    <p class="mb-4 text-sm print:block" :class="{ hidden: !pendingChanges }">
+      {{ formatDate(applied.from) }} – {{ formatDate(applied.to) }} · {{ t('cost_center') }} · {{ appliedCenter }}
+    </p>
 
     <div class="space-y-6">
       <Card>

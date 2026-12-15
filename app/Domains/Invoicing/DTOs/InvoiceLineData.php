@@ -11,7 +11,9 @@ use App\Support\ValidatesFromArray;
  */
 readonly class InvoiceLineData
 {
-    use MapsToSnakeCase;
+    use MapsToSnakeCase {
+        toArray as private attributes;
+    }
     use ValidatesFromArray;
 
     public function __construct(
@@ -24,6 +26,9 @@ readonly class InvoiceLineData
         public ?int $sortOrder = null,
         public string $discountPercent = '0',
         public ?string $unit = null,
+        public ?string $costCenterId = null,
+        public ?int $id = null,
+        public bool $hasCostCenterId = false,
     ) {}
 
     /** @param  array<string, mixed>  $data */
@@ -41,6 +46,24 @@ readonly class InvoiceLineData
             sortOrder: $data['sort_order'] ?? null,
             discountPercent: blank($data['discount_percent'] ?? null) ? '0' : (string) $data['discount_percent'],
             unit: blank($data['unit'] ?? null) ? null : (string) $data['unit'],
+            costCenterId: isset($data['cost_center_id']) ? (string) $data['cost_center_id'] : null,
+            id: isset($data['id']) ? (int) $data['id'] : null,
+            hasCostCenterId: array_key_exists('cost_center_id', $data),
         );
+    }
+
+    /** @return array<string, mixed> */
+    public function toArray(): array
+    {
+        $attributes = $this->attributes();
+        unset($attributes['has_cost_center_id']);
+        if ($this->id === null) {
+            unset($attributes['id']);
+        }
+        if (! $this->hasCostCenterId && $this->costCenterId === null) {
+            unset($attributes['cost_center_id']);
+        }
+
+        return $attributes;
     }
 }

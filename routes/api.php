@@ -120,6 +120,7 @@ Route::middleware(['auth:sanctum', 'api-org', 'feature:api_access', 'throttle:ap
     Route::delete('/journal-entries/{journalEntry}', [JournalEntryApiController::class, 'destroy'])->name('api.journal-entries.destroy');
 
     // Accounts (read-only)
+    Route::get('/cost-centers', [AccountApiController::class, 'costCenters'])->middleware('feature:analytical')->name('api.cost-centers.index');
     Route::get('/accounts', [AccountApiController::class, 'index'])->name('api.accounts.index');
     Route::get('/accounts/{account}', [AccountApiController::class, 'show'])->name('api.accounts.show');
 

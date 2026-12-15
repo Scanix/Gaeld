@@ -15,6 +15,7 @@ import Breadcrumb from '@/Components/UI/Breadcrumb.vue'
 import QuickCreateContactModal from '@/Components/QuickCreateContactModal.vue'
 import InvoicePreviewModal from '@/Components/InvoicePreviewModal.vue'
 import { currencyOptions } from '@/lib/contactOptions'
+import { invoiceCostCenterData } from '@/lib/costCenters'
 import { useTranslations } from '@/lib/useTranslations'
 import { useClosedFiscalYear } from '@/lib/useClosedFiscalYear'
 import ClosedYearBanner from '@/Components/UI/ClosedYearBanner.vue'
@@ -29,6 +30,7 @@ import { Plus } from 'lucide-vue-next'
 const props = defineProps({
   customers: { type: Array, default: () => [] },
   vatRates: { type: Array, default: () => [] },
+  costCenters: Array,
   catalogItems: { type: Array, default: () => [] },
   suggestedNumber: { type: String, default: '' },
   defaultNotes: { type: String, default: '' },
@@ -52,10 +54,12 @@ const form = useForm({
   payment_terms: '',
   tax_treatment: 'standard',
   bank_account_id: '',
-  lines: [{ type: 'item', discount_type: 'flat', description: '', quantity: 1, unit_price: 0, discount_percent: 0, unit: '', vat_rate_id: props.defaultVatRateId ? String(props.defaultVatRateId) : '' }],
+  lines: [{ type: 'item', discount_type: 'flat', description: '', quantity: 1, unit_price: 0, discount_percent: 0, unit: '', cost_center_id: '', vat_rate_id: props.defaultVatRateId ? String(props.defaultVatRateId) : '' }],
   justificatif: null,
   finalize: false,
 })
+
+form.transform(data => invoiceCostCenterData(data, props.costCenters))
 
 // Reload the suggested-number preview whenever the issue-date year changes so
 // that back-dated invoices display the correct year-scoped sequence number.
@@ -287,6 +291,7 @@ function onDueDateManualEdit() {
             v-model="form.lines"
             :vat-rates="vatRates"
             :catalog-items="catalogItems"
+            :cost-centers="costCenters"
             :errors="form.errors"
             :currency="form.currency"
             :default-vat-rate-id="defaultVatRateId"

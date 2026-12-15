@@ -5,6 +5,7 @@ import FormInput from '@/Components/UI/FormInput.vue'
 import FormTextarea from '@/Components/UI/FormTextarea.vue'
 import FormSelect from '@/Components/UI/FormSelect.vue'
 import SearchableSelect from '@/Components/UI/SearchableSelect.vue'
+import { canAssignInvoiceCostCenter, costCenterOptions, duplicateInvoiceLine } from '@/lib/costCenters'
 import { useTranslations } from '@/lib/useTranslations'
 import { useFormatters } from '@/lib/useFormatters'
 import { invoiceAmounts } from '@/lib/invoiceAmounts'
@@ -12,6 +13,8 @@ import { invoiceUnitOptions } from '@/lib/invoiceUnits'
 import { Plus, Trash2, ArrowUp, ArrowDown, Copy } from 'lucide-vue-next'
 
 const props = defineProps({
+  costCenters: Array,
+  originalLines: Array,
   modelValue: { type: Array, required: true },
   vatRates: { type: Array, default: () => [] },
   catalogItems: { type: Array, default: () => [] },
@@ -42,6 +45,7 @@ function emptyLine(type = 'item') {
     unit_price: 0,
     discount_percent: 0,
     unit: '',
+    cost_center_id: '',
     vat_rate_id: type === 'item' && props.defaultVatRateId ? String(props.defaultVatRateId) : '',
   }
 }
@@ -57,7 +61,12 @@ function removeLine(index) {
 }
 
 function duplicateLine(index) {
-  lines.value.splice(index + 1, 0, { ...lines.value[index] })
+  lines.value.splice(index + 1, 0, duplicateInvoiceLine(lines.value[index], props.costCenters))
+}
+
+function centerOptions(line) {
+  const original = props.originalLines?.find(item => item.id === line.id)
+  return costCenterOptions(props.costCenters, t, line.cost_center_id, original?.cost_center, t('invoice_customer_default'))
 }
 
 const selectedCatalogItemId = ref('')
@@ -77,6 +86,7 @@ function addLineFromCatalog(catalogItemId) {
     unit_price: item.default_unit_price ?? 0,
     discount_percent: 0,
     unit: '',
+    cost_center_id: '',
     vat_rate_id: item.default_vat_rate_id ? String(item.default_vat_rate_id) : (props.defaultVatRateId ? String(props.defaultVatRateId) : ''),
   })
   // Reset so the same catalog item can be picked again for another line.
@@ -167,7 +177,7 @@ defineExpose({ subtotal, vatTotal, total })
         </div>
 
         <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(10rem,0.8fr)_minmax(0,2fr)]">
-          <div>
+          <div class="min-w-0">
             <FormSelect
               :id="`line-type-${i}`"
               v-model="line.type"
@@ -182,6 +192,18 @@ defineExpose({ subtotal, vatTotal, total })
               :options="discountTypeOptions"
               class="mt-4"
             />
+            <FormSelect
+              v-if="costCenters && canAssignInvoiceCostCenter(line)"
+              :id="`line-cost-center-${i}`"
+              v-model="line.cost_center_id"
+              :label="t('cost_center')"
+              :options="centerOptions(line)"
+              :error="errors[`lines.${i}.cost_center_id`]"
+              class="mt-4"
+            />
+            <p v-if="errors[`lines.${i}.id`]" role="alert" class="mt-2 text-xs text-[hsl(var(--destructive))]">
+              {{ errors[`lines.${i}.id`] }}
+            </p>
           </div>
           <div>
           <FormTextarea

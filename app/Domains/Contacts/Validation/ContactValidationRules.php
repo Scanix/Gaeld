@@ -2,6 +2,7 @@
 
 namespace App\Domains\Contacts\Validation;
 
+use App\Domains\Accounting\Support\CostCenterAssignment;
 use App\Domains\Organizations\Services\CurrentOrganization;
 use App\Support\Rules\Iban;
 use Illuminate\Validation\Rule;
@@ -30,6 +31,7 @@ class ContactValidationRules
             'bic' => ['nullable', 'string', 'max:11'],
             'payment_terms' => ['nullable', 'string', 'max:255'],
             'default_bank_account_id' => ['nullable', 'integer', self::activeBankAccount()],
+            'default_cost_center_id' => self::defaultCostCenter(),
             'internal_notes' => ['nullable', 'string'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ];
@@ -56,9 +58,18 @@ class ContactValidationRules
             'bic' => ['nullable', 'string', 'max:11'],
             'payment_terms' => ['nullable', 'string', 'max:255'],
             'default_bank_account_id' => ['nullable', 'integer', self::activeBankAccount()],
+            'default_cost_center_id' => self::defaultCostCenter(),
             'internal_notes' => ['nullable', 'string'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ];
+    }
+
+    /** @return array<int, mixed> */
+    public static function defaultCostCenter(): array
+    {
+        return CostCenterAssignment::visible()
+            ? CostCenterAssignment::rules(app(CurrentOrganization::class)->id())
+            : ['missing'];
     }
 
     /**

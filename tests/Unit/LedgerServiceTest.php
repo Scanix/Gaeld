@@ -6,8 +6,10 @@ use App\Domains\Accounting\DTOs\JournalEntryData;
 use App\Domains\Accounting\DTOs\JournalLineData;
 use App\Domains\Accounting\Enums\AccountType;
 use App\Domains\Accounting\Exceptions\AlreadyPostedException;
+use App\Domains\Accounting\Exceptions\InvalidEntryDataException;
 use App\Domains\Accounting\Exceptions\UnbalancedEntryException;
 use App\Domains\Accounting\Models\Account;
+use App\Domains\Accounting\Models\CostCenter;
 use App\Domains\Accounting\Services\LedgerQueryService;
 use App\Domains\Accounting\Services\LedgerService;
 use App\Domains\Banking\Enums\BankTransactionType;
@@ -90,6 +92,44 @@ class LedgerServiceTest extends TestCase
         $this->assertTrue($entry->is_posted);
         $this->assertTrue($entry->isBalanced());
         $this->assertCount(2, $entry->lines);
+    }
+
+    public function test_cost_center_is_optional_in_the_serialized_line_contract(): void
+    {
+        $line = [
+            'account_id' => (string) $this->accounts['revenue']->id,
+            'debit' => '0',
+            'credit' => '100.00',
+            'description' => null,
+        ];
+        $this->assertSame($line, JournalLineData::fromArray($line)->toArray());
+        $this->assertSame($line, JournalLineData::fromArray($line + ['cost_center_id' => null])->toArray());
+        $this->assertSame($line + ['cost_center_id' => '7'], JournalLineData::fromArray($line + ['cost_center_id' => 7])->toArray());
+    }
+
+    public function test_direct_ledger_writes_cannot_use_another_organisations_cost_center(): void
+    {
+        $foreign = CostCenter::create([
+            'organization_id' => Organization::factory()->create()->id,
+            'code' => 'FOREIGN',
+            'name' => 'Other organisation',
+        ]);
+        $data = new JournalEntryData(
+            date: '2026-03-16',
+            reference: 'WRONG-CENTER',
+            description: null,
+            lines: [
+                new JournalLineData((string) $this->accounts['ar']->id, '100.00', '0'),
+                new JournalLineData((string) $this->accounts['revenue']->id, '0', '100.00', costCenterId: (string) $foreign->id),
+            ],
+        );
+
+        $this->expectException(InvalidEntryDataException::class);
+        try {
+            $this->ledgerService->postEntry($this->organization->id, $data);
+        } finally {
+            $this->assertDatabaseMissing('journal_entries', ['reference' => 'WRONG-CENTER']);
+        }
     }
 
     public function test_unbalanced_entry_throws_exception(): void

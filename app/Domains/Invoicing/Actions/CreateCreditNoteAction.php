@@ -51,7 +51,7 @@ class CreateCreditNoteAction
             foreach ($invoice->lines as $line) {
                 // Reverse the amounts posted at issue time, even if a VAT rate has since changed.
                 $percentage = $line->type === InvoiceLineType::Discount && $line->discount_type === 'percentage';
-                $creditNote->lines()->create([
+                $creditNote->lines()->make([
                     'type' => $line->type,
                     'discount_type' => $line->discount_type,
                     'description' => __('app.credit_note_line_prefix', ['description' => $line->description]),
@@ -63,7 +63,8 @@ class CreateCreditNoteAction
                     'vat_rate_id' => $line->vat_rate_id,
                     'vat_amount' => Money::negate($line->vat_amount ?? '0'),
                     'sort_order' => $line->sort_order,
-                ]);
+                    'cost_center_id' => $line->cost_center_id,
+                ])->forceFill(['issued_cost_center_id' => $line->issued_cost_center_id])->save();
             }
 
             $creditNote->recalculate();

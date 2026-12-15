@@ -8,6 +8,7 @@ use App\Domains\Invoicing\Enums\InvoiceLineType;
 use App\Domains\Invoicing\Enums\InvoiceLineUnit;
 use App\Domains\Invoicing\Enums\InvoiceTaxTreatment;
 use App\Domains\Invoicing\Models\InvoiceLine;
+use App\Domains\Invoicing\Support\InvoiceLineCostCenters;
 use App\Support\Money;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Validation\Rule;
@@ -57,6 +58,7 @@ trait InvoiceValidationRules
             'purchase_order_reference' => ['nullable', 'string', 'max:120'],
             'delivery_reference' => ['nullable', 'string', 'max:120'],
             'lines' => 'required|array|min:1',
+            ...InvoiceLineCostCenters::rules($orgId, $this->route('invoice')),
             'lines.*.type' => ['nullable', Rule::enum(InvoiceLineType::class)],
             'lines.*.discount_type' => ['nullable', 'in:flat,percentage'],
             'lines.*.description' => 'required|string',

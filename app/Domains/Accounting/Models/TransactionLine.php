@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $debit
  * @property string $credit
  * @property string|null $description
+ * @property string|null $cost_center_id
  */
 class TransactionLine extends Model
 {
@@ -29,6 +30,7 @@ class TransactionLine extends Model
         'debit',
         'credit',
         'description',
+        'cost_center_id',
     ];
 
     protected function casts(): array
@@ -49,5 +51,11 @@ class TransactionLine extends Model
     public function account(): BelongsTo
     {
         return $this->belongsTo(Account::class);
+    }
+
+    /** @return BelongsTo<CostCenter, $this> */
+    public function costCenter(): BelongsTo
+    {
+        return $this->belongsTo(CostCenter::class);
     }
 }

@@ -4,15 +4,14 @@ namespace App\Domains\Accounting\Controllers;
 
 use App\Domains\Accounting\DTOs\JournalEntryAttachmentData;
 use App\Domains\Accounting\DTOs\JournalEntryData;
-use App\Domains\Accounting\DTOs\JournalLineData;
 use App\Domains\Accounting\Enums\AccountType;
 use App\Domains\Accounting\Models\Account;
 use App\Domains\Accounting\Models\JournalEntry;
-use App\Domains\Accounting\Models\TransactionLine;
 use App\Domains\Accounting\Queries\AccountQuery;
 use App\Domains\Accounting\Requests\StoreJournalEntryRequest;
 use App\Domains\Accounting\Services\LedgerQueryService;
 use App\Domains\Accounting\Services\LedgerService;
+use App\Domains\Accounting\Support\CostCenterAssignment;
 use App\Domains\Organizations\Enums\Permission;
 use App\Domains\Organizations\Services\CurrentOrganization;
 use App\Http\Controllers\Concerns\HandlesFlashErrorResponses;
@@ -22,7 +21,6 @@ use App\Support\Exceptions\DomainException;
 use App\Support\PdfExportService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -72,11 +70,13 @@ class AccountingController extends Controller
         ]);
     }
 
-    public function journalEntries(Request $request): Response
+    public function journalEntries(Request $request, CurrentOrganization $currentOrg): Response
     {
         $this->authorize('viewAny', JournalEntry::class);
 
+        $analytical = CostCenterAssignment::enabled($currentOrg->id());
         $entries = JournalEntry::with('lines.account')
+            ->when($analytical, fn ($query) => $query->with('lines.costCenter:id,code,name'))
             ->orderByDesc('date')
             ->paginate(config('accounting.pagination.default'));
 
@@ -94,6 +94,7 @@ class AccountingController extends Controller
 
         return Inertia::render('Accounting/JournalEntries', [
             'entries' => $entries,
+            ...($analytical ? ['costCenters' => CostCenterAssignment::options($currentOrg->id())] : []),
             'accounts' => $accounts,
             'can' => [
                 'create' => $user?->can('create', JournalEntry::class) ?? false,
@@ -109,8 +110,12 @@ class AccountingController extends Controller
 
         $attachments = $journalEntry->attachments()->with('user:id,name')->oldest()->orderBy('id')->get();
 
+        $analytical = CostCenterAssignment::enabled($journalEntry->organization_id);
+        $journalEntry->load($analytical ? ['lines.account', 'lines.costCenter:id,code,name'] : ['lines.account']);
+
         return Inertia::render('Accounting/JournalEntryShow', [
-            'entry' => $journalEntry->load('lines.account'),
+            'entry' => $journalEntry,
+            ...($analytical ? ['costCenters' => CostCenterAssignment::options($journalEntry->organization_id)] : []),
             'attachments' => JournalEntryAttachmentData::forEntry(
                 $journalEntry,
                 $attachments,
@@ -141,6 +146,7 @@ class AccountingController extends Controller
         return Inertia::render('Accounting/JournalEntryCreate', [
             'accounts' => $accounts,
             'defaultDate' => now()->toDateString(),
+            ...(CostCenterAssignment::enabled($currentOrg->id()) ? ['costCenters' => CostCenterAssignment::options($currentOrg->id())] : []),
         ]);
     }
 
@@ -151,22 +157,8 @@ class AccountingController extends Controller
     ): RedirectResponse {
         $this->authorize('create', JournalEntry::class);
 
-        $validated = $request->validated();
-        $isPosted = (bool) $request->boolean('is_posted', true);
-
-        $lines = array_map(fn (array $line) => new JournalLineData(
-            accountId: (string) $line['account_id'],
-            debit: (string) ($line['debit'] ?? '0'),
-            credit: (string) ($line['credit'] ?? '0'),
-            description: $line['description'] ?? null,
-        ), $validated['lines']);
-
-        $entryData = new JournalEntryData(
-            date: $validated['date'],
-            reference: $validated['reference'] ?? null,
-            description: $validated['description'] ?? null,
-            lines: $lines,
-        );
+        $entryData = JournalEntryData::fromArray($request->validated());
+        $isPosted = $request->boolean('is_posted', true);
 
         try {
             $isPosted
@@ -183,7 +175,7 @@ class AccountingController extends Controller
     public function updateJournalEntry(
         StoreJournalEntryRequest $request,
         JournalEntry $journalEntry,
-        CurrentOrganization $currentOrg,
+        LedgerService $ledger,
     ): RedirectResponse {
         $this->authorize('update', $journalEntry);
 
@@ -192,45 +184,8 @@ class AccountingController extends Controller
                 ->with('error', __('app.cannot_edit_posted_entry'));
         }
 
-        $validated = $request->validated();
-
-        $lines = array_map(fn (array $line) => new JournalLineData(
-            accountId: (string) $line['account_id'],
-            debit: (string) ($line['debit'] ?? '0'),
-            credit: (string) ($line['credit'] ?? '0'),
-            description: $line['description'] ?? null,
-        ), $validated['lines']);
-
-        $entryData = new JournalEntryData(
-            date: $validated['date'],
-            reference: $validated['reference'] ?? null,
-            description: $validated['description'] ?? null,
-            lines: $lines,
-        );
-
         try {
-            // Delete old lines and update entry in a transaction
-            DB::transaction(function () use ($journalEntry, $entryData) {
-                $journalEntry->lines()->delete();
-                $journalEntry->update([
-                    'date' => $entryData->date,
-                    'reference' => $entryData->reference,
-                    'description' => $entryData->description,
-                ]);
-
-                // Recreate lines
-                foreach ($entryData->lines as $line) {
-                    TransactionLine::create([
-                        'journal_entry_id' => $journalEntry->id,
-                        'account_id' => $line->accountId,
-                        'debit' => $line->debit,
-                        'credit' => $line->credit,
-                        'description' => $line->description,
-                    ]);
-                }
-            });
-
-            $journalEntry->load('lines.account');
+            $ledger->updateDraft($journalEntry, JournalEntryData::fromArray($request->validated()));
         } catch (DomainException $e) {
             return $this->backWithError($e);
         }

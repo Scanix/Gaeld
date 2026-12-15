@@ -3,7 +3,10 @@
 namespace App\Domains\Api\Controllers;
 
 use App\Domains\Accounting\Models\Account;
+use App\Domains\Accounting\Models\CostCenter;
+use App\Domains\Accounting\Support\CostCenterAssignment;
 use App\Domains\Api\Resources\AccountResource;
+use App\Domains\Api\Resources\CostCenterResource;
 use App\Domains\Organizations\Services\CurrentOrganization;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
@@ -40,6 +43,35 @@ class AccountApiController extends Controller
             ->paginate(min((int) $request->input('per_page', 50), 100));
 
         return AccountResource::collection($accounts);
+    }
+
+    /**
+     * List active cost centres
+     *
+     * Requires analytical accounting and account read permission. Use the returned ID
+     * in a journal line's cost_center_id or a contact's default_cost_center_id.
+     *
+     * @queryParam per_page integer Page size, between 1 and 100. Example: 50
+     * @queryParam page integer Page number. Example: 1
+     *
+     * @response 200 {"data":[{"id":"12","code":"MEM","name":"Members"}],"links":{},"meta":{"current_page":1,"total":1}}
+     */
+    public function costCenters(Request $request, CurrentOrganization $organization): AnonymousResourceCollection
+    {
+        $this->authorize('viewAny', Account::class);
+        abort_unless(CostCenterAssignment::enabled($organization->id()), 403);
+
+        $request->validate([
+            'per_page' => ['sometimes', 'integer', 'between:1,100'],
+            'page' => ['sometimes', 'integer', 'min:1'],
+        ]);
+
+        return CostCenterResource::collection(CostCenter::query()
+            ->where('organization_id', $organization->id())
+            ->where('is_active', true)
+            ->orderBy('code')
+            ->paginate($request->integer('per_page', 50), ['id', 'code', 'name'])
+            ->withQueryString());
     }
 
     /**

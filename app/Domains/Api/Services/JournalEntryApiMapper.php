@@ -24,6 +24,7 @@ final class JournalEntryApiMapper
                 debit: (string) $line['debit'],
                 credit: (string) $line['credit'],
                 description: $line['description'] ?? null,
+                costCenterId: isset($line['cost_center_id']) ? (string) $line['cost_center_id'] : null,
             ),
             $validated['lines'],
         );

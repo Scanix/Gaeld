@@ -2,6 +2,7 @@
 
 namespace App\Domains\Invoicing\Models;
 
+use App\Domains\Accounting\Models\CostCenter;
 use App\Domains\Accounting\Models\VatRate;
 use App\Domains\Invoicing\Enums\InvoiceLineType;
 use App\Domains\Invoicing\Enums\InvoiceLineUnit;
@@ -25,6 +26,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $amount
  * @property string|null $discount_type
  * @property string|null $vat_rate_id
+ * @property int|null $cost_center_id
+ * @property int|null $issued_cost_center_id
  * @property string|null $vat_amount
  * @property int $sort_order
  * @property-read Invoice $invoice
@@ -34,6 +37,8 @@ class InvoiceLine extends Model
 {
     /** @use HasFactory<Factory<static>> */
     use HasFactory;
+
+    protected $hidden = ['issued_cost_center_id', 'cost_center_id'];
 
     protected $fillable = [
         'invoice_id',
@@ -46,6 +51,7 @@ class InvoiceLine extends Model
         'discount_percent',
         'amount',
         'vat_rate_id',
+        'cost_center_id',
         'vat_amount',
         'sort_order',
     ];
@@ -54,6 +60,8 @@ class InvoiceLine extends Model
     {
         return [
             'type' => InvoiceLineType::class,
+            'cost_center_id' => 'integer',
+            'issued_cost_center_id' => 'integer',
             'quantity' => 'decimal:2',
             'unit' => InvoiceLineUnit::class,
             'unit_price' => 'decimal:2',
@@ -76,6 +84,12 @@ class InvoiceLine extends Model
         return $this->belongsTo(VatRate::class);
     }
 
+    /** @return BelongsTo<CostCenter, $this> */
+    public function costCenter(): BelongsTo
+    {
+        return $this->belongsTo(CostCenter::class);
+    }
+
     public function calculateAndSave(): void
     {
         if (! $this->type->hasAmount()) {
@@ -85,6 +99,7 @@ class InvoiceLine extends Model
             $this->amount = '0.00';
             $this->vat_amount = '0.00';
             $this->vat_rate_id = null;
+            $this->cost_center_id = null;
             $this->save();
 
             return;
