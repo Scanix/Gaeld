@@ -19,11 +19,12 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 use Tests\Traits\CreatesAccountingFixtures;
+use Tests\Traits\WithActiveSubscription;
 use Tests\Traits\WithOrganizationPermissions;
 
 class YearEndBalanceContinuityTest extends TestCase
 {
-    use CreatesAccountingFixtures, RefreshDatabase, WithOrganizationPermissions;
+    use CreatesAccountingFixtures, RefreshDatabase, WithActiveSubscription, WithOrganizationPermissions;
 
     private Organization $organization;
 
@@ -97,6 +98,7 @@ class YearEndBalanceContinuityTest extends TestCase
         $owner = User::factory()->create();
         $this->organization->users()->attach($owner->id, ['role' => 'owner']);
         $this->assignOrganizationRole($owner, $this->organization);
+        $this->ensureSubscriptionIfSaas($this->organization);
         $this->actingAs($owner)->withSession(['current_organization_id' => $this->organization->id]);
 
         $this->get(route('banking.index'))
