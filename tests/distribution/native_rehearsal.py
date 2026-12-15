@@ -16,6 +16,8 @@ import sys
 import tarfile
 import threading
 
+from age_fixture import generate_age_identity
+
 
 def execute(*args, **options):
     return subprocess.run([str(item) for item in args], check=True, text=True, **options)
@@ -181,7 +183,7 @@ def main():
         },
     )
     identity = work / "recovery.agekey"
-    execute("age-keygen", "-o", identity, stderr=subprocess.DEVNULL)
+    generate_age_identity(identity)
     recipient = output("age-keygen", "-y", identity)
     admin = {
         "name": "Qualification Owner",

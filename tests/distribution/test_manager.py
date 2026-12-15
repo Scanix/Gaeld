@@ -12,6 +12,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from age_fixture import generate_age_identity
+
 MODULE = Path(__file__).resolve().parents[2] / 'scripts/distribution/manage.py'
 spec = importlib.util.spec_from_file_location('manager', MODULE)
 manager = importlib.util.module_from_spec(spec)
@@ -577,14 +579,16 @@ class ManagerTest(unittest.TestCase):
         self.assertEqual('restore-failed', self.installation.state['status'])
         self.assertEqual(before, (self.installation.shared / '.env').read_bytes())
 
+    def test_backup_rejects_non_x25519_recipients_before_writing_files(self):
+        self.installation.state.update(status='stopped', backup_recipient='age1pq1' + 'a' * 1900)
+        with self.assertRaisesRegex(manager.OperationError, 'X25519'):
+            self.installation.backup_stopped()
+        self.assertFalse((self.root / 'backups').exists())
+
     def recovery_key(self, name):
         identity = self.root.parent / (self.root.name + '-' + name + '.agekey')
         self.addCleanup(identity.unlink, missing_ok=True)
-        # age 1.4 defaults to hybrid keys. Older versions only generate X25519.
-        help_text = subprocess.run(['age-keygen', '--help'], check=True, text=True,
-                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT).stdout
-        options = ['-pq=false'] if '-pq' in help_text else []
-        subprocess.run(['age-keygen', *options, '-o', str(identity)], check=True, capture_output=True)
+        generate_age_identity(identity)
         return identity, manager.run(['age-keygen', '-y', str(identity)], capture=True).strip()
 
     @unittest.skipUnless(shutil.which('age') and shutil.which('age-keygen'), 'age is required for real encryption round-trip')

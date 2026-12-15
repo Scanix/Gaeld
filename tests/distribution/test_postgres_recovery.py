@@ -9,6 +9,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from age_fixture import generate_age_identity
+
 spec = importlib.util.spec_from_file_location('manager', Path(__file__).resolve().parents[2] / 'scripts/distribution/manage.py')
 manager = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(manager)
@@ -40,7 +42,7 @@ class PostgresRecoveryTest(unittest.TestCase):
             (installation.shared / '.env').write_text(''.join(f'{k}={v}\n' for k, v in environment.items()))
             original_environment = (installation.shared / '.env').read_bytes()
             key = root / 'recovery.key'
-            subprocess.run(['age-keygen', '-o', str(key)], check=True, capture_output=True)
+            generate_age_identity(key)
             recipient = subprocess.run(['age-keygen', '-y', str(key)], check=True, text=True, capture_output=True).stdout.strip()
             installation.identity_file = key
             installation.state = {'mode': 'native', 'version': '3.9.0', 'status': 'stopped', 'backup_recipient': recipient, 'ee_version': None}
