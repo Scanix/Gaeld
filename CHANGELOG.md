@@ -5,6 +5,11 @@ All notable changes to Gäld are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+- Update production dependencies and keep protocol negotiation compatible with existing read-only MCP clients.
+- Require the five supported CE upgrade paths from v3.11.0 through v3.12.3 and the signed Enterprise v2.10.5 package for the proposed v3.12.4 maintenance release.
+
 ## [3.12.3]
 
 - Restored QR-bill marks when generating invoice PDFs through the web application. The payment QR code prints the original Swiss cross at 7 × 7 mm. The PDF renderer loads logos from the issuing organization's own files.
