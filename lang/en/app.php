@@ -1114,6 +1114,7 @@ return [
 
     // Flash messages
     'invoice_created' => 'Invoice created.',
+    'invoice_saved_without_finalization' => 'The draft was saved. You no longer have permission to finalize this invoice. Use this draft when you retry.',
     'invoice_updated' => 'Invoice updated.',
     'invoice_deleted' => 'Invoice deleted.',
     'invoice_purged' => 'Invoice permanently deleted.',

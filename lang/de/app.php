@@ -1061,6 +1061,7 @@ return [
 
     // Flash messages
     'invoice_created' => 'Rechnung erstellt.',
+    'invoice_saved_without_finalization' => 'Der Entwurf wurde gespeichert. Sie dürfen diese Rechnung nicht mehr abschliessen. Verwenden Sie bei einem erneuten Versuch diesen Entwurf.',
     'invoice_updated' => 'Rechnung aktualisiert.',
     'invoice_deleted' => 'Rechnung gelöscht.',
     'invoice_purged' => 'Rechnung endgültig gelöscht.',
