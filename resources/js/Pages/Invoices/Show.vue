@@ -40,6 +40,7 @@ const props = defineProps({
   reminderCount: { type: Number, default: 0 },
   lastRemindedAt: { type: String, default: null },
   historicalPreview: { type: Boolean, default: false },
+  preservedPdfs: { type: Array, default: () => [] },
   hasPreservedPdf: { type: Boolean, default: false },
   hasQrIban: { type: Boolean, default: false },
   paymentAccount: { type: Object, default: null },
@@ -54,6 +55,12 @@ const props = defineProps({
 
 const { t } = useTranslations()
 const page = usePage()
+const selectedVersion = ref(null)
+const selectedCopy = computed(() => props.preservedPdfs.find(copy => copy.url === selectedVersion.value))
+const copyLabel = copy => t('invoice_preserved_pdf_label', {
+  version: copy.version,
+  date: formatDate(copy.date),
+})
 const { formatCurrency, formatDate } = useFormatters()
 const invoiceCurrency = computed(() => props.invoice?.currency || 'CHF')
 const hasActiveOffset = computed(() => props.invoice?.payments?.some(payment => payment.payment_method === 'compensation'))
@@ -529,6 +536,40 @@ const bankAccountOptions = computed(() =>
       <p v-if="historicalPreview" role="note" class="rounded-md border p-3 text-sm">
         {{ t('invoice_historical_preview') }}
       </p>
+
+      <Card v-if="historicalPreview && preservedPdfs.length" class="print:hidden">
+        <CardHeader>
+          <CardTitle>{{ t('invoice_preserved_pdfs') }}</CardTitle>
+          <CardDescription>{{ t('invoice_preserved_pdf_notice') }}</CardDescription>
+          <CardDescription>{{ t('invoice_preserved_pdf_scope') }}</CardDescription>
+        </CardHeader>
+        <CardContent class="space-y-3">
+          <div class="flex flex-wrap gap-2">
+            <Button
+              v-for="copy in preservedPdfs"
+              :key="copy.url"
+              type="button"
+              size="sm"
+              variant="outline"
+              :aria-pressed="selectedVersion === copy.url"
+              @click="selectedVersion = selectedVersion === copy.url ? null : copy.url"
+            >
+              <Eye class="mr-1.5 h-4 w-4" />
+              {{ copyLabel(copy) }}
+            </Button>
+          </div>
+          <div v-if="selectedCopy" class="space-y-2">
+            <p class="text-sm font-medium">{{ copyLabel(selectedCopy) }} · {{ t('invoice_preserved_pdf_notice') }}</p>
+            <iframe
+              :key="selectedCopy.url"
+              :title="copyLabel(selectedCopy)"
+              :src="selectedCopy.url"
+              referrerpolicy="no-referrer"
+              class="h-[70dvh] w-full rounded border"
+            />
+          </div>
+        </CardContent>
+      </Card>
 
       <!-- Line Items -->
       <Card>
