@@ -19,6 +19,7 @@ use App\Domains\Invoicing\Notifications\InvoicePaymentRecordedNotification;
 use App\Domains\Invoicing\Requests\RecordPaymentRequest;
 use App\Domains\Invoicing\Requests\UpdatePaymentDateRequest;
 use App\Domains\Invoicing\Services\InvoiceCompensationService;
+use App\Domains\Invoicing\Support\InvoiceWriteGuard;
 use App\Domains\Organizations\Enums\Permission;
 use App\Http\Controllers\Concerns\HandlesFlashErrorResponses;
 use App\Http\Controllers\Controller;
@@ -39,7 +40,10 @@ class InvoiceLifecycleController extends Controller
         $this->authorize('finalize', $invoice);
 
         try {
-            $action->execute($invoice);
+            $invoice->getConnection()->transaction(function () use ($invoice, $action): void {
+                InvoiceWriteGuard::authorize($invoice->organization_id, 'finalize', $invoice);
+                $action->execute($invoice);
+            });
         } catch (InvalidInvoiceStateException $e) {
             return $this->backWithError($e);
         }
@@ -140,7 +144,11 @@ class InvoiceLifecycleController extends Controller
     {
         $this->authorize('duplicate', $invoice);
 
-        $newInvoice = $action->execute($invoice);
+        $newInvoice = $invoice->getConnection()->transaction(function () use ($invoice, $action): Invoice {
+            InvoiceWriteGuard::authorize($invoice->organization_id, 'duplicate', $invoice);
+
+            return $action->execute($invoice);
+        });
 
         return redirect()->route('invoices.show', $newInvoice)
             ->with('success', __('app.invoice_duplicated'));
@@ -151,7 +159,11 @@ class InvoiceLifecycleController extends Controller
         $this->authorize('creditNote', $invoice);
 
         try {
-            $creditNote = $action->execute($invoice);
+            $creditNote = $invoice->getConnection()->transaction(function () use ($invoice, $action): Invoice {
+                InvoiceWriteGuard::authorize($invoice->organization_id, 'creditNote', $invoice);
+
+                return $action->execute($invoice);
+            });
         } catch (InvalidInvoiceStateException $e) {
             return $this->backWithError($e);
         }

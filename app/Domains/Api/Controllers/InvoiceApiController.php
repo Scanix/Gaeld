@@ -29,6 +29,7 @@ use App\Domains\Invoicing\Models\InvoiceLine;
 use App\Domains\Invoicing\Queries\InvoiceQuery;
 use App\Domains\Invoicing\Services\InvoiceMailerService;
 use App\Domains\Invoicing\Services\InvoiceNumberGenerator;
+use App\Domains\Invoicing\Support\InvoiceWriteGuard;
 use App\Domains\Organizations\Services\CurrentOrganization;
 use App\Http\Controllers\Controller;
 use App\Support\Contracts\OrganizationQuotaResolver;
@@ -130,7 +131,7 @@ class InvoiceApiController extends Controller
     ): JsonResponse {
         $this->authorize('create', Invoice::class);
 
-        return $this->createInvoice($request->validated(), $action, $currentOrg, $numberGenerator, $quotaResolver);
+        return DB::transaction(fn () => $this->createInvoice($request->validated(), $action, $currentOrg, $numberGenerator, $quotaResolver));
     }
 
     /** @param  array<string, mixed>  $validated */
@@ -142,6 +143,7 @@ class InvoiceApiController extends Controller
         OrganizationQuotaResolver $quotaResolver,
     ): JsonResponse {
         $orgId = $currentOrg->id();
+        InvoiceWriteGuard::authorize($orgId, 'create');
         $monthlyKey = 'invoices_monthly:'.$orgId.':'.now()->format('Y-m');
         $limit = $quotaResolver->maxInvoicesPerMonth($currentOrg->get());
 
@@ -295,7 +297,11 @@ class InvoiceApiController extends Controller
         $dto = UpdateInvoiceData::fromArray($validated);
         $syncLines = $dto->taxTreatment !== $invoice->tax_treatment
             || ($hasLines && (! $preserveMatchingLines || ! $this->sameLines($invoice, $dto->lines)));
-        DB::transaction(fn () => $action->execute($invoice, $dto, $syncLines));
+        DB::transaction(function () use ($invoice, $dto, $action, $syncLines) {
+            InvoiceWriteGuard::authorize($invoice->organization_id, 'update', $invoice);
+
+            return $action->execute($invoice, $dto, $syncLines);
+        });
 
         return new InvoiceResource($invoice->fresh(['customer', 'lines.vatRate']));
     }
@@ -360,7 +366,10 @@ class InvoiceApiController extends Controller
         $this->authorize('finalize', $invoice);
 
         try {
-            $action->execute($invoice);
+            $invoice->getConnection()->transaction(function () use ($invoice, $action): void {
+                InvoiceWriteGuard::authorize($invoice->organization_id, 'finalize', $invoice);
+                $action->execute($invoice);
+            });
         } catch (InvalidInvoiceStateException $e) {
             return $this->apiError($e->getMessage(), 'invalid_invoice_state', 422);
         }
@@ -497,9 +506,14 @@ class InvoiceApiController extends Controller
     public function creditNote(Invoice $invoice, CreateCreditNoteAction $action): InvoiceResource|JsonResponse
     {
         $this->authorize('view', $invoice);
+        $this->authorize('creditNote', $invoice);
 
         try {
-            $creditNote = $action->execute($invoice);
+            $creditNote = DB::transaction(function () use ($invoice, $action): Invoice {
+                InvoiceWriteGuard::authorize($invoice->organization_id, 'creditNote', $invoice);
+
+                return $action->execute($invoice);
+            });
         } catch (InvalidInvoiceStateException $e) {
             return $this->apiError($e->getMessage(), 'invalid_invoice_state', 422);
         }
