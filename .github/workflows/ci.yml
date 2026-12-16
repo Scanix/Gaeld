@@ -3,10 +3,10 @@ name: CI
 on:
   workflow_call:
   push:
-    branches: [develop, main]
+    branches: [develop, main, release/maintenance-3.12]
     tags: ['v*']
   pull_request:
-    branches: [develop, main]
+    branches: [develop, main, release/maintenance-3.12]
 
 permissions:
   contents: read
