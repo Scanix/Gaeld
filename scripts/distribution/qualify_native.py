@@ -98,7 +98,13 @@ def legacy_image(arch, version):
 def verify_postgres_image(image, arch):
     runner = ("docker", "run", "--rm", "--network", "none", "--platform", "linux/" + arch)
     checksums = output(*runner, "--entrypoint", "sha256sum", image, *POSTGRES_BINARIES)
-    original = output(*runner, "--entrypoint", "sha256sum", POSTGRES_BASE, *POSTGRES_BINARIES)
+    # Resolve the same pinned index via the public mirror before falling back to Docker Hub.
+    upstream = POSTGRES_BASE.replace("docker.io/", "mirror.gcr.io/", 1)
+    try:
+        run("docker", "pull", "--platform", "linux/" + arch, upstream)
+    except subprocess.CalledProcessError:
+        upstream = POSTGRES_BASE
+    original = output(*runner, "--entrypoint", "sha256sum", upstream, *POSTGRES_BINARIES)
     require(checksums == original, "The PostgreSQL executables differ from the upstream 16.16 build.")
     packages = output(*runner, "--entrypoint", "dpkg-query", image, "-W", "-f=${Package} ${Version}\\n", *POSTGRES_SECURITY_PACKAGES)
     installed = dict(line.split() for line in packages.splitlines())
