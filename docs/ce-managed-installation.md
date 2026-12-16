@@ -183,10 +183,10 @@ The failed managed installation remains stopped until explicitly recovered.
 ```
 
 Run the commands from the verified checkout of the version you are installing.
-The proposed v3.12.4 update requires signed qualification from v3.11.0,
-v3.12.0, v3.12.1, v3.12.2 and v3.12.3. Use it only after publication.
-Enterprise qualification for this update requires the exact EE v2.10.5 package.
-The existing support matrix remains in effect for earlier versions.
+The v3.12.4 launcher supports upgrades from v3.11.0, v3.12.0, v3.12.1,
+v3.12.2 and v3.12.3. Enterprise installations require the signed EE v2.10.5
+package. Before updating, verify that the database and files can be restored
+together with the previous application and Enterprise versions.
 
 The v3.12.3 checkout supports upgrades from v3.11.0, v3.12.0, v3.12.1 and
 v3.12.2. The v3.12.2 checkout supports v3.11.0, v3.12.0 and v3.12.1.
