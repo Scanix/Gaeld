@@ -9,7 +9,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/distribution"))
 from docker_platform import inspect_image, platform_options, supports_platform
 from qualification_bundle import IMAGES, build_inventory
-from qualify_native import BASELINES, HOSTS, POSTGRES_SECURITY_PACKAGES, collect, matrix, verify_postgres_image
+from qualify_native import BASELINES, HOSTS, POSTGRES_BASE, POSTGRES_SECURITY_PACKAGES, collect, matrix, verify_postgres_image
 from verify_adoption_receipt import CHECKS
 
 
@@ -25,9 +25,13 @@ class NativeQualificationTest(unittest.TestCase):
                 with self.subTest(arch=arch, name=name):
                     old = {**POSTGRES_SECURITY_PACKAGES, name: previous}
                     output = "\n".join(f"{key} {value}" for key, value in old.items())
-                    with patch("qualify_native.output", side_effect=["upstream", "upstream", output]):
+                    with patch("qualify_native.run") as pull, patch(
+                        "qualify_native.output", side_effect=["upstream", "upstream", output]
+                    ):
                         with self.assertRaisesRegex(ValueError, "Bookworm security packages"):
                             verify_postgres_image("candidate", arch)
+                    mirror = POSTGRES_BASE.replace("docker.io/", "mirror.gcr.io/", 1)
+                    pull.assert_called_once_with("docker", "pull", "--platform", "linux/" + arch, mirror)
 
     def test_old_cli_uses_the_verified_native_image_without_platform_flags(self):
         local = {"Os": "linux", "Architecture": "arm64", "Id": "sha256:" + "c" * 64}
