@@ -16,6 +16,7 @@ RUN --mount=from=transport-roots,source=/etc/ssl/certs/ca-certificates.crt,targe
         'libmount1=2.38.1-5+deb12u4' 'libsmartcols1=2.38.1-5+deb12u4' 'libuuid1=2.38.1-5+deb12u4' \
         'mount=2.38.1-5+deb12u4' 'util-linux=2.38.1-5+deb12u4' 'util-linux-extra=2.38.1-5+deb12u4' \
         'libzstd1=1.5.4+dfsg2-5+deb12u1' 'zstd=1.5.4+dfsg2-5+deb12u1' \
+        'login=1:4.13.1+dfsg1-0+deb12u1' 'passwd=1:4.13.1+dfsg1-0+deb12u1' \
         'libpam-modules=1.5.2-6+deb12u3' 'libpam-modules-bin=1.5.2-6+deb12u3' \
         'libpam-runtime=1.5.2-6+deb12u3' 'libpam0g=1.5.2-6+deb12u3' 'zlib1g=1:1.2.13.dfsg-1+deb12u1'; \
     DEBIAN_FRONTEND=noninteractive apt_security install -y --no-install-recommends --only-upgrade "$@"; \

@@ -34,6 +34,7 @@ POSTGRES_SECURITY_PACKAGES = {
     "mount": "2.38.1-5+deb12u4", "util-linux": "2.38.1-5+deb12u4",
     "util-linux-extra": "2.38.1-5+deb12u4",
     "libzstd1": "1.5.4+dfsg2-5+deb12u1", "zstd": "1.5.4+dfsg2-5+deb12u1",
+    "login": "1:4.13.1+dfsg1-0+deb12u1", "passwd": "1:4.13.1+dfsg1-0+deb12u1",
     "libpam-modules": "1.5.2-6+deb12u3", "libpam-modules-bin": "1.5.2-6+deb12u3",
     "libpam-runtime": "1.5.2-6+deb12u3", "libpam0g": "1.5.2-6+deb12u3", "zlib1g": "1:1.2.13.dfsg-1+deb12u1",
 }
@@ -150,6 +151,9 @@ def run_case(directory, destination, row):
     ensure_native(arch)
     require(output("git", "rev-parse", "HEAD") == data["commit"], "Candidate checkout differs from the build.")
     qualified = pull_images(data["candidate_images"], arch, data["version"])
+    web = data["candidate_images"]["web"]
+    run("docker", "run", "--rm", "--network", "none", "--platform", "linux/" + arch,
+        "--entrypoint", "sh", web, "-ec", "nginx -v 2>&1 | grep -Fx 'nginx version: nginx/1.30.9'")
     redis = data["candidate_images"]["redis"]
     if redis.startswith("ghcr.io/scanix/gaeld-redis@"):
         run("docker", "run", "--rm", "--network", "none", "--platform", "linux/" + arch,
