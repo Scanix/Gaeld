@@ -91,6 +91,15 @@ class HandleApiIdempotency
             $record = $request->route('contact') ?? $request->route('invoice');
             abort_unless($record instanceof Contact || $record instanceof Invoice, 404);
             Gate::authorize('update', $record);
+        } elseif ($request->routeIs('api.invoices.credit-note', 'api.invoices.finalize')) {
+            $invoice = $request->route('invoice');
+            abort_unless($invoice instanceof Invoice, 404);
+            if ($request->routeIs('api.invoices.credit-note')) {
+                Gate::authorize('view', $invoice);
+                Gate::authorize('creditNote', $invoice);
+            } else {
+                Gate::authorize('finalize', $invoice);
+            }
         }
     }
 
