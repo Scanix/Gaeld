@@ -26,6 +26,7 @@ use App\Domains\Invoicing\Services\InvoiceCompensationService;
 use App\Domains\Invoicing\Services\InvoiceNumberGenerator;
 use App\Domains\Invoicing\Services\PreservedInvoicePdfs;
 use App\Domains\Invoicing\Support\InvoiceLineCostCenters;
+use App\Domains\Invoicing\Support\InvoiceWriteGuard;
 use App\Domains\Organizations\Models\Organization;
 use App\Domains\Organizations\Services\CurrentOrganization;
 use App\Domains\Organizations\Services\OrganizationDocumentStorageService;
@@ -33,6 +34,7 @@ use App\Http\Controllers\Concerns\HandlesFlashErrorResponses;
 use App\Http\Controllers\Controller;
 use App\Support\Contracts\OrganizationQuotaResolver;
 use App\Support\Services\FileUploadService;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -110,6 +112,8 @@ class InvoiceController extends Controller
         $invoice = null;
         try {
             $connection->transaction(function () use ($request, $action, $numberGenerator, $quotaResolver, $organization, $connection, $validated, &$invoice): void {
+                InvoiceWriteGuard::authorize($organization->id, 'create', finalize: $request->boolean('finalize'));
+
                 $monthlyKey = 'invoices_monthly:'.$organization->id.':'.now()->format('Y-m');
                 $limit = $quotaResolver->maxInvoicesPerMonth($organization);
                 if ($limit !== -1) {
@@ -154,7 +158,23 @@ class InvoiceController extends Controller
             return $this->backWithError(__('app.invoice_monthly_limit_reached'));
         }
         if ($request->boolean('finalize')) {
-            $finalizeAction->execute($invoice);
+            $finalized = $invoice->getConnection()->transaction(function () use ($invoice, $finalizeAction): bool {
+                try {
+                    InvoiceWriteGuard::authorize($invoice->organization_id, 'finalize', $invoice);
+                } catch (AuthorizationException) {
+                    // The draft is committed. Only direct the user to it if they can still read it.
+                    InvoiceWriteGuard::authorize($invoice->organization_id, 'view', $invoice);
+
+                    return false;
+                }
+                $finalizeAction->execute($invoice);
+
+                return true;
+            });
+
+            if (! $finalized) {
+                return $this->routeWithError('invoices.show', $invoice, __('app.invoice_saved_without_finalization'));
+            }
         }
 
         return redirect()->route('invoices.show', $invoice)
@@ -269,7 +289,10 @@ class InvoiceController extends Controller
             if ($request->hasFile('justificatif')) {
                 $this->replaceSupportingDocument($invoice, $dto, $request->file('justificatif'), $action);
             } else {
-                $action->execute($invoice, $dto);
+                $invoice->getConnection()->transaction(function () use ($invoice, $dto, $action): void {
+                    InvoiceWriteGuard::authorize($invoice->organization_id, 'update', $invoice);
+                    $action->execute($invoice, $dto);
+                });
             }
         } catch (InvalidInvoiceStateException $exception) {
             return $this->backWithError($exception);
@@ -296,6 +319,7 @@ class InvoiceController extends Controller
         $path = null;
         try {
             $connection->transaction(function () use ($invoice, $data, $document, $action, $organization, &$previous, &$path): void {
+                InvoiceWriteGuard::authorize($organization->id, 'update', $invoice);
                 $path = $this->storeSupportingDocument($organization, $document);
                 $previous = $action->replaceSupportingDocument($invoice, $data, $path);
             });

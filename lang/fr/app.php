@@ -1095,6 +1095,7 @@ return [
 
     // Flash messages
     'invoice_created' => 'Facture créée.',
+    'invoice_saved_without_finalization' => 'Le brouillon est enregistré. Vous n’avez plus le droit de finaliser cette facture. Utilisez ce brouillon pour réessayer.',
     'invoice_updated' => 'Facture mise à jour.',
     'invoice_deleted' => 'Facture supprimée.',
     'invoice_purged' => 'Facture définitivement supprimée.',

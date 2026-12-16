@@ -1062,6 +1062,7 @@ return [
 
     // Flash messages
     'invoice_created' => 'Fattura creata.',
+    'invoice_saved_without_finalization' => 'La bozza è stata salvata. Non hai più il permesso di finalizzare questa fattura. Usa questa bozza per riprovare.',
     'invoice_updated' => 'Fattura aggiornata.',
     'invoice_deleted' => 'Fattura eliminata.',
     'invoice_purged' => 'Fattura eliminata definitivamente.',
