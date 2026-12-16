@@ -226,12 +226,48 @@ The updater verifies the signed manifest and artifact hashes, prepares the next
 release, locks the operation, enters maintenance, stops scheduled triggers and
 drains active workers. It creates and decrypts a coherent encrypted recovery
 backup and verifies its contents before running forward migrations. It then
-checks services and application health before reopening writes. The managed installer introduces
-no accounting-data backfill or new schema migration.
+checks services and application health before reopening writes. Review the
+application migrations for the target release during the rehearsal.
 
 Any failed stage returns non-zero status and leaves an operation record for
 diagnosis. Do not bypass that state with an in-place deployment or an unreviewed
 database rollback. No application update or migration runs on its own.
+
+### Rehearse the invoice upgrade to v3.14.0
+
+Start from **stable v3.13.0**. The updater rejects v3.12 releases and
+v3.13 release candidates as direct predecessors. Wait for each signed stable
+release before updating production. Rehearse the upgrade on an isolated copy
+with outbound mail, payments and webhooks disabled.
+
+1. Restore the v3.13.0 database and files together. Choose an older invoice
+   with a single preserved PDF, no saved payment details and no later changes.
+   Record the SHA-256 of the PDF. Keep the original backup and recovery
+   identity separate from the test installation.
+2. After the update, reprint that invoice and compare the PDF with the
+   recorded hash. Gäld needs a verified PDF and a matching receipt. A
+   QR-IBAN alone cannot establish what was printed. If verification fails,
+   keep the evidence and request a review. Users with invoice and accounting
+   access can inspect **Preserved copies** individually. Viewing a copy does
+   not establish which version the customer received.
+3. Set an active receiving account as the default for a test customer. Create
+   two drafts in the account currency. Leave the first on automatic selection
+   and choose a different account on the second. Check both payment sections,
+   issue the invoices and change the customer default. Reprint both invoices
+   and verify that each keeps its issued payment details, including the account
+   shown on any QR payment slip.
+4. Change the test customer's email. Verify that resending stops until you
+   review and confirm the new address on the invoice. Test reminders with an
+   overdue invoice that has an outstanding balance. Refreshing the customer
+   details of an older invoice cannot authorize reuse of a historical PDF.
+
+API clients should stop automatic retries on HTTP 409 with
+`invoice_pdf_review_required` or `invoice_recipient_review_required`.
+Resolve the document or recipient discrepancy before attempting delivery.
+
+If new invoices or payments have been recorded since the backup, preserve the
+new transactions before any recovery. Restoring an earlier backup alone would
+lose those writes.
 
 ## Backup and restore
 
