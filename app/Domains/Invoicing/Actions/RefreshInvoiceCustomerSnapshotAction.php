@@ -42,9 +42,7 @@ class RefreshInvoiceCustomerSnapshotAction
             // same second as preservation must never authorize a new recipient.
             if ($storedInvoice->status !== InvoiceStatus::Draft && $storedInvoice->issued_payment_details === null
                 && $storedInvoice->customer_snapshot != $snapshot) {
-                app(ArchiveAccessLog::class)->record($storedInvoice->organization_id, null, 'document.legacy_snapshot_refreshed', auth()->user(), [
-                    'document_type' => 'invoice_pdf', 'document_id' => $storedInvoice->getKey(),
-                ]);
+                app(ArchiveAccessLog::class)->recordInvoiceAccess($storedInvoice, 'document.legacy_snapshot_refreshed', auth()->user());
             }
             $storedInvoice->update(['customer_snapshot' => $snapshot]);
 

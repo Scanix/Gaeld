@@ -8,6 +8,7 @@ use App\Domains\Invoicing\Exceptions\InvalidInvoiceStateException;
 use App\Domains\Invoicing\Exceptions\QrBillValidationException;
 use App\Domains\Invoicing\Models\Invoice;
 use App\Domains\Invoicing\Services\InvoicePdfDelivery;
+use App\Domains\Invoicing\Services\PreservedInvoicePdfs;
 use App\Domains\Invoicing\Support\QrBillValidationMessageFormatter;
 use App\Domains\Organizations\Services\CurrentOrganization;
 use App\Domains\Organizations\Services\OrganizationDocumentStorageService;
@@ -88,6 +89,29 @@ class InvoiceDocumentController extends Controller
             $invoice->justificatif_path,
             $filename,
         );
+    }
+
+    public function viewPreservedPdf(
+        Request $request,
+        Invoice $invoice,
+        string $evidence,
+        PreservedInvoicePdfs $pdfs,
+    ): HttpResponse {
+        $this->authorize('view', $invoice);
+        $copy = $pdfs->read($invoice, $evidence, $request->user());
+        $headers = ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff'];
+
+        if ($copy === null) {
+            return new HttpResponse(__('app.invoice_preserved_pdf_unverified'), 409, [
+                ...$headers, 'Content-Type' => 'text/plain; charset=UTF-8',
+            ]);
+        }
+
+        return new HttpResponse($copy['bytes'], 200, [
+            ...$headers,
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="preserved-copy-v'.$copy['version'].'.pdf"',
+        ]);
     }
 
     public function downloadQrPdf(

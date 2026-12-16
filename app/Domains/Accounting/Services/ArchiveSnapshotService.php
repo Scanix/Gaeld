@@ -68,6 +68,9 @@ final class ArchiveSnapshotService
                     ->orWhere(fn (Builder $legacy) => $legacy->whereNull('fiscal_year_id')->where('document_type', 'salary_slip_pdf')->whereIn('document_id', $salarySlips()->selectRaw('id::text')))),
             'archive_access_events' => DB::table('archive_access_events')->where('organization_id', $org)
                 ->whereNotIn('action', ['package.requested', 'package.prepared'])
+                // Older events have no scope. Keep them visible exactly as in earlier snapshots.
+                ->where(fn (Builder $events) => $events->whereRaw("metadata->>'snapshot_scope' IS DISTINCT FROM ?", ['invoice'])
+                    ->orWhereIn('metadata->document_id', $invoices()->selectRaw('id::text')))
                 ->where(fn (Builder $events) => $events->whereRaw('NOT starts_with(action, ?)', ['journal_attachment.'])
                     ->orWhereIn('metadata->journal_entry_id', $periodEntries()->selectRaw('id::text'))),
             'journal_events' => DB::table('journal_events')->where('organization_id', $org)->whereIn('journal_entry_id', $entries()->select('id')),

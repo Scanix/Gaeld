@@ -24,6 +24,7 @@ use App\Domains\Invoicing\Requests\UpdateInvoiceRequest;
 use App\Domains\Invoicing\Services\InvoiceBankAccountResolver;
 use App\Domains\Invoicing\Services\InvoiceCompensationService;
 use App\Domains\Invoicing\Services\InvoiceNumberGenerator;
+use App\Domains\Invoicing\Services\PreservedInvoicePdfs;
 use App\Domains\Invoicing\Support\InvoiceLineCostCenters;
 use App\Domains\Organizations\Models\Organization;
 use App\Domains\Organizations\Services\CurrentOrganization;
@@ -165,6 +166,7 @@ class InvoiceController extends Controller
         Invoice $invoice,
         InvoiceBankAccountResolver $bankAccountResolver,
         InvoiceCompensationService $compensations,
+        PreservedInvoicePdfs $preservedPdfs,
     ): Response {
         $this->authorize('view', $invoice);
 
@@ -216,6 +218,7 @@ class InvoiceController extends Controller
                 : null,
             'historicalPreview' => $historical,
             'hasPreservedPdf' => $hasPreservedPdf,
+            'preservedPdfs' => $hasPreservedPdf ? $preservedPdfs->available($invoice, $request->user()) : [],
             'hasQrIban' => $paymentIban !== '',
             'paymentAccount' => $historical || $paymentAccount === null ? null : [...$paymentAccount, 'bank_name' => $paymentDetails['bank_name']],
             'paymentIban' => $paymentIban !== '' ? $paymentIban : null,
