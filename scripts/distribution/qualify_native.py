@@ -26,8 +26,28 @@ ARCHIVE_SHA256 = "537bdd64d100b1483ea559b8239585ec60ad3c6b5df2ae9f6e0cc3824fd0cc
 POSTGRES_BASE = "docker.io/library/postgres@sha256:ce3efec6bc404f6b15ebf5d9bed6b45a9d4655aea238d7dacc3467ccb05a1175"
 POSTGRES_BINARIES = ["/usr/lib/postgresql/16/bin/" + name for name in ("postgres", "pg_dump", "pg_restore")]
 POSTGRES_SECURITY_PACKAGES = {
-    "libpam-modules": "1.5.2-6+deb12u3", "libpam-modules-bin": "1.5.2-6+deb12u3",
-    "libpam-runtime": "1.5.2-6+deb12u3", "libpam0g": "1.5.2-6+deb12u3", "zlib1g": "1:1.2.13.dfsg-1+deb12u1",
+    "bsdutils": "1:2.38.1-5+deb12u4",
+    "libblkid1": "2.38.1-5+deb12u4",
+    "libc-bin": "2.36-9+deb12u15",
+    "libc-l10n": "2.36-9+deb12u15",
+    "libc6": "2.36-9+deb12u15",
+    "libfdisk1": "2.38.1-5+deb12u4",
+    "libmount1": "2.38.1-5+deb12u4",
+    "libpam-modules": "1.5.2-6+deb12u3",
+    "libpam-modules-bin": "1.5.2-6+deb12u3",
+    "libpam-runtime": "1.5.2-6+deb12u3",
+    "libpam0g": "1.5.2-6+deb12u3",
+    "libsmartcols1": "2.38.1-5+deb12u4",
+    "libuuid1": "2.38.1-5+deb12u4",
+    "libzstd1": "1.5.4+dfsg2-5+deb12u1",
+    "locales": "2.36-9+deb12u15",
+    "login": "1:4.13.1+dfsg1-0+deb12u1",
+    "mount": "2.38.1-5+deb12u4",
+    "passwd": "1:4.13.1+dfsg1-0+deb12u1",
+    "util-linux": "2.38.1-5+deb12u4",
+    "util-linux-extra": "2.38.1-5+deb12u4",
+    "zlib1g": "1:1.2.13.dfsg-1+deb12u1",
+    "zstd": "1.5.4+dfsg2-5+deb12u1",
 }
 
 
@@ -142,6 +162,9 @@ def run_case(directory, destination, row):
     ensure_native(arch)
     require(output("git", "rev-parse", "HEAD") == data["commit"], "Candidate checkout differs from the build.")
     qualified = pull_images(data["candidate_images"], arch, data["version"])
+    web = data["candidate_images"]["web"]
+    run("docker", "run", "--rm", "--network", "none", "--platform", "linux/" + arch,
+        "--entrypoint", "sh", web, "-ec", "nginx -v 2>&1 | grep -Fx 'nginx version: nginx/1.30.9'")
     redis = data["candidate_images"]["redis"]
     if redis.startswith("ghcr.io/scanix/gaeld-redis@"):
         run("docker", "run", "--rm", "--network", "none", "--platform", "linux/" + arch,
