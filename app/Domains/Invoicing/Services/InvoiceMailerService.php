@@ -2,10 +2,10 @@
 
 namespace App\Domains\Invoicing\Services;
 
-use App\Domains\Invoicing\Actions\GenerateQrInvoicePdfAction;
 use App\Domains\Invoicing\Enums\InvoiceStatus;
 use App\Domains\Invoicing\Enums\InvoiceType;
 use App\Domains\Invoicing\Exceptions\InvalidInvoiceStateException;
+use App\Domains\Invoicing\Exceptions\UnverifiedInvoiceRecipientException;
 use App\Domains\Invoicing\Mail\InvoiceMail;
 use App\Domains\Invoicing\Mail\InvoiceReminderMail;
 use App\Domains\Invoicing\Models\Invoice;
@@ -20,20 +20,22 @@ class InvoiceMailerService
 {
     public function __construct(
         private CurrentOrganization $currentOrg,
-        private GenerateQrInvoicePdfAction $pdfAction,
+        private InvoicePdfDelivery $pdfAction,
     ) {}
 
     public function sendInvoice(Invoice $invoice): Invoice
     {
-        if ($invoice->status !== InvoiceStatus::Sent && $invoice->status !== InvoiceStatus::Overdue) {
+        $organization = $this->currentOrg->get();
+        $invoice = Invoice::query()->where('organization_id', $organization->id)
+            ->with('customer')->whereKey($invoice->getKey())->firstOrFail();
+        if ($invoice->archived_at !== null || ($invoice->status !== InvoiceStatus::Sent && $invoice->status !== InvoiceStatus::Overdue)) {
             throw new InvalidInvoiceStateException('Invoice must be finalized before sending.');
         }
 
         $customerEmail = $this->resolveCustomerEmail($invoice);
-        $organization = $this->currentOrg->get();
         $locale = $organization->locale ?? app()->getLocale();
 
-        $pdf = $this->pdfAction->execute($invoice, $organization, $locale);
+        $pdf = $this->pdfAction->execute($invoice, $organization, $locale, $customerEmail);
         $filename = 'invoice-'.($invoice->number ?? $invoice->id).'.pdf';
 
         Mail::to($customerEmail)->locale($locale)->send(new InvoiceMail($invoice, $organization, $pdf, $filename));
@@ -49,7 +51,7 @@ class InvoiceMailerService
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if ($lockedInvoice->type !== InvoiceType::Invoice || ! $lockedInvoice->isOverdue()) {
+            if ($lockedInvoice->archived_at !== null || $lockedInvoice->type !== InvoiceType::Invoice || ! $lockedInvoice->isOverdue()) {
                 throw new InvalidInvoiceStateException('Invoice is not overdue.');
             }
 
@@ -83,6 +85,10 @@ class InvoiceMailerService
 
         if (! $email) {
             throw new InvalidInvoiceStateException('Customer has no email address.');
+        }
+
+        if (($invoice->customer_snapshot['email'] ?? null) !== $email) {
+            throw new UnverifiedInvoiceRecipientException;
         }
 
         return $email;

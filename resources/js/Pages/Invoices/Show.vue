@@ -39,6 +39,8 @@ const props = defineProps({
   relatedInvoice: { type: Object, default: null },
   reminderCount: { type: Number, default: 0 },
   lastRemindedAt: { type: String, default: null },
+  historicalPreview: { type: Boolean, default: false },
+  hasPreservedPdf: { type: Boolean, default: false },
   hasQrIban: { type: Boolean, default: false },
   paymentAccount: { type: Object, default: null },
   paymentIban: { type: String, default: null },
@@ -84,10 +86,11 @@ const purging = ref(false)
 const creditNoteForm = useForm({})
 const sendForm = useForm({})
 const reminderForm = useForm({})
-const refreshCustomerSnapshotForm = useForm({})
+const refreshCustomerSnapshotForm = useForm({ expected_recipient: '' })
 
 function requestCustomerSnapshotRefresh() {
   refreshCustomerSnapshotForm.clearErrors()
+  refreshCustomerSnapshotForm.expected_recipient = props.invoice?.customer?.email ?? ''
   showRefreshCustomerSnapshotDialog.value = true
 }
 
@@ -428,14 +431,14 @@ const bankAccountOptions = computed(() =>
             {{ t('record_payment') }}
           </Button>
           <Button
-            v-if="hasQrIban && invoice?.status !== 'draft' && invoice?.status !== 'cancelled'"
+            v-if="(historicalPreview ? hasPreservedPdf : hasQrIban) && invoice?.status !== 'draft' && invoice?.status !== 'cancelled'"
             as="a"
             :href="`/invoices/${invoice.id}/qr-pdf`"
             variant="outline"
             size="sm"
           >
             <Download class="h-4 w-4 sm:mr-1" />
-            <span class="hidden sm:inline">{{ paymentSlip === 'swiss_qr_bill' ? t('download_qr_invoice') : t('download_pdf') }}</span>
+            <span class="hidden sm:inline">{{ !historicalPreview && paymentSlip === 'swiss_qr_bill' ? t('download_qr_invoice') : t('download_pdf') }}</span>
           </Button>
           <DropdownMenu>
             <template #default="{ close }">
@@ -456,7 +459,7 @@ const bankAccountOptions = computed(() =>
                 {{ t('refresh_customer_snapshot') }}
               </button>
               <button
-                v-if="canSend"
+                v-if="canSend && (!historicalPreview || hasPreservedPdf)"
                 class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-[hsl(var(--foreground))] hover:bg-[hsl(var(--accent))] hover:text-[hsl(var(--accent-foreground))]"
                 :disabled="sendForm.processing"
                 @click="sendInvoice(); close()"
@@ -522,6 +525,10 @@ const bankAccountOptions = computed(() =>
           </DropdownMenu>
         </div>
       </div>
+
+      <p v-if="historicalPreview" role="note" class="rounded-md border p-3 text-sm">
+        {{ t('invoice_historical_preview') }}
+      </p>
 
       <!-- Line Items -->
       <Card>
@@ -900,7 +907,10 @@ const bankAccountOptions = computed(() =>
     <ConfirmDialog
       :open="showRefreshCustomerSnapshotDialog"
       :title="t('refresh_customer_snapshot')"
-      :message="t('refresh_customer_snapshot_confirm', { number: invoice?.number })"
+      :message="t(historicalPreview ? 'refresh_historical_snapshot_confirm' : 'refresh_customer_snapshot_confirm', {
+        number: invoice?.number,
+        email: refreshCustomerSnapshotForm.expected_recipient || '—',
+      })"
       :confirm-label="t('refresh_customer_snapshot')"
       confirm-variant="default"
       :processing="refreshCustomerSnapshotForm.processing"

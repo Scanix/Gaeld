@@ -7,6 +7,7 @@ use App\Domains\Contacts\Models\Contact;
 use App\Domains\Invoicing\Actions\GenerateQrInvoicePdfAction;
 use App\Domains\Invoicing\Mail\InvoiceMail;
 use App\Domains\Invoicing\Models\Invoice;
+use App\Domains\Invoicing\Services\InvoiceBankAccountResolver;
 use App\Domains\Invoicing\Services\InvoiceMailerService;
 use App\Domains\Invoicing\Services\SwissQrInvoiceService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -50,12 +51,15 @@ class InvoiceCommunicationFlowTest extends TestCase
             ->sent()
             ->create([
                 'number' => 'INV-2026-001',
+                'customer_snapshot' => $customer->toInvoiceSnapshot(),
                 'subtotal' => '100.00',
                 'total' => '100.00',
                 'issue_date' => '2026-01-15',
                 'due_date' => null,
             ]);
 
+        $invoice->update(app(InvoiceBankAccountResolver::class)->attributesForIssue($invoice));
+        $this->assertSame($bankAccount->iban, $invoice->issued_payment_details['iban']);
         $this->assertNull($bankAccount->qr_iban);
         $violations = app(SwissQrInvoiceService::class)
             ->buildQrBill($invoice, $this->organization)
@@ -108,6 +112,8 @@ class InvoiceCommunicationFlowTest extends TestCase
             ->for($customer, 'customer')
             ->sent()
             ->create();
+
+        $invoice->update(app(InvoiceBankAccountResolver::class)->attributesForIssue($invoice));
 
         $this->mock(GenerateQrInvoicePdfAction::class, function (MockInterface $mock) use ($invoice): void {
             $mock->shouldReceive('execute')

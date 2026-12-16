@@ -9,6 +9,7 @@ use App\Domains\Invoicing\Enums\InvoiceStatus;
 use App\Domains\Invoicing\Exceptions\InvalidInvoiceStateException;
 use App\Domains\Invoicing\Exceptions\QrBillValidationException;
 use App\Domains\Invoicing\Models\Invoice;
+use App\Domains\Invoicing\Services\InvoiceBankAccountResolver;
 use App\Domains\Invoicing\Services\InvoiceMailerService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Mockery\MockInterface;
@@ -41,6 +42,8 @@ class QrInvoiceValidationFlashTest extends TestCase
             ->for($this->org, 'organization')
             ->for($customer, 'customer')
             ->create(['status' => InvoiceStatus::Sent]);
+
+        $invoice->update(app(InvoiceBankAccountResolver::class)->attributesForIssue($invoice));
 
         $this->mock(GenerateQrInvoicePdfAction::class, function (MockInterface $mock): void {
             $mock->shouldReceive('execute')

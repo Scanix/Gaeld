@@ -3,12 +3,11 @@
 namespace App\Domains\Invoicing\Controllers;
 
 use App\Domains\Accounting\Services\ArchiveAccessLog;
-use App\Domains\Invoicing\Actions\GenerateQrInvoicePdfAction;
 use App\Domains\Invoicing\Actions\RefreshInvoiceCustomerSnapshotAction;
 use App\Domains\Invoicing\Exceptions\InvalidInvoiceStateException;
 use App\Domains\Invoicing\Exceptions\QrBillValidationException;
 use App\Domains\Invoicing\Models\Invoice;
-use App\Domains\Invoicing\Services\InvoiceBankAccountResolver;
+use App\Domains\Invoicing\Services\InvoicePdfDelivery;
 use App\Domains\Invoicing\Support\QrBillValidationMessageFormatter;
 use App\Domains\Organizations\Services\CurrentOrganization;
 use App\Domains\Organizations\Services\OrganizationDocumentStorageService;
@@ -33,12 +32,14 @@ class InvoiceDocumentController extends Controller
         private OrganizationDocumentStorageService $documentStorage,
     ) {}
 
-    public function refreshCustomerSnapshot(Invoice $invoice, RefreshInvoiceCustomerSnapshotAction $action): RedirectResponse
+    public function refreshCustomerSnapshot(Invoice $invoice, Request $request, RefreshInvoiceCustomerSnapshotAction $action): RedirectResponse
     {
         $this->authorize('refreshCustomerSnapshot', $invoice);
 
         try {
-            $action->execute($invoice);
+            $validated = $request->validate(['expected_recipient' => ['sometimes', 'nullable', 'string']]);
+            $expectedEmail = array_key_exists('expected_recipient', $validated) ? ($validated['expected_recipient'] ?? '') : null;
+            $action->execute($invoice, $expectedEmail);
         } catch (InvalidInvoiceStateException $exception) {
             return $this->backWithError($exception);
         } catch (ModelNotFoundException) {
@@ -91,23 +92,20 @@ class InvoiceDocumentController extends Controller
 
     public function downloadQrPdf(
         Invoice $invoice,
-        GenerateQrInvoicePdfAction $action,
+        InvoicePdfDelivery $action,
         CurrentOrganization $currentOrg,
         QrBillValidationMessageFormatter $messageFormatter,
-        InvoiceBankAccountResolver $bankAccountResolver,
     ): HttpResponse|RedirectResponse {
         $this->authorize('view', $invoice);
 
         $organization = $currentOrg->get();
 
-        if ($bankAccountResolver->paymentIban($invoice, $organization) === '') {
-            return $this->backWithError(__('app.qr_iban_required'));
-        }
-
         $locale = $organization->locale ?? app()->getLocale();
 
         try {
             $pdf = $action->execute($invoice, $organization, $locale);
+        } catch (InvalidInvoiceStateException $error) {
+            return $this->backWithError($error);
         } catch (QrBillValidationException $e) {
             return $this->backWithError($messageFormatter->format($e->violations));
         }

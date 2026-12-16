@@ -7,12 +7,16 @@ use App\Domains\Accounting\Models\Account;
 use App\Domains\Api\Enums\TokenType;
 use App\Domains\Banking\Models\BankAccount;
 use App\Domains\Contacts\Models\Contact;
+use App\Domains\Invoicing\Actions\GenerateQrInvoicePdfAction;
 use App\Domains\Invoicing\Enums\InvoiceStatus;
 use App\Domains\Invoicing\Enums\InvoiceType;
+use App\Domains\Invoicing\Exceptions\InvalidInvoiceStateException;
 use App\Domains\Invoicing\Models\Invoice;
 use App\Domains\Invoicing\Models\InvoiceLine;
+use App\Domains\Invoicing\Services\InvoicePdfDelivery;
 use App\Domains\Invoicing\Services\SwissQrInvoiceService;
 use App\Domains\Organizations\Enums\Permission;
+use Illuminate\Support\Facades\Mail;
 use Tests\Security\SecurityTestCase;
 
 class MinimalIntegrationApiTest extends SecurityTestCase
@@ -142,6 +146,21 @@ class MinimalIntegrationApiTest extends SecurityTestCase
             ->assertJsonPath('code', 'not_found');
     }
 
+    public function test_modern_invoice_delivery_rejects_silent_recipient_changes(): void
+    {
+        Mail::fake();
+        $customer = Contact::factory()->for($this->orgA, 'organization')->create(['email' => 'first@example.test']);
+        $invoice = Invoice::factory()->for($this->orgA, 'organization')->for($customer, 'customer')->sent()->create([
+            'customer_snapshot' => $customer->toInvoiceSnapshot(),
+            'issued_payment_details' => ['slip' => 'swiss_qr_bill', 'iban' => 'CH9300762011623852957'],
+        ]);
+        $customer->update(['email' => 'other@example.test']);
+        $this->withToken($this->tokenA)->postJson('/api/v1/invoices/'.$invoice->id.'/send')
+            ->assertConflict()->assertJsonPath('code', 'invoice_recipient_review_required');
+        Mail::assertNothingSent();
+        $this->assertDatabaseMissing('issued_document_files', ['document_id' => $invoice->id]);
+    }
+
     public function test_it_downloads_a_qr_invoice_pdf_with_api_authentication(): void
     {
         $this->orgA->update([
@@ -168,6 +187,7 @@ class MinimalIntegrationApiTest extends SecurityTestCase
             'city' => 'Zürich',
             'country' => 'CH',
         ]);
+        $customer->update(['email' => 'recipient@example.test']);
         $qrService = app(SwissQrInvoiceService::class);
         $invoice = Invoice::create([
             'organization_id' => $this->orgA->id,
@@ -194,6 +214,22 @@ class MinimalIntegrationApiTest extends SecurityTestCase
             'sort_order' => 0,
         ]);
 
+        Mail::fake();
+        $this->withToken($this->tokenA)->postJson('/api/v1/invoices/'.$invoice->id.'/send')
+            ->assertConflict()->assertJsonPath('code', 'invoice_recipient_review_required');
+        $this->withToken($this->tokenA)->getJson('/api/v1/invoices/'.$invoice->id.'/pdf')
+            ->assertConflict()->assertJsonPath('code', 'invoice_pdf_review_required');
+        $this->travelTo(now()->setDate(2026, 4, 15));
+        $this->withToken($this->tokenA)->postJson('/api/v1/invoices/'.$invoice->id.'/reminder')
+            ->assertConflict()->assertJsonPath('code', 'invoice_recipient_review_required');
+        $this->travelBack();
+        $invoice->update(['customer_snapshot' => $customer->toInvoiceSnapshot()]);
+        $this->withToken($this->tokenA)->postJson('/api/v1/invoices/'.$invoice->id.'/send')
+            ->assertConflict()->assertJsonPath('code', 'invoice_pdf_review_required');
+        Mail::assertNothingSent();
+        $this->assertDatabaseMissing('issued_document_files', ['document_id' => $invoice->id]);
+        app(GenerateQrInvoicePdfAction::class)->execute($invoice, $this->orgA);
+
         $response = $this->withToken($this->tokenA)
             ->get('/api/v1/invoices/'.$invoice->id.'/pdf');
 
@@ -203,5 +239,17 @@ class MinimalIntegrationApiTest extends SecurityTestCase
         $content = $response->getContent();
         $this->assertIsString($content);
         $this->assertStringStartsWith('%PDF-', $content);
+        $url = '/api/v1/invoices/'.$invoice->id.'/pdf';
+        $this->assertSame($content, $this->withToken($this->tokenA)->get($url)->assertOk()->getContent());
+        try {
+            app(InvoicePdfDelivery::class)->execute($invoice, $this->orgB, 'en');
+            $this->fail('An unrelated organization cannot retrieve the preserved invoice.');
+        } catch (InvalidInvoiceStateException $error) {
+            $this->assertSame(409, $error->getCode());
+        }
+        $this->travel(2)->minutes();
+        $invoice->refresh()->update(['number' => 'INV-OTHER']);
+        $this->withToken($this->tokenA)->getJson($url)
+            ->assertConflict()->assertJsonPath('code', 'invoice_pdf_review_required');
     }
 }
