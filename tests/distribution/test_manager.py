@@ -258,7 +258,7 @@ class ManagerTest(unittest.TestCase):
                 old['postgres_distribution'] = 'gaeld'
                 with self.assertRaisesRegex(manager.OperationError, 'Unsupported PostgreSQL'):
                     verify(old)
-            for name in ('3.12.2-rc.2', '3.13.0-rc.13', '3.13.0'):
+            for name in ('3.12.2-rc.2', '3.12.4', '3.13.0-rc.13', '3.13.0-rc.19', '3.13.0'):
                 with self.subTest(name=name):
                     managed = self.release(name)
                     with self.assertRaisesRegex(manager.OperationError, 'requires the managed PostgreSQL'):
