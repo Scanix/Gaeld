@@ -183,11 +183,16 @@ The failed managed installation remains stopped until explicitly recovered.
 ```
 
 Run the commands from the verified checkout of the version you are installing.
+The proposed v3.12.4 update requires signed qualification from v3.11.0,
+v3.12.0, v3.12.1, v3.12.2 and v3.12.3. Use it only after publication.
+Enterprise qualification for this update requires the exact EE v2.10.5 package.
+The existing support matrix remains in effect for earlier versions.
+
 The v3.12.3 checkout supports upgrades from v3.11.0, v3.12.0, v3.12.1 and
 v3.12.2. The v3.12.2 checkout supports v3.11.0, v3.12.0 and v3.12.1.
 The v3.12.1 checkout supports v3.11.0 and v3.12.0.
 
-Keep the installed root and its enrolled public key. The v3.12.2 and v3.12.3
+Keep the installed root and its enrolled public key. The v3.12.2, v3.12.3 and v3.12.4
 launchers verify the signed manifest’s Redis and PostgreSQL image digests.
 They accept the original database repositories when restoring a supported
 predecessor. Use the same launcher to restore the predecessor backup.
