@@ -2,6 +2,7 @@
 
 namespace App\Domains\Invoicing\Controllers;
 
+use App\Domains\Accounting\Models\IssuedDocumentFile;
 use App\Domains\Accounting\Models\JournalEntry;
 use App\Domains\Accounting\Queries\VatRateQuery;
 use App\Domains\Banking\Models\BankAccount;
@@ -13,6 +14,7 @@ use App\Domains\Invoicing\Actions\FinalizeInvoiceAction;
 use App\Domains\Invoicing\Actions\UpdateInvoiceAction;
 use App\Domains\Invoicing\DTOs\CreateInvoiceData;
 use App\Domains\Invoicing\DTOs\UpdateInvoiceData;
+use App\Domains\Invoicing\Enums\InvoiceStatus;
 use App\Domains\Invoicing\Enums\InvoiceTaxTreatment;
 use App\Domains\Invoicing\Exceptions\InvalidInvoiceStateException;
 use App\Domains\Invoicing\Models\Invoice;
@@ -172,7 +174,13 @@ class InvoiceController extends Controller
         $canViewLedger = $request->user()->can('viewAny', JournalEntry::class);
         $paymentAccount = $bankAccountResolver->resolve($invoice)?->only('id', 'name', 'currency');
         $paymentDetails = $bankAccountResolver->paymentDetails($invoice);
-        $paymentIban = $paymentDetails['iban'];
+        $historical = $invoice->status !== InvoiceStatus::Draft && $invoice->issued_payment_details === null;
+        // An account configured today cannot establish an old invoice's IBAN.
+        $paymentIban = $historical && ($paymentAccount !== null || blank($invoice->qr_iban))
+            ? '' : $paymentDetails['iban'];
+        $hasPreservedPdf = $historical && IssuedDocumentFile::query()
+            ->where('organization_id', $invoice->organization_id)
+            ->where('document_type', 'invoice_pdf')->where('document_id', $invoice->id)->exists();
 
         $invoice->load($canViewLedger
             ? ['customer', 'lines.vatRate', 'journalEntry.lines.account', 'payments.journalEntry']
@@ -206,8 +214,10 @@ class InvoiceController extends Controller
             'justificatifUrl' => $invoice->justificatif_path
                 ? route('invoices.justificatif.download', $invoice)
                 : null,
+            'historicalPreview' => $historical,
+            'hasPreservedPdf' => $hasPreservedPdf,
             'hasQrIban' => $paymentIban !== '',
-            'paymentAccount' => $paymentAccount === null ? null : [...$paymentAccount, 'bank_name' => $paymentDetails['bank_name']],
+            'paymentAccount' => $historical || $paymentAccount === null ? null : [...$paymentAccount, 'bank_name' => $paymentDetails['bank_name']],
             'paymentIban' => $paymentIban !== '' ? $paymentIban : null,
             'paymentSlip' => $paymentDetails['slip'],
             'bankAccounts' => BankAccount::query()

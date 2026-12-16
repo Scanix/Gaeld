@@ -5,6 +5,8 @@ namespace Tests\Feature\Invoicing;
 use App\Domains\Accounting\Enums\AccountType;
 use App\Domains\Accounting\Models\Account;
 use App\Domains\Accounting\Models\ExchangeRate;
+use App\Domains\Accounting\Models\IssuedDocumentFile;
+use App\Domains\Accounting\Services\ArchiveAccessLog;
 use App\Domains\Accounting\Services\IssuedDocumentPreservation;
 use App\Domains\Banking\Models\BankAccount;
 use App\Domains\Contacts\Models\Contact;
@@ -12,15 +14,21 @@ use App\Domains\Invoicing\Actions\GenerateQrInvoicePdfAction;
 use App\Domains\Invoicing\Enums\InvoicePaymentSlip;
 use App\Domains\Invoicing\Enums\InvoicePdfTemplate;
 use App\Domains\Invoicing\Enums\InvoiceStatus;
+use App\Domains\Invoicing\Exceptions\InvalidInvoiceStateException;
 use App\Domains\Invoicing\Exceptions\QrBillValidationException;
+use App\Domains\Invoicing\Mail\InvoiceMail;
+use App\Domains\Invoicing\Mail\InvoiceReminderMail;
 use App\Domains\Invoicing\Models\Invoice;
 use App\Domains\Invoicing\Models\InvoiceLine;
 use App\Domains\Invoicing\Services\InvoiceBankAccountResolver;
+use App\Domains\Invoicing\Services\InvoiceMailerService;
 use App\Domains\Invoicing\Services\InvoicePdfRenderer;
 use Com\Tecnick\Pdf\Parser\Parser;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Mockery\MockInterface;
 use Tests\TestCase;
 use Tests\Traits\WithAuthenticatedOrganization;
@@ -129,6 +137,7 @@ class InvoiceBankAccountSelectionTest extends TestCase
     public function test_legacy_invoice_qr_iban_survives_new_foreign_customer_and_organization_defaults(): void
     {
         $invoice = $this->invoice('EUR', ['qr_iban' => 'CH4431999123000889012'], withLine: true);
+        app(GenerateQrInvoicePdfAction::class)->execute($invoice, $this->organization);
         $this->customer->update(['default_bank_account_id' => $this->eurAccount->id]);
         $this->chfAccount->update(['is_default_for_invoicing' => false]);
         $this->eurAccount->update(['is_default_for_invoicing' => true]);
@@ -146,6 +155,7 @@ class InvoiceBankAccountSelectionTest extends TestCase
     public function test_legacy_invoice_keeps_the_organization_default_instead_of_selecting_a_new_currency_match(): void
     {
         $invoice = $this->invoice('EUR', withLine: true);
+        app(GenerateQrInvoicePdfAction::class)->execute($invoice, $this->organization);
         $this->assertSame('CH9300762011623852957', $this->resolver()->paymentIban($invoice));
         $this->customer->update(['default_bank_account_id' => $this->eurAccount->id]);
 
@@ -255,6 +265,7 @@ class InvoiceBankAccountSelectionTest extends TestCase
             'bic' => 'COBADEFFXXX',
         ]);
         $invoice = $this->invoice('EUR', ['bank_account_id' => $account->id], withLine: true);
+        $invoice->update($this->resolver()->attributesForIssue($invoice));
 
         $this->assertSame(InvoicePaymentSlip::BankTransfer, $this->resolver()->paymentSlip($invoice));
         $this->assertSame('DE89370400440532013000', $this->resolver()->paymentIban($invoice));
@@ -373,6 +384,7 @@ class InvoiceBankAccountSelectionTest extends TestCase
             'qr_iban' => 'CH4431999123000889012',
         ]);
         $invoice = $this->invoice('CHF', ['bank_account_id' => $account->id], withLine: true);
+        $invoice->update($this->resolver()->attributesForIssue($invoice));
 
         $text = $this->downloadPdfText($invoice);
 
@@ -456,6 +468,260 @@ class InvoiceBankAccountSelectionTest extends TestCase
             'name' => 'Client GmbH',
             'default_bank_account_id' => $foreign->id,
         ])->assertSessionHasErrors('default_bank_account_id');
+    }
+
+    public function test_legacy_reprint_reuses_verified_bytes_when_no_bank_is_available(): void
+    {
+        Storage::fake('local');
+        $invoice = $this->invoice('CHF', withLine: true);
+        $url = route('invoices.qr-pdf', $invoice);
+        $original = app(GenerateQrInvoicePdfAction::class)->execute($invoice, $this->organization);
+        $this->assertStringStartsWith('%PDF-', $original);
+        BankAccount::where('organization_id', $this->organization->id)->delete();
+
+        $props = $this->actAsOrg()->get(route('invoices.show', $invoice))->assertOk()->viewData('page')['props'];
+        $this->assertTrue($props['historicalPreview']);
+        $this->assertTrue($props['hasPreservedPdf']);
+        $this->assertNull($props['paymentIban']);
+        $this->assertSame($original, $this->actAsOrg()->get($url)->assertOk()->getContent());
+        $this->assertSame(1, IssuedDocumentFile::count());
+        $this->assertNull($invoice->refresh()->issued_payment_details);
+    }
+
+    public function test_legacy_reprint_rejects_missing_or_altered_files_and_stale_invoice_lines(): void
+    {
+        Storage::fake('local');
+        $invoice = $this->invoice('CHF', withLine: true);
+        $url = route('invoices.qr-pdf', $invoice);
+        $original = app(GenerateQrInvoicePdfAction::class)->execute($invoice, $this->organization);
+        $path = IssuedDocumentFile::sole()->storage_path;
+        Storage::disk('local')->delete($path);
+        $this->actAsOrg()->get($url)->assertRedirect()->assertSessionHas('error', __('app.invoice_pdf_review_required'));
+        Storage::disk('local')->put($path, '%PDF-altered');
+        $this->actAsOrg()->get($url)->assertRedirect()->assertSessionHas('error');
+        Storage::disk('local')->put($path, $original);
+        $this->travel(2)->minutes();
+        $invoice->lines()->firstOrFail()->update(['description' => 'A different service']);
+        $this->actAsOrg()->get($url)->assertRedirect()->assertSessionHas('error');
+        $this->assertSame(1, IssuedDocumentFile::count());
+        $this->assertSame($original, Storage::disk('local')->get($path));
+    }
+
+    public function test_history_of_a_preserved_document_prevents_replacement_when_its_record_is_lost(): void
+    {
+        Storage::fake('local');
+        $invoice = $this->invoice('CHF', withLine: true);
+        $url = route('invoices.qr-pdf', $invoice);
+        app(ArchiveAccessLog::class)->record(
+            $this->organization->id, null, 'document.version_preserved', null,
+            ['document_type' => 'invoice_pdf', 'document_id' => $invoice->id],
+        );
+
+        $this->actAsOrg()->get($url)->assertRedirect()->assertSessionHas('error', __('app.invoice_pdf_review_required'));
+        $this->assertSame(0, IssuedDocumentFile::count());
+        $this->assertSame([], Storage::disk('local')->allFiles());
+    }
+
+    public function test_legacy_invoice_without_evidence_can_be_viewed_but_is_never_regenerated_or_sent(): void
+    {
+        Mail::fake();
+        Storage::fake('local');
+        $this->customer->update(['email' => 'billing@example.test']);
+        $invoice = $this->invoice('CHF', ['customer_snapshot' => $this->customer->toInvoiceSnapshot()], withLine: true);
+        $send = route('invoices.send', $invoice);
+        $this->actAsOrg()->post($send)->assertRedirect()->assertSessionHas('error', __('app.invoice_pdf_review_required'));
+        $this->assertSame(0, IssuedDocumentFile::count());
+
+        $props = $this->actAsOrg()->get(route('invoices.show', $invoice))->assertOk()->viewData('page')['props'];
+        $this->assertTrue($props['historicalPreview']);
+        $this->assertFalse($props['hasPreservedPdf']);
+        $this->assertNull($props['paymentIban']);
+        $this->assertNull($props['paymentAccount']);
+        $this->actAsOrg()->get(route('invoices.qr-pdf', $invoice))->assertRedirect()
+            ->assertSessionHas('error', __('app.invoice_pdf_review_required'));
+        Mail::assertNothingSent();
+        $this->assertSame(0, IssuedDocumentFile::count());
+        $this->assertSame([], Storage::disk('local')->allFiles());
+        $this->assertNull($invoice->refresh()->qr_reference);
+    }
+
+    public function test_status_change_preserves_the_pdf_and_requires_manual_review(): void
+    {
+        Storage::fake('local');
+        $invoice = $this->invoice('CHF', withLine: true);
+        $original = app(GenerateQrInvoicePdfAction::class)->execute($invoice, $this->organization);
+        $path = IssuedDocumentFile::sole()->storage_path;
+        $this->travel(2)->minutes();
+        $invoice->update(['status' => InvoiceStatus::Paid]);
+        $this->actAsOrg()->get(route('invoices.qr-pdf', $invoice))->assertRedirect()
+            ->assertSessionHas('error', __('app.invoice_pdf_review_required'));
+        $this->assertSame($original, Storage::disk('local')->get($path));
+        $this->assertSame(1, IssuedDocumentFile::count());
+    }
+
+    public function test_evidence_of_a_previous_reminder_blocks_reconstruction_when_the_pdf_is_missing(): void
+    {
+        Storage::fake('local');
+        $invoice = $this->invoice('CHF', ['reminder_count' => 1], withLine: true);
+        $this->actAsOrg()->get(route('invoices.qr-pdf', $invoice))->assertRedirect()
+            ->assertSessionHas('error', __('app.invoice_pdf_review_required'));
+        $this->assertSame(0, IssuedDocumentFile::count());
+    }
+
+    public function test_refresh_refuses_an_omitted_or_invalid_changed_recipient_on_issued_invoices(): void
+    {
+        $this->customer->update(['email' => 'original@example.test']);
+        $legacy = $this->invoice('CHF', ['customer_snapshot' => $this->customer->toInvoiceSnapshot()]);
+        $modern = $this->invoice('CHF', ['customer_snapshot' => $this->customer->toInvoiceSnapshot()]);
+        $modern->update($this->resolver()->attributesForIssue($modern));
+        $this->customer->update(['email' => 'different@example.test']);
+        foreach ([$legacy, $modern] as $invoice) {
+            $refresh = route('invoices.refreshCustomerSnapshot', $invoice);
+            $this->actAsOrg()->post($refresh)
+                ->assertRedirect()->assertSessionHas('error', __('app.invoice_recipient_review_required'));
+            $this->actAsOrg()->post($refresh, ['expected_recipient' => ['different@example.test']])
+                ->assertRedirect()->assertSessionHas('error');
+            $this->actAsOrg()->post($refresh, ['expected_recipient' => null])
+                ->assertRedirect()->assertSessionHas('error', __('app.invoice_recipient_review_required'));
+            $this->assertSame('original@example.test', $invoice->fresh()->customer_snapshot['email']);
+        }
+    }
+
+    public function test_new_recipient_requires_an_explicit_refresh_with_the_displayed_address(): void
+    {
+        Mail::fake();
+        Storage::fake('local');
+        $this->customer->update(['email' => 'first@example.test']);
+        $invoice = $this->invoice('CHF', ['customer_snapshot' => $this->customer->toInvoiceSnapshot()], withLine: true);
+        $invoice->update($this->resolver()->attributesForIssue($invoice));
+        $invoice->load('customer');
+        $this->customer->update(['email' => 'new@example.test']);
+        $send = route('invoices.send', $invoice);
+        $refresh = route('invoices.refreshCustomerSnapshot', $invoice);
+        $this->actAsOrg()->post($send)->assertSessionHas('error', __('app.invoice_recipient_review_required'));
+
+        $this->actAsOrg()->post($refresh, ['expected_recipient' => 'first@example.test'])
+            ->assertSessionHas('error', __('app.invoice_recipient_review_required'));
+        $this->assertSame('first@example.test', $invoice->fresh()->customer_snapshot['email']);
+        Mail::assertNothingSent();
+        $this->assertSame(0, IssuedDocumentFile::count());
+
+        $this->actAsOrg()->post($refresh, ['expected_recipient' => 'new@example.test'])
+            ->assertSessionHas('success', __('app.invoice_customer_snapshot_refreshed'));
+        $this->actAsOrg()->post($send)->assertSessionHas('success', __('app.invoice_sent'));
+        Mail::assertSent(InvoiceMail::class, fn (InvoiceMail $mail) => $mail->hasTo('new@example.test'));
+        $this->assertSame(1, IssuedDocumentFile::count());
+    }
+
+    public function test_a_same_second_legacy_contact_refresh_cannot_authorize_the_original_pdf(): void
+    {
+        $this->freezeSecond();
+        Mail::fake();
+        Storage::fake('local');
+        $this->customer->update(['email' => 'first@example.test']);
+        $invoice = $this->invoice('CHF', ['customer_snapshot' => $this->customer->toInvoiceSnapshot()], withLine: true);
+        $original = app(GenerateQrInvoicePdfAction::class)->execute($invoice, $this->organization);
+        $path = IssuedDocumentFile::sole()->storage_path;
+        $this->customer->update(['email' => 'new@example.test']);
+        $this->actAsOrg()->post(route('invoices.refreshCustomerSnapshot', $invoice), ['expected_recipient' => 'new@example.test'])
+            ->assertSessionHas('success', __('app.invoice_customer_snapshot_refreshed'));
+        $this->actAsOrg()->post(route('invoices.send', $invoice))->assertSessionHas('error', __('app.invoice_pdf_review_required'));
+        $this->actAsOrg()->get(route('invoices.qr-pdf', $invoice))->assertSessionHas('error', __('app.invoice_pdf_review_required'));
+        $this->assertSame($original, Storage::disk('local')->get($path));
+        Mail::assertNothingSent();
+        $this->assertSame(1, IssuedDocumentFile::count());
+    }
+
+    public function test_first_delivery_after_finalization_preserves_the_issued_pdf(): void
+    {
+        Mail::fake();
+        Storage::fake('local');
+        $this->createLedgerAccounts();
+        $this->customer->update(['email' => 'customer@example.test']);
+        $invoice = $this->invoice('CHF', ['status' => InvoiceStatus::Draft, 'customer_snapshot' => $this->customer->toInvoiceSnapshot()], withLine: true);
+        $this->actAsOrg()->post(route('invoices.finalize', $invoice))->assertSessionHasNoErrors();
+        $invoice->refresh();
+        $this->assertNotNull($invoice->issued_payment_details);
+        $props = $this->actAsOrg()->get(route('invoices.show', $invoice))->assertOk()->viewData('page')['props'];
+        $this->assertFalse($props['historicalPreview']);
+        app(InvoiceMailerService::class)->sendInvoice($invoice);
+        Mail::assertSent(InvoiceMail::class, fn (InvoiceMail $mail) => $mail->hasTo('customer@example.test'));
+        $this->assertSame(1, IssuedDocumentFile::count());
+    }
+
+    public function test_reminder_requires_the_recorded_recipient_and_never_attaches_an_unverified_pdf(): void
+    {
+        Mail::fake();
+        Storage::fake('local');
+        $this->customer->update(['email' => 'current@example.test']);
+        $invoice = $this->invoice('CHF', ['due_date' => now()->subDay()], withLine: true);
+        $url = route('invoices.reminder', $invoice);
+        $this->actAsOrg()->post($url)->assertRedirect()->assertSessionHas('error', __('app.invoice_recipient_review_required'));
+        $invoice->update(['customer_snapshot' => ['email' => 'previous@example.test']]);
+        $this->actAsOrg()->post($url)->assertRedirect()->assertSessionHas('error', __('app.invoice_recipient_review_required'));
+        Mail::assertNothingSent();
+        $this->assertSame(0, (int) $invoice->refresh()->reminder_count);
+        $this->assertNull($invoice->last_reminded_at);
+
+        $invoice->update(['customer_snapshot' => $this->customer->toInvoiceSnapshot()]);
+        app(InvoiceMailerService::class)->sendReminder($invoice);
+        Mail::assertSent(InvoiceReminderMail::class, fn (InvoiceReminderMail $mail) => $mail->hasTo('current@example.test'));
+        $this->assertSame(1, $invoice->refresh()->reminder_count);
+        $this->assertSame(0, IssuedDocumentFile::count());
+    }
+
+    public function test_verified_legacy_invoice_may_be_resent_only_to_its_snapshot_email(): void
+    {
+        Mail::fake();
+        Storage::fake('local');
+        $this->customer->update(['email' => 'original@example.test']);
+        $invoice = $this->invoice('CHF', ['customer_snapshot' => $this->customer->toInvoiceSnapshot()], withLine: true);
+        $this->actAsOrg();
+        app(GenerateQrInvoicePdfAction::class)->execute($invoice, $this->organization);
+        $this->chfAccount->delete();
+        app(InvoiceMailerService::class)->sendInvoice($invoice->fresh());
+        Mail::assertSent(InvoiceMail::class, fn (InvoiceMail $mail) => $mail->hasTo('original@example.test'));
+        $this->assertSame(1, IssuedDocumentFile::count());
+    }
+
+    public function test_legacy_pdf_cannot_be_sent_to_a_changed_address(): void
+    {
+        Mail::fake();
+        Storage::fake('local');
+        $this->customer->update(['email' => 'first@example.test']);
+        $invoice = $this->invoice('CHF', ['customer_snapshot' => $this->customer->toInvoiceSnapshot()], withLine: true);
+        $this->actAsOrg();
+        app(GenerateQrInvoicePdfAction::class)->execute($invoice, $this->organization);
+        $this->customer->update(['email' => 'new@example.test']);
+
+        try {
+            app(InvoiceMailerService::class)->sendInvoice($invoice->fresh());
+            $this->fail('A different recipient cannot receive a legacy invoice without review.');
+        } catch (InvalidInvoiceStateException $error) {
+            $this->assertSame(409, $error->getCode());
+        }
+        Mail::assertNothingSent();
+        $this->assertSame(1, IssuedDocumentFile::count());
+    }
+
+    public function test_an_ambiguous_legacy_invoice_is_neither_regenerated_nor_sent(): void
+    {
+        Mail::fake();
+        Storage::fake('local');
+        $this->customer->update(['email' => 'invoice@example.test']);
+        $invoice = $this->invoice('CHF', ['customer_snapshot' => $this->customer->toInvoiceSnapshot()], withLine: true);
+        $url = route('invoices.qr-pdf', $invoice);
+        app(GenerateQrInvoicePdfAction::class)->execute($invoice, $this->organization);
+        app(IssuedDocumentPreservation::class)->store($invoice, 'invoice_pdf', '%PDF-second', '2026-11-30');
+        $this->actAsOrg()->get($url)->assertRedirect()->assertSessionHas('error');
+        try {
+            app(InvoiceMailerService::class)->sendInvoice($invoice->fresh());
+            $this->fail('An ambiguous invoice may not be sent.');
+        } catch (InvalidInvoiceStateException $error) {
+            $this->assertSame(409, $error->getCode());
+        }
+        $this->assertSame(2, IssuedDocumentFile::count());
+        Mail::assertNothingSent();
     }
 
     /** Downloads the invoice PDF and returns the text drawn on its pages. */

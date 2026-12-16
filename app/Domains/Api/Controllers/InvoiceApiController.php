@@ -23,6 +23,7 @@ use App\Domains\Invoicing\DTOs\RecordPaymentData;
 use App\Domains\Invoicing\DTOs\UpdateInvoiceData;
 use App\Domains\Invoicing\Exceptions\InvalidInvoiceStateException;
 use App\Domains\Invoicing\Exceptions\InvalidPaymentException;
+use App\Domains\Invoicing\Exceptions\UnverifiedInvoiceRecipientException;
 use App\Domains\Invoicing\Models\Invoice;
 use App\Domains\Invoicing\Models\InvoiceLine;
 use App\Domains\Invoicing\Queries\InvoiceQuery;
@@ -433,6 +434,8 @@ class InvoiceApiController extends Controller
      *
      * @urlParam invoice string required The UUID of the invoice. Example: 9c8f1a2b-3c4d-5e6f-7a8b-9c0d1e2f3a4b
      *
+     * @response 409 scenario="Unverified invoice recipient" {"code":"invoice_recipient_review_required","message":"Review the invoice recipient before sending."}
+     * @response 409 scenario="Unverified historical invoice" {"code":"invoice_pdf_review_required","message":"Review the preserved invoice before sending."}
      * @response 200 scenario="Sent" {"data":{"id":"9c8f...","number":"INV-2025-042","status":"sent"}}
      * @response 422 scenario="Invalid state" {"message":"Invoice cannot be sent in its current state."}
      */
@@ -441,8 +444,14 @@ class InvoiceApiController extends Controller
         $this->authorize('send', $invoice);
 
         try {
-            $mailerService->sendInvoice($invoice->load('customer'));
+            $mailerService->sendInvoice($invoice);
+        } catch (UnverifiedInvoiceRecipientException $e) {
+            return $this->apiError($e->getMessage(), 'invoice_recipient_review_required', 409);
         } catch (InvalidInvoiceStateException $e) {
+            if ($e->getCode() === 409) {
+                return $this->apiError($e->getMessage(), 'invoice_pdf_review_required', 409);
+            }
+
             return $this->apiError($e->getMessage(), 'invalid_invoice_state', 422);
         }
 
@@ -456,6 +465,7 @@ class InvoiceApiController extends Controller
      *
      * @urlParam invoice string required The UUID of the invoice. Example: 9c8f1a2b-3c4d-5e6f-7a8b-9c0d1e2f3a4b
      *
+     * @response 409 scenario="Unverified reminder recipient" {"code":"invoice_recipient_review_required","message":"Check the invoice recipient before sending a reminder."}
      * @response 200 scenario="Reminder sent" {"data":{"id":"9c8f...","number":"INV-2025-042","status":"sent"}}
      * @response 422 scenario="Invalid state" {"message":"Reminder cannot be sent for this invoice."}
      */
@@ -465,6 +475,8 @@ class InvoiceApiController extends Controller
 
         try {
             $mailerService->sendReminder($invoice);
+        } catch (UnverifiedInvoiceRecipientException $e) {
+            return $this->apiError($e->getMessage(), 'invoice_recipient_review_required', 409);
         } catch (InvalidInvoiceStateException $e) {
             return $this->apiError($e->getMessage(), 'invalid_invoice_state', 422);
         }
