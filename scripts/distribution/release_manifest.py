@@ -13,13 +13,13 @@ from verify_adoption_receipt import verify as verify_adoption_receipt
 
 
 RELEASE_PUBLIC_KEY = Path(__file__).resolve().parents[2] / 'docs/keys/release.pub'
-PRESERVATION_BASELINES = ['3.12.0', '3.12.1', '3.12.2', '3.12.3']
-LEGACY_PRESERVATION_BASELINES = PRESERVATION_BASELINES[:2]
+PRESERVATION_BASELINES = ['3.12.0', '3.12.1', '3.12.2', '3.12.3', '3.12.4']
 ARCHIVE_PREDECESSORS = {
     '3.12.0': ['3.11.0'],
     '3.12.1': ['3.11.0', '3.12.0'],
     '3.12.2': ['3.11.0', '3.12.0', '3.12.1'],
     '3.12.3': ['3.11.0', '3.12.0', '3.12.1', '3.12.2'],
+    '3.12.4': ['3.11.0', '3.12.0', '3.12.1', '3.12.2', '3.12.3'],
     '3.14.0': ['3.13.0'],
 }
 
@@ -32,12 +32,29 @@ EE_2_10_2 = {
     'tag_object': 'b2c788476ad5790ab7a608a7a12a4e919dbc3fb8',
 }
 
+# The 3.12.4 maintenance line uses the signed EE security update.
+EE_2_10_5 = {
+    'version': '2.10.5',
+    'commit': 'e3f6a4ca2753ea9322f8f73d01b3c5210b936062',
+    'content_sha256': 'c7580ecf41c7018cd30e11b1da44ad00f4d5a335fdcecb6cffef340714a1a432',
+    'registry_zip_sha256': 'ac286b81009940e4615337c53f358a13c6045cd7aa7442847d5a1eecf91d455f',
+    'tag_object': '5e013486d35f0cf63b1ce8a3261e696f8e3bd14f',
+}
+
 
 def preservation_paths(version):
     candidate = re.fullmatch(r'3\.13\.0-rc\.([1-9][0-9]*)', version)
     if candidate and int(candidate[1]) <= 12:
-        return (['3.12.0'], LEGACY_PRESERVATION_BASELINES)
+        return (['3.12.0'], PRESERVATION_BASELINES[:2])
+    if candidate and int(candidate[1]) <= 18:
+        return (PRESERVATION_BASELINES[:4],)
     return (PRESERVATION_BASELINES,)
+
+
+def preservation_predecessors(version, allowed):
+    if allowed not in preservation_paths(version):
+        raise ValueError('Preservation requires the qualified predecessor releases in order.')
+    return allowed
 
 
 def sha256(path):
@@ -71,7 +88,7 @@ def verify_installer(args, allowed, images):
 def verify_archive_upgrade(args, allowed, images, ee):
     stage = args.version.split('-')[0]
     if stage == '3.13.0':
-        baselines = allowed if allowed in preservation_paths(args.version) else PRESERVATION_BASELINES
+        baselines = preservation_predecessors(args.version, allowed)
     else:
         baselines = ARCHIVE_PREDECESSORS[stage]
     if allowed != baselines or not ee:
@@ -83,6 +100,13 @@ def verify_archive_upgrade(args, allowed, images, ee):
         raise ValueError('Archive qualification must cover the exact source bytes and images.')
     if stage in ('3.12.2', '3.12.3') and (ee != ['2.10.2'] or receipt.get('ee_packages') != [EE_2_10_2]):
         raise ValueError(f'The v{stage} upgrade requires the published EE v2.10.2 package.')
+    if stage == '3.12.4':
+        if ee != ['2.10.5'] or receipt.get('ee_packages') != [EE_2_10_5]:
+            raise ValueError('The v3.12.4 upgrade requires the published EE v2.10.5 package.')
+        if receipt.get('allowed_from') != baselines:
+            raise ValueError('The signed maintenance receipt must cover the five published predecessors in order.')
+    if stage == '3.13.0' and baselines == PRESERVATION_BASELINES and receipt.get('allowed_from') != baselines:
+        raise ValueError('The signed preservation receipt must cover all five archive predecessors in order.')
     if len(baselines) > 1:
         paths = receipt.get('archive_paths')
         if not isinstance(paths, dict) or set(paths) != set(baselines):
@@ -110,6 +134,8 @@ def verify_archive_predecessor(args, version, manifest, evidence, ee, packages):
             or evidence.get('baseline_images') != baseline['images']):
         raise ValueError('Archive qualification must use the signed predecessor source and image digests.')
     if version == '3.13.0':
+        if baseline.get('allowed_from') != PRESERVATION_BASELINES:
+            raise ValueError('The signed preservation release must cover every archive predecessor.')
         acceptance = baseline.get('preservation_acceptance', {})
         if (not isinstance(acceptance, dict) or acceptance != baseline.get('ee_acceptance')
                 or not re.fullmatch(r'[a-f0-9]{64}', str(acceptance.get('sha256', '')))):
@@ -193,6 +219,8 @@ def verify_preservation_acceptance(args, allowed, images, ee):
     rc = proof.get('released_candidate', '')
     if not re.fullmatch(r'3\.13\.0-rc\.[1-9][0-9]*', rc):
         raise ValueError('A published preservation candidate is required.')
+    if allowed not in preservation_paths(rc):
+        raise ValueError('The published candidate must qualify the same predecessor releases.')
     rc_commit = subprocess.check_output(['git', 'rev-parse', f'refs/tags/v{rc}^{{commit}}'], text=True).strip()
     if rc_commit != args.commit:
         raise ValueError('The published candidate must have the stable source commit.')

@@ -29,7 +29,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Managed recovery
 
+- Release qualification covers managed Community and Enterprise upgrades from v3.12.0, v3.12.1, v3.12.2, v3.12.3 and v3.12.4.
 - When installations have different recovery keys, the manager checks the destination key before stopping writers and uses it to verify the safety backup. Keep both the source and destination keys available. After an interrupted safety backup, retry with the updated manager.
+
+## [3.12.4]
+
+- Updated PHP and frontend dependencies to address security advisories. The read-only MCP endpoint still negotiates the protocol versions used by existing clients.
+- Updated Vite to 8.3.8 to address [GHSA-p4f5-76q4-ffq7](https://github.com/advisories/GHSA-p4f5-76q4-ffq7). Restart any development server after installing the locked dependencies.
+- Managed upgrades support v3.11.0, v3.12.0, v3.12.1, v3.12.2 and v3.12.3. Use the v3.12.4 launcher with your existing installation root and enrolled public key. Back up the database and files together before updating.
+- Community Edition requires no new database migration from v3.12.3. Enterprise installations require the signed EE v2.10.5 package and its migrations. Keep a verified backup of the previous pair for recovery.
 
 ## [3.12.3]
 
