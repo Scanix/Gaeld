@@ -85,8 +85,11 @@ class SuggestionService
         $amount = Money::absoluteAmount((string) $transaction->amount);
 
         // If we have existing unconfirmed matches, reuse them instead of re-querying
+        $currency = $transaction->bankAccount->documentReconciliationCurrency();
         $matches = $cachedMatches->isNotEmpty()
-            ? $cachedMatches
+            ? $cachedMatches->whereNotNull('invoice')
+                ->filter(fn (BankMatch $match): bool => strtoupper($match->invoice->currency) === $currency)
+                ->values()
             : $this->matchingService->findAndStoreMatches($transaction);
 
         $invoiceSuggestions = $this->mapMatchesToSuggestions($matches);
@@ -170,6 +173,11 @@ class SuggestionService
             return collect();
         }
 
+        $currency = $transaction->bankAccount->documentReconciliationCurrency();
+        if ($currency === null) {
+            return collect();
+        }
+
         $reconciledExpenseIds = BankTransaction::whereHas(
             'bankAccount',
             fn ($q) => $q->where('organization_id', $orgId)
@@ -181,7 +189,12 @@ class SuggestionService
         // emitted by our own pain.001 outbound payments.
         $gaeldMatch = $this->matchExpenseByGaeldReference($orgId, $transaction, $reconciledExpenseIds);
 
+        if ($gaeldMatch && strtoupper($gaeldMatch->expense->currency) !== $currency) {
+            return collect();
+        }
+
         $candidateExpenses = Expense::where('organization_id', $orgId)
+            ->whereRaw('UPPER(currency) = ?', [$currency])
             ->where('status', ExpenseStatus::Posted)
             ->whereNotIn('id', $reconciledExpenseIds)
             ->where(function ($q) use ($amount, $transaction) {

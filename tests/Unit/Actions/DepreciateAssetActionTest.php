@@ -14,7 +14,6 @@ use App\Domains\Organizations\Models\Organization;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Mockery;
-use Mockery\MockInterface;
 use Tests\TestCase;
 
 class DepreciateAssetActionTest extends TestCase
@@ -38,7 +37,8 @@ class DepreciateAssetActionTest extends TestCase
 
     public function test_returns_null_for_inactive_asset(): void
     {
-        $asset = $this->makeMockAsset(isActive: false);
+        [$asset] = $this->createRealAsset();
+        $asset->update(['is_active' => false]);
 
         $result = $this->action->execute($asset);
 
@@ -47,7 +47,8 @@ class DepreciateAssetActionTest extends TestCase
 
     public function test_returns_null_for_disposed_asset(): void
     {
-        $asset = $this->makeMockAsset(isActive: true, disposedAt: Carbon::now());
+        [$asset] = $this->createRealAsset();
+        $asset->update(['disposed_at' => Carbon::now()]);
 
         $result = $this->action->execute($asset);
 
@@ -56,7 +57,7 @@ class DepreciateAssetActionTest extends TestCase
 
     public function test_returns_null_for_fully_depreciated_asset(): void
     {
-        $asset = $this->makeMockAsset(isActive: true, isFullyDepreciated: true);
+        [$asset] = $this->createRealAsset(purchaseAmount: '1000.00', salvageValue: '1000.00');
 
         $result = $this->action->execute($asset);
 
@@ -65,9 +66,9 @@ class DepreciateAssetActionTest extends TestCase
 
     public function test_returns_null_when_monthly_amount_is_zero(): void
     {
-        $asset = $this->makeMockAsset(isActive: true);
+        [$asset] = $this->createRealAsset();
 
-        $this->calculator->shouldReceive('monthlyAmount')->once()->with($asset)->andReturn('0.00');
+        $this->calculator->shouldReceive('monthlyAmount')->once()->withArgs(fn (FixedAsset $locked): bool => $asset->is($locked))->andReturn('0.00');
 
         $result = $this->action->execute($asset);
 
@@ -77,13 +78,10 @@ class DepreciateAssetActionTest extends TestCase
     public function test_clamps_depreciation_to_remaining_depreciable_amount(): void
     {
         [$asset, $journalEntry] = $this->createRealAsset(
-            purchaseAmount: '10000.00',
+            purchaseAmount: '1500.00',
             salvageValue: '1000.00',
         );
 
-        // Net book value = 10000 - 0 (no prior depreciation) = 10000
-        // Remaining depreciable = 10000 - 1000 = 9000
-        // But we'll mock netBookValue to 1500 to test clamping: 1500 - 1000 = 500
         $this->calculator->shouldReceive('monthlyAmount')->once()->andReturn('700.00');
 
         $this->ledger
@@ -95,12 +93,7 @@ class DepreciateAssetActionTest extends TestCase
             })
             ->andReturn($journalEntry);
 
-        // Mock netBookValue to simulate partial depreciation
-        $mock = Mockery::mock($asset)->makePartial();
-        $mock->shouldReceive('netBookValue')->andReturn('1500.00');
-        $mock->shouldReceive('isFullyDepreciated')->andReturn(false);
-
-        $result = $this->action->execute($mock, Carbon::parse('2026-01-01'));
+        $result = $this->action->execute($asset, Carbon::parse('2026-01-01'));
 
         $this->assertInstanceOf(DepreciationEntry::class, $result);
         $this->assertEquals('500.00', $result->amount);
@@ -120,12 +113,7 @@ class DepreciateAssetActionTest extends TestCase
             ->once()
             ->andReturn($journalEntry);
 
-        // Mock netBookValue and isFullyDepreciated to control behavior
-        $mock = Mockery::mock($asset)->makePartial();
-        $mock->shouldReceive('netBookValue')->andReturn('5000.00');
-        $mock->shouldReceive('isFullyDepreciated')->andReturn(false);
-
-        $result = $this->action->execute($mock, Carbon::parse('2026-01-01'));
+        $result = $this->action->execute($asset, Carbon::parse('2026-01-01'));
 
         $this->assertInstanceOf(DepreciationEntry::class, $result);
         $this->assertEquals('100.00', $result->amount);
@@ -133,25 +121,6 @@ class DepreciateAssetActionTest extends TestCase
     }
 
     // ──────────────────────────────────────────────────────────────────────────
-
-    /**
-     * Build a partial Mockery mock of FixedAsset for early-return tests.
-     */
-    private function makeMockAsset(
-        bool $isActive,
-        ?Carbon $disposedAt = null,
-        bool $isFullyDepreciated = false,
-    ): FixedAsset {
-        /** @var FixedAsset&MockInterface $asset */
-        $asset = Mockery::mock(FixedAsset::class)->makePartial();
-        $asset->is_active = $isActive;
-        $asset->disposed_at = $disposedAt;
-
-        $asset->shouldReceive('isFullyDepreciated')->andReturn($isFullyDepreciated);
-        $asset->shouldReceive('netBookValue')->andReturn('10000.00');
-
-        return $asset;
-    }
 
     /**
      * Create a real FixedAsset and JournalEntry in the DB for integration-style tests.

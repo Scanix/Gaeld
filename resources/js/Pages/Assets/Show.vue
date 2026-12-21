@@ -31,6 +31,7 @@ const chartHelpHref = docsUrl('chart-of-accounts')
 
 const props = defineProps({
   asset: Object,
+  depreciatedThisMonth: Boolean,
   depreciationHistory: { type: Array, default: () => [] },
   accounts: { type: Array, default: () => [] },
 })
@@ -150,13 +151,16 @@ const historyColumns = computed(() => [
         <CardContent class="flex flex-col gap-3">
           <Button
             v-if="asset.status === 'active'"
-            :disabled="recordForm.processing || isCurrentYearClosed"
+            :disabled="recordForm.processing || isCurrentYearClosed || depreciatedThisMonth"
             :title="isCurrentYearClosed ? t('fiscal_year_closed_action_disabled') : undefined"
             class="w-full"
             @click="recordDepreciation"
           >
             {{ t('record_depreciation') }}
           </Button>
+          <p v-if="depreciatedThisMonth" class="text-sm text-[hsl(var(--muted-foreground))]">
+            {{ t('depreciation_already_recorded') }}
+          </p>
           <Button
             v-if="asset.status === 'active'"
             variant="destructive"

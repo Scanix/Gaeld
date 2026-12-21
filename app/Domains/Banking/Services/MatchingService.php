@@ -45,12 +45,26 @@ class MatchingService
             return collect();
         }
 
+        $currency = $transaction->bankAccount->documentReconciliationCurrency();
+        if ($currency === null) {
+            return collect();
+        }
+
         $matches = collect();
 
         // Priority 1: Exact QR reference match
         $qrMatch = $this->matchByQrReference($orgId, $transaction);
         if ($qrMatch) {
-            $matches->push($qrMatch);
+            // Never fall back to a different invoice when an exact reference needs FX.
+            if (strtoupper($qrMatch->currency) !== $currency) {
+                return collect();
+            }
+
+            $matches->push([
+                'invoice_id' => $qrMatch->id,
+                'confidence' => MatchConfidence::QrReference->value,
+                'match_type' => BankMatchType::QrReference,
+            ]);
 
             return $this->storeMatches($transaction, $matches);
         }
@@ -74,30 +88,18 @@ class MatchingService
 
     /**
      * Match by exact QR reference (structured_reference ↔ invoice.qr_reference).
-     *
-     * @return array{invoice_id: string, confidence: int, match_type: BankMatchType}|null
      */
-    private function matchByQrReference(string $orgId, BankTransaction $transaction): ?array
+    private function matchByQrReference(string $orgId, BankTransaction $transaction): ?Invoice
     {
         $ref = $transaction->structured_reference;
         if (! $ref) {
             return null;
         }
 
-        $invoice = Invoice::where('organization_id', $orgId)
+        return Invoice::where('organization_id', $orgId)
             ->where('qr_reference', $ref)
             ->open()
             ->first();
-
-        if (! $invoice) {
-            return null;
-        }
-
-        return [
-            'invoice_id' => $invoice->id,
-            'confidence' => MatchConfidence::QrReference->value,
-            'match_type' => BankMatchType::QrReference,
-        ];
     }
 
     /**
@@ -114,6 +116,7 @@ class MatchingService
         }
 
         $invoices = Invoice::where('organization_id', $orgId)
+            ->whereRaw('UPPER(currency) = ?', [strtoupper($transaction->bankAccount->currency)])
             ->open()
             ->byAmountRange($amount, MatchConfidence::AMOUNT_TOLERANCE)
             ->with(['customer'])
@@ -144,6 +147,7 @@ class MatchingService
     private function matchByHeuristics(string $orgId, BankTransaction $transaction, string $amount): Collection
     {
         $query = Invoice::where('organization_id', $orgId)
+            ->whereRaw('UPPER(currency) = ?', [strtoupper($transaction->bankAccount->currency)])
             ->open()
             ->where(function ($q) use ($amount, $transaction) {
                 $q->whereBetween('total', [

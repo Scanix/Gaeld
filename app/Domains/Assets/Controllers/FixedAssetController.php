@@ -2,10 +2,12 @@
 
 namespace App\Domains\Assets\Controllers;
 
+use App\Domains\Accounting\Exceptions\DuplicateReferenceException;
 use App\Domains\Accounting\Models\Account;
 use App\Domains\Assets\Actions\DepreciateAssetAction;
 use App\Domains\Assets\Actions\DisposeAssetAction;
 use App\Domains\Assets\DTOs\CreateFixedAssetData;
+use App\Domains\Assets\Models\DepreciationEntry;
 use App\Domains\Assets\Models\FixedAsset;
 use App\Domains\Assets\Queries\FixedAssetQuery;
 use App\Domains\Assets\Requests\DisposeFixedAssetRequest;
@@ -13,6 +15,7 @@ use App\Domains\Assets\Requests\StoreFixedAssetRequest;
 use App\Domains\Assets\Requests\UpdateFixedAssetRequest;
 use App\Domains\Organizations\Services\CurrentOrganization;
 use App\Http\Controllers\Controller;
+use App\Support\Money;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -79,13 +82,31 @@ class FixedAssetController extends Controller
     {
         $this->authorize('view', $asset);
 
+        $asset->load([
+            'assetAccount',
+            'depreciationExpenseAccount',
+            'accumulatedDepreciationAccount',
+            'depreciationEntries' => fn ($entries) => $entries->orderBy('period_date')->orderBy('id'),
+            'depreciationEntries.journalEntry',
+        ]);
+        $bookValue = $asset->purchase_amount;
+        $history = $asset->depreciationEntries->map(function (DepreciationEntry $entry) use (&$bookValue): array {
+            $bookValue = Money::subtract($bookValue, $entry->amount);
+
+            return [
+                'depreciation_date' => $entry->period_date->toDateString(),
+                'amount' => $entry->amount,
+                'book_value_after' => $bookValue,
+                'journal_entry_id' => $entry->journal_entry_id,
+            ];
+        });
+
         return Inertia::render('Assets/Show', [
-            'asset' => $asset->load([
-                'assetAccount',
-                'depreciationExpenseAccount',
-                'accumulatedDepreciationAccount',
-                'depreciationEntries.journalEntry',
-            ]),
+            'depreciationHistory' => $history,
+            'depreciatedThisMonth' => $asset->depreciationEntries->contains(
+                fn (DepreciationEntry $entry): bool => $entry->period_date->isCurrentMonth(),
+            ),
+            'asset' => $asset,
             'totalDepreciated' => $asset->totalDepreciated(),
             'netBookValue' => $asset->netBookValue(),
             'isFullyDepreciated' => $asset->isFullyDepreciated(),
@@ -132,11 +153,19 @@ class FixedAssetController extends Controller
     {
         $this->authorize('update', $asset);
 
-        $entry = $action->execute($asset);
+        try {
+            $entry = $action->execute($asset);
+        } catch (DuplicateReferenceException) {
+            return redirect()->back()->with('error', __('app.depreciation_reference_conflict'));
+        }
 
         if (! $entry) {
             return redirect()->back()
                 ->with('info', __('app.asset_fully_depreciated'));
+        }
+
+        if (! $entry->wasRecentlyCreated) {
+            return redirect()->back()->with('info', __('app.depreciation_already_recorded'));
         }
 
         return redirect()->route('assets.show', $asset)

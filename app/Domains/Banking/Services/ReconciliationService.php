@@ -148,6 +148,7 @@ class ReconciliationService
         }
 
         $unreconciled = $bankAccount->transactions()
+            ->with('bankAccount.organization:id,currency')
             ->where('is_reconciled', false)
             ->get();
 
@@ -203,7 +204,7 @@ class ReconciliationService
                 $this->expenseReconciler->reconcileWithExpense($transaction, $bestExpense->expense, $expenseAccountCode);
 
                 return true;
-            } catch (AlreadyReconciledException|UnlinkedBankAccountException $e) {
+            } catch (AlreadyReconciledException|UnlinkedBankAccountException|ReconciliationFailedException $e) {
                 Log::warning('Auto-reconcile: skipped expense match', [
                     'transaction_id' => $transaction->id,
                     'error' => $e->getMessage(),
