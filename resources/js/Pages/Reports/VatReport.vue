@@ -13,6 +13,7 @@ import ExportDropdown from '@/Components/UI/ExportDropdown.vue'
 import ConfirmDialog from '@/Components/UI/ConfirmDialog.vue'
 import SharePrintButton from '@/Components/UI/SharePrintButton.vue'
 import HelpText from '@/Components/HelpText.vue'
+import { usePermissions } from '@/lib/usePermissions'
 import { useTranslations } from '@/lib/useTranslations'
 import { useFormatters } from '@/lib/useFormatters'
 import { useClosedFiscalYear } from '@/lib/useClosedFiscalYear'
@@ -21,6 +22,7 @@ import EmptyState from '@/Components/UI/EmptyState.vue'
 import { FileSpreadsheet, Receipt } from 'lucide-vue-next'
 
 const props = defineProps({ report: Object })
+const { can } = usePermissions()
 const { t } = useTranslations()
 const { formatCurrency } = useFormatters()
 
@@ -141,7 +143,7 @@ const { isClosed: isPeriodClosed, closedYear } = useClosedFiscalYear(periodDate)
         <SharePrintButton :title="t('vat_report')" />
         <ExportDropdown base-url="/reports/vat/export" :params="exportParams" />
         <Button
-          v-if="report && !report.is_settled && (Number(report.total_output_vat || 0) !== 0 || Number(report.total_input_vat || 0) !== 0)"
+          v-if="can('accounting.create') && report && !report.is_settled && (Number(report.total_output_vat || 0) !== 0 || Number(report.total_input_vat || 0) !== 0)"
           variant="outline"
           :disabled="isPeriodClosed"
           :title="isPeriodClosed ? t('fiscal_year_closed_action_disabled') : undefined"
