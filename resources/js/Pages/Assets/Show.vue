@@ -16,6 +16,7 @@ import FormSelect from '@/Components/UI/FormSelect.vue'
 import SearchableSelect from '@/Components/UI/SearchableSelect.vue'
 import Breadcrumb from '@/Components/UI/Breadcrumb.vue'
 import { useTranslations } from '@/lib/useTranslations'
+import { depreciationMethodLabel } from '@/lib/assetDepreciation'
 import { useFormatters } from '@/lib/useFormatters'
 import { useClosedFiscalYear } from '@/lib/useClosedFiscalYear'
 import { buildAccountOptions } from '@/lib/accountOptions'
@@ -111,7 +112,7 @@ const historyColumns = computed(() => [
             </div>
             <div>
               <p class="text-[hsl(var(--muted-foreground))]">{{ t('depreciation_method') }}</p>
-              <p class="font-medium">{{ asset.depreciation_method === 'straight_line' ? t('straight_line') : t('declining_balance') }}</p>
+              <p class="font-medium">{{ depreciationMethodLabel(asset.depreciation_method, t) }}</p>
             </div>
             <div>
               <p class="text-[hsl(var(--muted-foreground))]">{{ t('useful_life') }}</p>

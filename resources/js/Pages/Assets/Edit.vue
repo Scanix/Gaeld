@@ -13,6 +13,7 @@ import SearchableSelect from '@/Components/UI/SearchableSelect.vue'
 import HelpText from '@/Components/HelpText.vue'
 import Breadcrumb from '@/Components/UI/Breadcrumb.vue'
 import { useTranslations } from '@/lib/useTranslations'
+import { depreciationMethodOptions, depreciationMethodValue } from '@/lib/assetDepreciation'
 import { buildAccountOptions } from '@/lib/accountOptions'
 import { useDocsUrl } from '@/lib/useDocsUrl'
 
@@ -27,17 +28,14 @@ const props = defineProps({
 const accountOptions = buildAccountOptions(props.accounts)
 const chartHelpHref = docsUrl('chart-of-accounts')
 
-const methodOptions = [
-  { value: 'straight_line', label: t('straight_line') },
-  { value: 'declining_balance', label: t('declining_balance') },
-]
+const methodOptions = depreciationMethodOptions(t)
 
 const form = useForm({
   name: props.asset.name ?? '',
   description: props.asset.description ?? '',
-  purchase_date: props.asset.purchase_date ?? '',
+  purchase_date: props.asset.purchase_date?.slice(0, 10) ?? '',
   purchase_amount: props.asset.purchase_amount ?? '',
-  depreciation_method: props.asset.depreciation_method ?? 'declining_balance',
+  depreciation_method: depreciationMethodValue(props.asset.depreciation_method),
   useful_life_years: props.asset.useful_life_years ?? '',
   salvage_value: props.asset.salvage_value ?? '0',
   asset_account_id: props.asset.asset_account_id ?? null,
@@ -48,7 +46,6 @@ const form = useForm({
 function submit() {
   form.transform(data => ({
     ...data,
-    depreciation_method: data.depreciation_method === 'straight_line' ? 'linear' : data.depreciation_method,
     depreciation_expense_account_id: data.depreciation_account_id,
   })).put(`/assets/${props.asset.id}`)
 }
@@ -108,6 +105,7 @@ function submit() {
               v-model="form.depreciation_method"
               :label="t('depreciation_method')"
               :options="methodOptions"
+              :placeholder="t('depreciation_method')"
               :error="form.errors.depreciation_method"
               required
             />

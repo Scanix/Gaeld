@@ -6,6 +6,7 @@ import DataTable from '@/Components/UI/DataTable.vue'
 import Badge from '@/Components/UI/Badge.vue'
 import HelpText from '@/Components/HelpText.vue'
 import { useTranslations } from '@/lib/useTranslations'
+import { depreciationMethodLabel } from '@/lib/assetDepreciation'
 import { useFormatters } from '@/lib/useFormatters'
 import { Plus, Eye } from 'lucide-vue-next'
 import { computed } from 'vue'
@@ -89,7 +90,7 @@ const columns = computed(() => [
         <span class="font-mono">{{ formatCurrency(row.purchase_amount) }}</span>
       </template>
       <template #cell-depreciation_method="{ row }">
-        {{ row.depreciation_method === 'straight_line' ? t('straight_line') : t('declining_balance') }}
+        {{ depreciationMethodLabel(row.depreciation_method, t) }}
       </template>
       <template #cell-useful_life_years="{ row }">
         {{ row.useful_life_years }} {{ t('years') }}
