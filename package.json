@@ -9,16 +9,16 @@
         "qa:staging": "node scripts/qa/staging-runner.mjs"
     },
     "devDependencies": {
-        "@inertiajs/vue3": "^3.11.0",
-        "@playwright/test": "^1.66.0",
-        "@sentry/vite-plugin": "^11.27.0",
+        "@inertiajs/vue3": "^3.12.0",
+        "@playwright/test": "^1.66.1",
+        "@sentry/vite-plugin": "^11.28.0",
         "@tailwindcss/vite": "^4.3.5",
-        "@vitejs/plugin-vue": "^6.1.1",
+        "@vitejs/plugin-vue": "^6.1.2",
         "autoprefixer": "^10.7.1",
         "laravel-vite-plugin": "^3.2.1",
         "postcss": "^8.5.35",
         "tailwindcss": "^4.3.5",
-        "vite": "^8.4.2"
+        "vite": "^8.4.4"
     },
     "dependencies": {
         "@simplewebauthn/browser": "^14.2.0",
@@ -30,7 +30,7 @@
         "maska": "^3.2.2",
         "tailwind-merge": "^3.7.3",
         "vanilla-cookieconsent": "^3.3.1",
-        "vue": "^3.5.47",
+        "vue": "^3.5.48",
         "vue-chartjs": "^5.3.7",
         "zod": "^4.6.7"
     }
