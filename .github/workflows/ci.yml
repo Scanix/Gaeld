@@ -79,8 +79,8 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Test staging URLs and invoice presentation
-        run: node --test scripts/qa/staging-urls.test.mjs tests/Frontend/invoiceAmounts.test.mjs tests/Frontend/invoiceUnits.test.mjs tests/Frontend/bankAccountOptions.test.mjs
+      - name: Test QA scripts
+        run: node --test 'scripts/qa/**/*.test.mjs'
 
       - name: Install pnpm
         run: corepack enable && corepack prepare pnpm@11.20.0 --activate
@@ -88,8 +88,8 @@ jobs:
       - name: Install NPM dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Render the invoice editor with new and existing lines
-        run: node --test tests/Frontend/invoiceEditor.test.mjs tests/Frontend/costCenters.test.mjs
+      - name: Run frontend tests
+        run: node --test 'tests/Frontend/**/*.test.mjs'
 
       - name: Build Vite assets
         run: pnpm build
