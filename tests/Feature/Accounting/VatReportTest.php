@@ -14,6 +14,8 @@ use App\Domains\Accounting\Models\VatEntry;
 use App\Domains\Accounting\Models\VatRate;
 use App\Domains\Accounting\Services\LedgerService;
 use App\Domains\Accounting\Services\VatReportService;
+use App\Domains\Organizations\Enums\Role;
+use App\Domains\Users\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Tests\TestCase;
@@ -252,6 +254,26 @@ class VatReportTest extends TestCase
 
         $response->assertStatus(200);
         $this->assertStringContainsString('text/csv', $response->headers->get('Content-Type'));
+    }
+
+    public function test_viewer_can_read_and_export_vat_but_cannot_post_a_settlement(): void
+    {
+        $entry = $this->createPostedJournalEntry();
+        $this->createVatEntry($entry, VatEntryType::Output, 1000.00, 81.00);
+
+        $viewer = User::factory()->create(['onboarding_completed_at' => now()]);
+        $this->organization->users()->attach($viewer->id, ['role' => Role::Viewer->value]);
+        $this->assignOrganizationRole($viewer, $this->organization, Role::Viewer->value);
+        $this->actingAs($viewer)->withSession(['current_organization_id' => $this->organization->id]);
+
+        $dates = ['from_date' => '2026-01-01', 'to_date' => '2026-03-31'];
+        $this->get(route('reports.vat', $dates))->assertOk();
+        $this->get(route('reports.vat.export', ['format' => 'csv'] + $dates))->assertOk()->assertStreamed();
+        $this->get(route('reports.vat.export', ['format' => 'pdf'] + $dates))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->postJson(route('reports.vat.settlement'), $dates)->assertForbidden();
+
+        $this->assertDatabaseCount('journal_entries', 1);
+        $this->assertDatabaseMissing('journal_entries', ['type' => 'vat_settlement']);
     }
 
     public function test_post_settlement_route_creates_journal_entry_and_redirects(): void
