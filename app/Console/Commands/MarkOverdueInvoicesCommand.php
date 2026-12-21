@@ -15,6 +15,7 @@ class MarkOverdueInvoicesCommand extends Command
     public function handle(): int
     {
         $count = Invoice::where('status', InvoiceStatus::Sent)
+            ->whereNull('archived_at')
             ->whereDate('due_date', '<', now()->toDateString())
             ->update(['status' => InvoiceStatus::Overdue]);
 
