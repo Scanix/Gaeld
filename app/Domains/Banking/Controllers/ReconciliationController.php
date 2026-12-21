@@ -130,7 +130,9 @@ class ReconciliationController extends Controller
         // Fetch invoices for the searchable reconciliation selector.
         // Include paid invoices so users can link a bank transaction to an
         // invoice that was already recorded as paid through another channel.
+        $documentCurrency = $bankAccount->documentReconciliationCurrency();
         $openInvoices = Invoice::query()
+            ->whereRaw('UPPER(currency) = ?', [$documentCurrency])
             ->whereIn('status', [
                 InvoiceStatus::Sent->value,
                 InvoiceStatus::Overdue->value,
@@ -147,6 +149,7 @@ class ReconciliationController extends Controller
             ->pluck('matched_expense_id');
 
         $openExpenses = Expense::query()
+            ->whereRaw('UPPER(currency) = ?', [$documentCurrency])
             ->where('status', ExpenseStatus::Posted)
             ->whereNotIn('id', $reconciledExpenseIds)
             ->orderByDesc('date')
@@ -253,7 +256,7 @@ class ReconciliationController extends Controller
 
         try {
             $this->reconciliationService->reconcileWithInvoice($transaction, $invoice);
-        } catch (AlreadyReconciledException|UnlinkedBankAccountException $e) {
+        } catch (AlreadyReconciledException|UnlinkedBankAccountException|ReconciliationFailedException $e) {
             return $this->backWithError($e);
         }
 
@@ -280,7 +283,7 @@ class ReconciliationController extends Controller
                 $expense,
                 $validated['expense_account_code'],
             );
-        } catch (AlreadyReconciledException|UnlinkedBankAccountException $e) {
+        } catch (AlreadyReconciledException|UnlinkedBankAccountException|ReconciliationFailedException $e) {
             return $this->backWithError($e);
         }
 

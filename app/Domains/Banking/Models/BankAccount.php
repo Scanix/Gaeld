@@ -94,6 +94,15 @@ class BankAccount extends Model
         return $this->hasMany(BankTransaction::class);
     }
 
+    /** A foreign-currency settlement requires an explicit exchange rate. */
+    public function documentReconciliationCurrency(): ?string
+    {
+        $this->loadMissing('organization:id,currency');
+        $ledgerCurrency = strtoupper($this->organization->currency ?: 'CHF');
+
+        return strtoupper($this->currency) === $ledgerCurrency ? $ledgerCurrency : null;
+    }
+
     /**
      * Derive the debit-minus-credit balance from the linked GL account's posted entries.
      *

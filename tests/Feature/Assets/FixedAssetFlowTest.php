@@ -11,6 +11,7 @@ use App\Domains\Assets\Actions\DisposeAssetAction;
 use App\Domains\Assets\Enums\DepreciationMethod;
 use App\Domains\Assets\Jobs\MonthlyDepreciationJob;
 use App\Domains\Assets\Models\FixedAsset;
+use App\Http\Middleware\FakeTimeMiddleware;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\Test;
@@ -150,6 +151,73 @@ class FixedAssetFlowTest extends TestCase
         $creditLine = $lines->firstWhere('account_id', $this->accumDepAccount->id);
         $this->assertSame('0.00', $creditLine->debit);
         $this->assertSame('150.00', $creditLine->credit);
+    }
+
+    #[Test]
+    public function monthly_depreciation_is_idempotent_between_manual_and_scheduled_requests(): void
+    {
+        $this->withoutMiddleware(FakeTimeMiddleware::class);
+        $this->travelTo(Carbon::parse('2026-02-01 08:00:00'));
+        $asset = $this->createAsset();
+        $action = app(DepreciateAssetAction::class);
+        $url = route('assets.show', $asset);
+        $post = route('assets.depreciate', $asset);
+        $this->actAsOrg()->post($post)
+            ->assertRedirect($url)
+            ->assertSessionHas('success', __('app.depreciation_recorded'));
+        $original = $asset->depreciationEntries()->sole();
+
+        $this->travelTo(Carbon::parse('2026-02-28 23:59:00'));
+        app(MonthlyDepreciationJob::class)->handle($action);
+        $this->from($url)->post($post)
+            ->assertRedirect($url)
+            ->assertSessionHas('info', __('app.depreciation_already_recorded'))
+            ->assertSessionMissing('success');
+        $this->assertSame($original->id, $asset->depreciationEntries()->sole()->id);
+        $this->assertSame(1, JournalEntry::where('reference', "DEP-{$asset->id}-2026-02")->count());
+        $this->assertSame('9850.00', $asset->netBookValue());
+        $this->get($url)->assertInertia(fn ($page) => $page
+            ->where('depreciatedThisMonth', true)
+            ->has('depreciationHistory', 1)
+            ->where('depreciationHistory.0.journal_entry_id', $original->journal_entry_id)
+            ->where('depreciationHistory.0.book_value_after', '9850.00')
+            ->where('depreciationHistory.0.depreciation_date', '2026-02-01')
+        );
+
+        $this->travelTo(Carbon::parse('2026-03-01 08:00:00'));
+        $this->get($url)->assertInertia(fn ($page) => $page->where('depreciatedThisMonth', false));
+        app(MonthlyDepreciationJob::class)->handle($action);
+        $this->from($url)->post($post)->assertSessionHas('info', __('app.depreciation_already_recorded'));
+        $this->assertSame(2, $asset->depreciationEntries()->count());
+        $this->assertSame('9700.00', $asset->netBookValue());
+    }
+
+    #[Test]
+    public function a_reserved_reference_without_an_asset_entry_is_not_a_successful_replay(): void
+    {
+        $this->travelTo(Carbon::parse('2026-02-12'));
+        $asset = $this->createAsset();
+        $ref = "DEP-{$asset->id}-2026-02";
+        $draft = JournalEntry::create([
+            'organization_id' => $this->org->id, 'date' => '2026-02-01',
+            'reference' => $ref, 'description' => 'Existing draft', 'is_posted' => false,
+        ]);
+        $this->actAsOrg()->from(route('assets.show', $asset))
+            ->post(route('assets.depreciate', $asset))
+            ->assertSessionHas('error', __('app.depreciation_reference_conflict'))
+            ->assertSessionMissing('success');
+        $this->assertFalse($draft->refresh()->is_posted);
+        $this->assertSame(0, $asset->depreciationEntries()->count());
+        $this->assertSame('10000.00', $asset->netBookValue());
+    }
+
+    #[Test]
+    public function depreciation_rechecks_a_stale_asset_after_locking_it(): void
+    {
+        $asset = $this->createAsset();
+        $asset->fresh()->update(['is_active' => false]);
+        $this->assertNull(app(DepreciateAssetAction::class)->execute($asset));
+        $this->assertSame(0, $asset->depreciationEntries()->count());
     }
 
     #[Test]

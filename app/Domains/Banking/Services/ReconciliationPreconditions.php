@@ -12,13 +12,8 @@ trait ReconciliationPreconditions
 {
     private function validateDocumentCurrency(BankAccount $bankAccount, string $documentCurrency): void
     {
-        $ledgerCurrency = strtoupper($bankAccount->organization->currency ?: 'CHF');
-
-        if (strtoupper($documentCurrency) !== $ledgerCurrency
-            || strtoupper($bankAccount->currency) !== $ledgerCurrency) {
-            throw new ReconciliationFailedException(
-                'Automatic reconciliation requires the document, bank account, and organization to use the same currency. Record foreign-currency settlements separately with their exchange rate.',
-            );
+        if (strtoupper($documentCurrency) !== $bankAccount->documentReconciliationCurrency()) {
+            throw new ReconciliationFailedException(__('app.reconciliation_currency_mismatch'));
         }
     }
 

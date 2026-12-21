@@ -40,6 +40,7 @@ class InvoiceReconciler
      * Manually reconcile a bank transaction with an invoice.
      *
      * @throws AlreadyReconciledException
+     * @throws ReconciliationFailedException
      * @throws UnlinkedBankAccountException
      */
     public function reconcileWithInvoice(

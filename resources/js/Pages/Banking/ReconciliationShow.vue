@@ -662,6 +662,10 @@ const justificationMissingCount = computed(() => (transactionsSafe.value?.data ?
         </div>
 
         <!-- Invoice match -->
+        <p v-if="matchType === 'invoice' || matchType === 'expense'" class="text-sm text-muted-foreground">
+          {{ t('reconciliation_currency_mismatch') }}
+        </p>
+
         <form v-if="matchType === 'invoice'" class="space-y-3" @submit.prevent="submitMatch">
           <div v-if="currentSuggestions.invoices?.length" class="space-y-2">
             <p class="text-sm font-medium">{{ t('suggested_matches') }}</p>

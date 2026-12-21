@@ -7,6 +7,7 @@ use App\Domains\Accounting\Models\Account;
 use App\Domains\Accounting\Models\JournalEntry;
 use App\Domains\Accounting\Models\TransactionLine;
 use App\Domains\Accounting\Models\VatRate;
+use App\Domains\Banking\Enums\BankMatchType;
 use App\Domains\Banking\Enums\BankTransactionType;
 use App\Domains\Banking\Enums\CamtFormat;
 use App\Domains\Banking\Exceptions\ReconciliationFailedException;
@@ -436,6 +437,89 @@ class ReconciliationFlowTest extends TestCase
         $this->assertSame('10000.00', $this->bankAccount->fresh()->balance);
     }
 
+    #[DataProvider('foreignReconciliationCurrencies')]
+    public function test_currency_conflicts_are_explained_without_posting_or_exposing_invalid_candidates(
+        string $documentCurrency,
+        string $bankCurrency,
+    ): void {
+        $this->bankAccount->update(['currency' => $bankCurrency]);
+        $invoice = Invoice::factory()->create([
+            'organization_id' => $this->organization->id,
+            'currency' => $documentCurrency,
+            'total' => '105.00',
+            'status' => InvoiceStatus::Sent,
+            'qr_reference' => 'RF18539007547034',
+        ]);
+        $expense = Expense::factory()->create([
+            'organization_id' => $this->organization->id,
+            'status' => ExpenseStatus::Posted,
+            'currency' => $documentCurrency,
+            'amount' => '105.00',
+            'expense_account_code' => '6530',
+            'vat_amount' => '0',
+        ]);
+        $credit = $this->bankAccount->transactions()->create([
+            'date' => '2026-03-15',
+            'amount' => '105.00',
+            'type' => BankTransactionType::Credit,
+            'structured_reference' => $invoice->qr_reference,
+        ]);
+        $debit = $this->bankAccount->transactions()->create([
+            'date' => '2026-03-16',
+            'amount' => '-105.00',
+            'type' => BankTransactionType::Debit,
+            'end_to_end_id' => 'GAELD-'.substr(str_replace('-', '', $expense->id), 0, 12).'-123',
+        ]);
+        $initialCount = JournalEntry::count();
+        $url = route('reconciliation.show', $this->bankAccount);
+
+        $this->actAsOrg()->from($url)
+            ->post(route('reconciliation.invoice', $credit), ['invoice_id' => $invoice->id])
+            ->assertRedirect($url)
+            ->assertSessionHas('error', __('app.reconciliation_currency_mismatch'))
+            ->assertSessionMissing('success');
+
+        $this->from($url)
+            ->post(route('reconciliation.expense', $debit), [
+                'expense_id' => $expense->id, 'expense_account_code' => '6530',
+            ])
+            ->assertRedirect($url)
+            ->assertSessionHas('error', __('app.reconciliation_currency_mismatch'))
+            ->assertSessionMissing('success');
+
+        $service = app(SuggestionService::class);
+        $this->assertEmpty($service->generateSuggestions($credit)['matches']);
+        $this->assertEmpty($service->generateSuggestions($debit)['expenses']);
+
+        // An earlier suggestion may still be cached after a currency change.
+        $match = BankMatch::create([
+            'bank_transaction_id' => $credit->id,
+            'invoice_id' => $invoice->id,
+            'match_type' => BankMatchType::QrReference,
+            'confidence' => 100,
+        ]);
+        $this->get($url)->assertInertia(fn ($page) => $page
+            ->has('openInvoices', 0)
+            ->has('openExpenses', 0)
+            ->has("suggestions.{$credit->id}.invoices", 0)
+            ->has("suggestions.{$credit->id}.matches", 0)
+            ->has("suggestions.{$debit->id}.expenses", 0)
+        );
+        $this->from($url)->post(route('reconciliation.confirm', $match))
+            ->assertSessionHas('error', __('app.reconciliation_currency_mismatch'));
+        $this->assertFalse($match->refresh()->is_confirmed);
+
+        config(['features.auto_reconciliation' => true]);
+        $this->assertSame(['matched' => 0, 'unmatched' => 2], app(ReconciliationService::class)->autoReconcile($this->bankAccount));
+        $this->assertFalse($credit->refresh()->is_reconciled);
+        $this->assertFalse($debit->refresh()->is_reconciled);
+        $this->assertNull($credit->matched_invoice_id);
+        $this->assertNull($debit->matched_expense_id);
+        $this->assertSame(0, $invoice->payments()->count());
+        $this->assertSame($initialCount, JournalEntry::count());
+        $this->assertSame('10000.00', $this->bankAccount->refresh()->balance);
+    }
+
     public function test_manual_reconciliation_rejects_an_unknown_account_code(): void
     {
         $transaction = BankTransaction::create([
@@ -677,6 +761,49 @@ class ReconciliationFlowTest extends TestCase
     // ──────────────────────────────────────────────────────────────
     //  Suggestion Tests
     // ──────────────────────────────────────────────────────────────
+
+    public function test_a_foreign_reference_does_not_match_an_unrelated_local_document_of_the_same_amount(): void
+    {
+        $this->organization->update(['currency' => 'EUR']);
+        $this->bankAccount->update(['currency' => 'EUR']);
+        $invoices = $expenses = [];
+        foreach (['CHF', 'EUR'] as $currency) {
+            $invoices[$currency] = Invoice::factory()->create([
+                'organization_id' => $this->organization->id,
+                'currency' => $currency,
+                'total' => '75.00',
+                'status' => InvoiceStatus::Sent,
+                'qr_reference' => $currency === 'CHF' ? 'RF18539007547034' : null,
+            ]);
+            $expenses[$currency] = Expense::factory()->create([
+                'organization_id' => $this->organization->id,
+                'currency' => $currency,
+                'amount' => '75.00',
+                'status' => ExpenseStatus::Posted,
+            ]);
+        }
+        $credit = $this->bankAccount->transactions()->create([
+            'date' => '2026-03-15',
+            'type' => BankTransactionType::Credit,
+            'amount' => '75.00',
+            'structured_reference' => $invoices['CHF']->qr_reference,
+        ]);
+        $debit = $this->bankAccount->transactions()->create([
+            'date' => '2026-03-16',
+            'type' => BankTransactionType::Debit,
+            'amount' => '-75.00',
+            'end_to_end_id' => 'GAELD-'.substr(str_replace('-', '', $expenses['CHF']->id), 0, 12).'-123',
+        ]);
+        $service = app(SuggestionService::class);
+        $this->assertEmpty($service->generateSuggestions($credit)['matches']);
+        $this->assertEmpty($service->generateSuggestions($debit)['expenses']);
+
+        // Without an exact reference only documents in the ledger currency qualify.
+        $credit->structured_reference = null;
+        $debit->end_to_end_id = null;
+        $this->assertSame($invoices['EUR']->id, $service->generateSuggestions($credit)['invoices']->sole()->invoice->id);
+        $this->assertSame($expenses['EUR']->id, $service->generateSuggestions($debit)['expenses']->sole()->expense->id);
+    }
 
     public function test_suggestions_match_by_amount(): void
     {

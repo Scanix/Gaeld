@@ -4,6 +4,7 @@ namespace App\Domains\Assets\Actions;
 
 use App\Domains\Accounting\DTOs\JournalEntryData;
 use App\Domains\Accounting\DTOs\JournalLineData;
+use App\Domains\Accounting\Exceptions\DuplicateReferenceException;
 use App\Domains\Accounting\Services\LedgerService;
 use App\Domains\Assets\Models\DepreciationEntry;
 use App\Domains\Assets\Models\FixedAsset;
@@ -24,11 +25,41 @@ class DepreciateAssetAction
 
     public function execute(FixedAsset $asset, ?Carbon $periodDate = null): ?DepreciationEntry
     {
+        $periodDate ??= Carbon::now();
+
+        return DB::transaction(function () use ($asset, $periodDate): ?DepreciationEntry {
+            $lockedAsset = FixedAsset::query()
+                ->where('organization_id', $asset->organization_id)
+                ->lockForUpdate()
+                ->findOrFail($asset->id);
+
+            return $this->recordForPeriod($lockedAsset, $periodDate);
+        });
+    }
+
+    private function recordForPeriod(FixedAsset $asset, Carbon $periodDate): ?DepreciationEntry
+    {
         if (! $asset->is_active || $asset->disposed_at || $asset->isFullyDepreciated()) {
             return null;
         }
 
-        $periodDate ??= Carbon::now();
+        $reference = 'DEP-'.$asset->id.'-'.$periodDate->format('Y-m');
+        $existing = $asset->depreciationEntries()
+            ->whereBetween('period_date', [
+                $periodDate->copy()->startOfMonth()->toDateString(),
+                $periodDate->copy()->endOfMonth()->toDateString(),
+            ])
+            ->first();
+
+        if ($existing) {
+            if (! $existing->journalEntry()->where('organization_id', $asset->organization_id)
+                ->where('reference', $reference)->where('is_posted', true)->exists()) {
+                throw new DuplicateReferenceException;
+            }
+
+            return $existing;
+        }
+
         $monthlyAmount = $this->calculator->monthlyAmount($asset);
 
         if (Money::compare($monthlyAmount, '0') <= 0) {
@@ -47,7 +78,7 @@ class DepreciateAssetAction
 
         $entry = new JournalEntryData(
             date: $periodDate->toDateString(),
-            reference: 'DEP-'.$asset->id.'-'.$periodDate->format('Y-m'),
+            reference: $reference,
             description: "Depreciation: {$asset->name} ({$periodDate->format('M Y')})",
             lines: [
                 new JournalLineData(
@@ -65,16 +96,14 @@ class DepreciateAssetAction
             ],
         );
 
-        return DB::transaction(function () use ($asset, $entry, $monthlyAmount, $periodDate): DepreciationEntry {
-            $journalEntry = $this->ledger->postEntry($asset->organization_id, $entry);
+        $journalEntry = $this->ledger->postEntry($asset->organization_id, $entry);
 
-            return DepreciationEntry::create([
-                'fixed_asset_id' => $asset->id,
-                'journal_entry_id' => $journalEntry->id,
-                'amount' => $monthlyAmount,
-                'period_date' => $periodDate->toDateString(),
-                'created_at' => now(),
-            ]);
-        });
+        return DepreciationEntry::create([
+            'fixed_asset_id' => $asset->id,
+            'journal_entry_id' => $journalEntry->id,
+            'amount' => $monthlyAmount,
+            'period_date' => $periodDate->toDateString(),
+            'created_at' => now(),
+        ]);
     }
 }

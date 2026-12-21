@@ -16,6 +16,7 @@ import FormSelect from '@/Components/UI/FormSelect.vue'
 import SearchableSelect from '@/Components/UI/SearchableSelect.vue'
 import Breadcrumb from '@/Components/UI/Breadcrumb.vue'
 import { useTranslations } from '@/lib/useTranslations'
+import { depreciationMethodLabel } from '@/lib/assetDepreciation'
 import { useFormatters } from '@/lib/useFormatters'
 import { useClosedFiscalYear } from '@/lib/useClosedFiscalYear'
 import { buildAccountOptions } from '@/lib/accountOptions'
@@ -31,6 +32,7 @@ const chartHelpHref = docsUrl('chart-of-accounts')
 
 const props = defineProps({
   asset: Object,
+  depreciatedThisMonth: Boolean,
   depreciationHistory: { type: Array, default: () => [] },
   accounts: { type: Array, default: () => [] },
 })
@@ -110,7 +112,7 @@ const historyColumns = computed(() => [
             </div>
             <div>
               <p class="text-[hsl(var(--muted-foreground))]">{{ t('depreciation_method') }}</p>
-              <p class="font-medium">{{ asset.depreciation_method === 'straight_line' ? t('straight_line') : t('declining_balance') }}</p>
+              <p class="font-medium">{{ depreciationMethodLabel(asset.depreciation_method, t) }}</p>
             </div>
             <div>
               <p class="text-[hsl(var(--muted-foreground))]">{{ t('useful_life') }}</p>
@@ -150,13 +152,16 @@ const historyColumns = computed(() => [
         <CardContent class="flex flex-col gap-3">
           <Button
             v-if="asset.status === 'active'"
-            :disabled="recordForm.processing || isCurrentYearClosed"
+            :disabled="recordForm.processing || isCurrentYearClosed || depreciatedThisMonth"
             :title="isCurrentYearClosed ? t('fiscal_year_closed_action_disabled') : undefined"
             class="w-full"
             @click="recordDepreciation"
           >
             {{ t('record_depreciation') }}
           </Button>
+          <p v-if="depreciatedThisMonth" class="text-sm text-[hsl(var(--muted-foreground))]">
+            {{ t('depreciation_already_recorded') }}
+          </p>
           <Button
             v-if="asset.status === 'active'"
             variant="destructive"

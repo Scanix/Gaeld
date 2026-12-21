@@ -4,6 +4,7 @@ namespace App\Domains\Banking\Services;
 
 use App\Domains\Accounting\Services\LedgerQueryService;
 use App\Domains\Banking\Exceptions\AlreadyReconciledException;
+use App\Domains\Banking\Exceptions\ReconciliationFailedException;
 use App\Domains\Banking\Exceptions\UnlinkedBankAccountException;
 use App\Domains\Banking\Models\BankTransaction;
 use App\Domains\Expenses\DTOs\RecordExpensePaymentData;
@@ -32,6 +33,7 @@ class ExpenseReconciler
      * Manually reconcile a bank transaction with an expense.
      *
      * @throws AlreadyReconciledException
+     * @throws ReconciliationFailedException
      * @throws UnlinkedBankAccountException
      */
     public function reconcileWithExpense(
