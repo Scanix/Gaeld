@@ -77,6 +77,32 @@ class MarkOverdueInvoicesCommandTest extends TestCase
         ]);
     }
 
+    public function test_archived_invoices_do_not_block_other_overdue_invoices(): void
+    {
+        $yesterday = now()->subDay()->toDateString();
+        $archived = Invoice::factory()->sent()->create([
+            'due_date' => $yesterday,
+            'archived_at' => now(),
+        ]);
+        $original = $archived->refresh()->getRawOriginal();
+        $active = Invoice::factory()->sent()->create(['due_date' => $yesterday]);
+        $today = Invoice::factory()->sent()->create(['due_date' => now()->toDateString()]);
+
+        $this->artisan('invoices:mark-overdue')
+            ->assertSuccessful()
+            ->expectsOutputToContain('1 invoice(s) marked as overdue');
+
+        $this->assertSame(InvoiceStatus::Overdue, $active->refresh()->status);
+        $this->assertSame(InvoiceStatus::Sent, $today->refresh()->status);
+        $this->assertSame($original, $archived->refresh()->getRawOriginal());
+
+        $this->artisan('invoices:mark-overdue')
+            ->assertSuccessful()
+            ->expectsOutputToContain('0 invoice(s) marked as overdue');
+
+        $this->assertSame($original, $archived->refresh()->getRawOriginal());
+    }
+
     public function test_handles_no_invoices(): void
     {
         $this->artisan('invoices:mark-overdue')
