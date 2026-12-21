@@ -107,6 +107,32 @@ def legacy_image(arch, version):
     return "gaeld-native-legacy:" + version + "-" + arch
 
 
+# nginx is built on Alpine 3.24, Redis on Alpine 3.22. Revisions are branch-specific.
+REDIS_SECURITY_PACKAGES = {
+    "libssl3": "3.5.10-r0",
+    "libcrypto3": "3.5.10-r0",
+    "busybox": "1.37.0-r24",
+    "busybox-binsh": "1.37.0-r24",
+    "ssl_client": "1.37.0-r24",
+    "zlib": "1.4-r0",
+}
+
+
+def verify_alpine_packages(image, arch, role):
+    runner = ["docker", "run", "--rm", "--network", "none", "--platform", "linux/" + arch]
+    if role == "redis":
+        branch = "3.22"
+        constraints = [name + "=" + version for name, version in REDIS_SECURITY_PACKAGES.items()]
+    elif role == "web":
+        branch = "3.24"
+        constraints = [name + ">=1.37.0-r35" for name in ("busybox", "busybox-binsh", "ssl_client")]
+    else:
+        raise ValueError("Unknown Alpine image")
+    release = output(*runner, "--entrypoint", "cat", image, "/etc/alpine-release")
+    require(release.startswith(branch + "."), "Unexpected Alpine release in " + role)
+    run(*runner, "--entrypoint", "apk", image, "info", "--installed", *constraints)
+
+
 def verify_postgres_image(image, arch):
     runner = ("docker", "run", "--rm", "--network", "none", "--platform", "linux/" + arch)
     checksums = output(*runner, "--entrypoint", "sha256sum", image, *POSTGRES_BINARIES)
@@ -163,15 +189,14 @@ def run_case(directory, destination, row):
     require(output("git", "rev-parse", "HEAD") == data["commit"], "Candidate checkout differs from the build.")
     qualified = pull_images(data["candidate_images"], arch, data["version"])
     web = data["candidate_images"]["web"]
+    verify_alpine_packages(web, arch, "web")
     run("docker", "run", "--rm", "--network", "none", "--platform", "linux/" + arch,
         "--entrypoint", "sh", web, "-ec", "nginx -v 2>&1 | grep -Fx 'nginx version: nginx/1.30.9'")
     redis = data["candidate_images"]["redis"]
     if redis.startswith("ghcr.io/scanix/gaeld-redis@"):
+        verify_alpine_packages(redis, arch, "redis")
         run("docker", "run", "--rm", "--network", "none", "--platform", "linux/" + arch,
-            "--entrypoint", "sh", redis, "-ec",
-            "apk info -e 'libssl3=3.5.10-r0' 'libcrypto3=3.5.10-r0' 'busybox=1.37.0-r21' "
-            "'busybox-binsh=1.37.0-r21' 'ssl_client=1.37.0-r21' 'zlib=1.4-r0'; "
-            "redis-server --version | grep -F 'v=7.4.12 '")
+            "--entrypoint", "sh", redis, "-ec", "redis-server --version | grep -F 'v=7.4.12 '")
 
     image_args = [part for role, image in data["candidate_images"].items() for part in ("--" + role + "-image", image)]
     common = ["--version", data["version"], "--platform", "linux/" + arch, *image_args]
