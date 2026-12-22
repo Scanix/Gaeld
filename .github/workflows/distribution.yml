@@ -146,7 +146,7 @@ jobs:
       - name: Build PostgreSQL with the Debian security updates on both platforms
         if: needs.metadata.outputs.managed_postgres == 'true'
         id: postgres
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: docker/production
           file: docker/production/postgres.Dockerfile
@@ -157,7 +157,7 @@ jobs:
           sbom: generator=mirror.gcr.io/docker/buildkit-syft-scanner@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430
       - name: Sign PostgreSQL provenance with the release workflow identity
         if: needs.metadata.outputs.managed_postgres == 'true'
-        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ghcr.io/scanix/gaeld-postgres
           subject-digest: ${{ steps.postgres.outputs.digest }}
