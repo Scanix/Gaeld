@@ -1,13 +1,6 @@
-<script>
-const MASKS = {
-  iban: { mask: '@@## #### #### #### #### #', eager: true },
-  phone: { mask: '+## ## ### ## ##' },
-  postal: { mask: '##########' },
-}
-</script>
-
 <script setup>
 import { vMaska } from 'maska/vue'
+import { MASKS } from '@/lib/inputMasks'
 import { cn } from '@/lib/utils'
 
 const props = defineProps({
@@ -16,7 +9,7 @@ const props = defineProps({
   id: String,
   mask: {
     type: String,
-    validator: (v) => ['iban', 'phone', 'postal'].includes(v),
+    validator: (v) => Object.hasOwn(MASKS, v),
   },
   error: String,
   required: Boolean,
