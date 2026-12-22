@@ -2,6 +2,7 @@
 
 namespace Tests\Unit\Services;
 
+use App\Domains\Accounting\Enums\AccountType;
 use App\Domains\Accounting\Models\Account;
 use App\Domains\Accounting\Models\JournalEntry;
 use App\Domains\Accounting\Models\TransactionLine;
@@ -54,33 +55,29 @@ class DashboardServiceTest extends TestCase
         ]);
         $bankAccount->id = 10;
 
-        $invoiceService->shouldReceive('yearlyRevenue')->with($this->orgId, 2026)->andReturn('1500.00');
-        $expenseService->shouldReceive('yearlyTotal')->with($this->orgId, 2026)->andReturn('450.00');
         $invoiceService->shouldReceive('unpaidSummary')->once()->with($this->orgId)->andReturn(new SummaryResult(2, '700.00'));
         $expenseService->shouldReceive('pendingSummary')->once()->with($this->orgId)->andReturn(new SummaryResult(1, '120.00'));
-        $ledgerService->shouldReceive('latestPostedEntryDate')->once()->with($this->orgId)->andReturn('2026-03-04');
+        $ledgerService->shouldReceive('latestProfitAndLossDate')->once()->with($this->orgId, '2026-12-31')->andReturn('2026-03-04');
+        $ledgerService->shouldReceive('profitAndLossMovements')->once()
+            ->with($this->orgId, '2025-01-01', '2026-12-31')
+            ->andReturn(collect([
+                (object) ['date' => '2025-06-01', 'type' => 'revenue', 'reference' => 'SALE-1', 'description' => null, 'debit' => '0', 'credit' => '1200.00'],
+                (object) ['date' => '2025-06-02', 'type' => 'expense', 'reference' => 'EXP-1', 'description' => null, 'debit' => '400.00', 'credit' => '0'],
+                (object) ['date' => '2026-01-10', 'type' => 'revenue', 'reference' => 'SALE-2', 'description' => 'Consulting', 'debit' => '0', 'credit' => '1000.00'],
+                (object) ['date' => '2026-01-12', 'type' => 'expense', 'reference' => 'EXP-2', 'description' => 'Hosting', 'debit' => '330.00', 'credit' => '0'],
+                (object) ['date' => '2026-03-02', 'type' => 'revenue', 'reference' => 'SALE-3', 'description' => 'Services', 'debit' => '0', 'credit' => '500.00'],
+                (object) ['date' => '2026-03-04', 'type' => 'expense', 'reference' => 'EXP-3', 'description' => 'Software', 'debit' => '120.00', 'credit' => '0'],
+            ]));
         $ledgerService->shouldReceive('resolveAccount')->once()->with($this->orgId, '1020')->andReturn($bankAccount);
         $ledgerService->shouldReceive('accountBalance')->once()->with(10)->andReturn('800.00');
         $ledgerService->shouldReceive('recentEntries')->once()->with($this->orgId)->andReturn(collect([
-            $this->makeEntry('je-1', '2026-03-02', 'Invoice payment', 'PAY-1', '3000', '500.00'),
-            $this->makeEntry('je-2', '2026-03-04', 'Software expense', 'EXP-1', '6530', '120.00'),
+            $this->makeEntry('je-1', '2026-03-02', 'Services', 'SALE-3', AccountType::Revenue, '500.00'),
+            $this->makeEntry('je-2', '2026-03-04', 'Software', 'EXP-3', AccountType::Expense, '120.00'),
         ]));
 
-        $invoiceService->shouldReceive('paidInYear')->once()->with($this->orgId, 2026)->andReturn(collect([
-            (object) ['number' => 'INV-1', 'total' => '100.00', 'issue_date' => '2026-01-10'],
-            (object) ['number' => 'INV-2', 'total' => '200.00', 'issue_date' => '2026-03-08'],
-        ]));
-        $expenseService->shouldReceive('inYear')->once()->with($this->orgId, 2026)->andReturn(collect([
-            (object) ['description' => 'Hosting', 'amount' => '50.00', 'date' => '2026-01-12'],
-            (object) ['description' => 'Tools', 'amount' => '70.00', 'date' => '2026-03-09'],
-        ]));
         $invoiceService->shouldReceive('sentOrOverdueDueInYear')->once()->with($this->orgId, 2026)->andReturn(collect([
             (object) ['number' => 'INV-3', 'total' => '300.00', 'due_date' => '2026-03-25'],
         ]));
-
-        // Year-over-year comparison
-        $invoiceService->shouldReceive('yearlyRevenue')->with($this->orgId, 2025)->andReturn('1200.00');
-        $expenseService->shouldReceive('yearlyTotal')->with($this->orgId, 2025)->andReturn('400.00');
 
         $vatReportService = Mockery::mock(VatReportService::class);
         $vatReportService->shouldReceive('generate')->once()->andReturn([
@@ -107,13 +104,20 @@ class DashboardServiceTest extends TestCase
         $this->assertSame('450.00', $metrics['expenses']);
         $this->assertSame('800.00', $metrics['cashBalance']);
         $this->assertSame('1050.00', $metrics['balance']);
+        $this->assertTrue($metrics['hasPreviousYearData']);
+        $this->assertSame('800.00', $metrics['previousBalance']);
+        $this->assertSame(1, $metrics['pendingExpenses']['count']);
+        $this->assertSame('120.00', $metrics['pendingExpenses']['total']);
         $this->assertSame(2, $metrics['unpaidInvoices']['count']);
         $this->assertSame('700.00', $metrics['unpaidInvoices']['total']);
         $this->assertSame('income', $metrics['recentTransactions']->first()['type']);
+        $this->assertSame('500.00', $metrics['recentTransactions']->first()['amount']);
+        $this->assertSame('2026-03-02', $metrics['recentTransactions']->first()['date']);
         $this->assertSame('expense', $metrics['recentTransactions']->last()['type']);
         $this->assertCount(12, $metrics['monthlyBreakdown']['monthIndices']);
-        $this->assertSame('100', (string) $metrics['monthlyBreakdown']['revenue'][0]);
-        $this->assertSame('300', (string) $metrics['monthlyBreakdown']['forecast'][2]);
+        $this->assertSame('1000.00', $metrics['monthlyBreakdown']['revenue'][0]);
+        $this->assertSame('120.00', $metrics['monthlyBreakdown']['expenses'][2]);
+        $this->assertSame('300.00', $metrics['monthlyBreakdown']['forecast'][2]);
         $this->assertSame(2026, $metrics['displayYear']);
     }
 
@@ -125,15 +129,13 @@ class DashboardServiceTest extends TestCase
         $invoiceService = Mockery::mock(InvoiceReportingQuery::class);
         $expenseService = Mockery::mock(ExpenseService::class);
 
-        $invoiceService->shouldReceive('yearlyRevenue')->andReturn('0.00');
-        $expenseService->shouldReceive('yearlyTotal')->andReturn('0.00');
         $invoiceService->shouldReceive('unpaidSummary')->once()->andReturn(new SummaryResult(0, '0.00'));
         $expenseService->shouldReceive('pendingSummary')->once()->andReturn(new SummaryResult(0, '0.00'));
-        $ledgerService->shouldReceive('latestPostedEntryDate')->once()->with($this->orgId)->andReturn(null);
+        $ledgerService->shouldReceive('latestProfitAndLossDate')->once()->with($this->orgId, '2026-12-31')->andReturn(null);
+        $ledgerService->shouldReceive('profitAndLossMovements')->once()
+            ->with($this->orgId, '2025-01-01', '2026-12-31')->andReturn(collect());
         $ledgerService->shouldReceive('resolveAccount')->once()->andThrow(new ModelNotFoundException);
         $ledgerService->shouldReceive('recentEntries')->once()->andReturn(collect());
-        $invoiceService->shouldReceive('paidInYear')->once()->andReturn(collect());
-        $expenseService->shouldReceive('inYear')->once()->andReturn(collect());
         $invoiceService->shouldReceive('sentOrOverdueDueInYear')->once()->andReturn(collect());
 
         $vatReportService = Mockery::mock(VatReportService::class);
@@ -161,15 +163,13 @@ class DashboardServiceTest extends TestCase
         $this->assertTrue($metrics['recentTransactions']->isEmpty());
     }
 
-    private function makeEntry(string $id, string $date, string $description, string $reference, string $accountCode, string $amount): JournalEntry
+    private function makeEntry(string $id, string $date, string $description, string $reference, AccountType $type, string $amount): JournalEntry
     {
-        $account = new Account(['code' => $accountCode]);
-
-        $line = new TransactionLine([
-            'debit' => $amount,
-            'credit' => '0.00',
-        ]);
-        $line->setRelation('account', $account);
+        $income = $type === AccountType::Revenue;
+        $line = new TransactionLine(['debit' => $income ? '0.00' : $amount, 'credit' => $income ? $amount : '0.00']);
+        $line->setRelation('account', new Account(['code' => $income ? '3000' : '6530', 'type' => $type]));
+        $bank = new TransactionLine(['debit' => $income ? $amount : '0.00', 'credit' => $income ? '0.00' : $amount]);
+        $bank->setRelation('account', new Account(['code' => '1020', 'type' => AccountType::Asset]));
 
         $entry = new JournalEntry([
             'id' => $id,
@@ -178,7 +178,7 @@ class DashboardServiceTest extends TestCase
             'reference' => $reference,
         ]);
         $entry->exists = true;
-        $entry->setRelation('lines', new Collection([$line]));
+        $entry->setRelation('lines', new Collection([$line, $bank]));
 
         return $entry;
     }

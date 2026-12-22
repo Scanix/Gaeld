@@ -6,6 +6,7 @@ use App\Console\Commands\BackfillOrganizationDocumentStorageCommand;
 use App\Domains\Accounting\Jobs\ExportChartOfAccountsJob;
 use App\Domains\Accounting\Listeners\JournalEventSubscriber;
 use App\Domains\Accounting\Models\Account;
+use App\Domains\Accounting\Models\Budget;
 use App\Domains\Accounting\Models\ConsolidationGroup;
 use App\Domains\Accounting\Models\CostCenter;
 use App\Domains\Accounting\Models\ExchangeRate;
@@ -218,13 +219,15 @@ class AppServiceProvider extends ServiceProvider
         };
 
         $referenceFlush = $flushTags('reference');
-        $accountFlush = $flushTags('reference', 'ledger');
+        $accountFlush = $flushTags('reference', 'ledger', 'reports', 'dashboard');
+        $budgetFlush = $flushTags('reports', 'dashboard');
         $contactsFlush = $flushTags('contacts');
         $dashboardFlush = $flushTags('dashboard');
 
         foreach (['created', 'updated', 'deleted'] as $event) {
             VatRate::$event($referenceFlush);
             Account::$event($accountFlush);
+            Budget::$event($budgetFlush);
             ExpenseCategory::$event($referenceFlush);
             Contact::$event($contactsFlush);
             Invoice::$event($dashboardFlush);
