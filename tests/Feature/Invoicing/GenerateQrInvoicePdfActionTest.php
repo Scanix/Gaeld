@@ -227,14 +227,16 @@ class GenerateQrInvoicePdfActionTest extends TestCase
         $this->assertStringStartsWith('%PDF-', $pdf);
     }
 
-    public function test_payment_page_draws_the_original_cross_at_seven_millimetres_in_the_qr_centre(): void
+    #[TestWith(['de', 'Zahlteil'])]
+    #[TestWith(['fr', 'Section paiement'])]
+    public function test_payment_page_draws_the_original_cross_at_seven_millimetres_in_the_qr_centre(string $locale, string $title): void
     {
         $pdf = $this->fromPublicDirectory(
-            fn (): string => app(GenerateQrInvoicePdfAction::class)->execute($this->makeInvoice('INV-QR-CROSS'), $this->org, 'de'),
+            fn (): string => app(GenerateQrInvoicePdfAction::class)->execute($this->makeInvoice('INV-QR-CROSS'), $this->org, $locale),
         );
         [, $objects] = (new Parser)->parse($pdf);
         $paymentPage = collect($objects)->collapse()->where(0, 'stream')->pluck('3.0')
-            ->first(fn (string $stream): bool => str_contains($stream, '(Zahlteil) Tj'));
+            ->first(fn (string $stream): bool => str_contains($stream, "({$title}) Tj"));
         $this->assertIsString($paymentPage);
 
         // With a complete debtor address, the emblem is the only raster on the payment page.

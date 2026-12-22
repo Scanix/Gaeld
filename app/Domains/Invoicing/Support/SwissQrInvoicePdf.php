@@ -18,6 +18,9 @@ final class SwissQrInvoicePdf extends TCPDF
     public function drawPaymentPart(QrBill $bill, string $language): void
     {
         $output = new TcPdfOutput($bill, $language, $this);
+        // Use the same Image() callback even when SwissQrBill defaults to ImageSVG().
+        // The callback replaces the bitmap with the vector code and the fixed-size cross.
+        $output->setQrCodeImageFormat(QrCode::FILE_FORMAT_PNG);
         $this->paymentCode = $bill->getQrCode(QrCode::FILE_FORMAT_SVG);
 
         try {
@@ -35,8 +38,7 @@ final class SwissQrInvoicePdf extends TCPDF
         }
     }
 
-    // SwissQrBill 5.5 defaults to a bitmap on TCPDF 7. Keep the payment symbol
-    // vector-based and place the original 7 mm emblem separately (SIX §6.4).
+    // Draw the original 7 mm emblem separately (SIX §6.4).
     public function Image(mixed $_file, mixed $_x = null, mixed $_y = null, mixed $_w = 0, mixed $_h = 0, mixed ...$options): mixed
     {
         if ($this->paymentCode === null || (float) $_w !== 46.0 || (float) $_h !== 46.0 || ! is_string($_file) || ! str_starts_with($_file, "@\x89PNG\r\n\x1a\n")) {
