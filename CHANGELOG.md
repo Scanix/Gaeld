@@ -20,8 +20,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Managed recovery
 
-- Release qualification covers managed Community and Enterprise upgrades from v3.12.0, v3.12.1, v3.12.2, v3.12.3 and v3.12.4.
+- Release qualification requires managed Community and Enterprise upgrades from every version from v3.12.0 through v3.12.5.
 - When installations have different recovery keys, the manager checks the destination key before stopping writers and uses it to verify the safety backup. Keep both the source and destination keys available. After an interrupted safety backup, retry with the updated manager.
+
+## [3.12.5]
+
+- Updated league/commonmark to 2.11.1 to address [GHSA-3jp3-hwvj-8g9p](https://github.com/thephpleague/commonmark/security/advisories/GHSA-3jp3-hwvj-8g9p).
+- Added managed upgrades from v3.12.4 while retaining all previous v3.12.4 upgrade paths. Enterprise installations continue to use EE 2.10.5.
 
 ## [3.12.4]
 
