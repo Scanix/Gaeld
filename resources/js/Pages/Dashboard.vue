@@ -16,6 +16,7 @@ import { TrendingUp, TrendingDown, ArrowRightLeft, Wallet, X, AlertTriangle, Rec
 import HelpText from '@/Components/HelpText.vue'
 import QuickReceiptButton from '@/Components/QuickReceiptButton.vue'
 import { normalizeDashboardContract } from '@/lib/inertiaContracts'
+import { asNumber, budgetProgress, hasMonthlyActivity, monthlyResult, recentEntriesForMonth, tooltipDetails } from '@/lib/dashboardMetrics'
 import { Bar } from 'vue-chartjs'
 import {
   Chart as ChartJS,
@@ -63,13 +64,9 @@ const showOnboardingBanner = computed(
   () => !usePage().props.auth?.user?.onboarding_completed_at
 )
 
-function asNumber(value) {
-  const parsed = Number(value)
-  return Number.isFinite(parsed) ? parsed : 0
+function yearlyLabel(key) {
+  return `${t(key)} · ${contract.value.displayYear}`
 }
-
-const profit = computed(() => asNumber(contract.value.revenue) - asNumber(contract.value.expenses))
-const previousProfit = computed(() => asNumber(contract.value.previousRevenue) - asNumber(contract.value.previousExpenses))
 
 function yoyChange(current, previous) {
   // Only compare against the previous year when the org actually had
@@ -90,9 +87,9 @@ function safePercent(val) {
 
 const summaryCards = computed(() => [
   { title: t('cash_balance'), value: formatCurrency(contract.value.cashBalance), icon: Wallet, color: asNumber(contract.value.cashBalance) >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400', trend: null },
-  { title: t('revenue'), value: formatCurrency(contract.value.revenue), icon: TrendingUp, color: 'text-green-600 dark:text-green-400', trend: yoyChange(contract.value.revenue, contract.value.previousRevenue) },
-  { title: t('expenses'), value: formatCurrency(contract.value.expenses), icon: TrendingDown, color: 'text-red-600 dark:text-red-400', trend: yoyChange(contract.value.expenses, contract.value.previousExpenses) },
-  { title: t('profit'), value: formatCurrency(profit.value), icon: ArrowRightLeft, color: profit.value >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400', trend: yoyChange(profit.value, previousProfit.value) },
+  { title: yearlyLabel('dashboard_revenue'), value: formatCurrency(contract.value.revenue), icon: TrendingUp, color: 'text-green-600 dark:text-green-400', trend: yoyChange(contract.value.revenue, contract.value.previousRevenue) },
+  { title: yearlyLabel('dashboard_expenses'), value: formatCurrency(contract.value.expenses), icon: TrendingDown, color: 'text-red-600 dark:text-red-400', trend: yoyChange(contract.value.expenses, contract.value.previousExpenses) },
+  { title: yearlyLabel('net_result'), value: formatCurrency(contract.value.balance), icon: ArrowRightLeft, color: asNumber(contract.value.balance) >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400', trend: yoyChange(contract.value.balance, contract.value.previousBalance) },
 ])
 
 // ── Chart ──────────────────────────────────────────────────────────────
@@ -113,19 +110,22 @@ const chartData = computed(() => ({
   labels: chartLabels.value,
   datasets: [
     {
-      label: t('revenue'),
+      label: t('dashboard_revenue'),
+      details: contract.value.monthlyBreakdown.revenueItems,
       data: contract.value.monthlyBreakdown.revenue?.length ? contract.value.monthlyBreakdown.revenue : Array(12).fill(0),
       backgroundColor: 'hsl(142 71% 45% / 0.8)',
       borderRadius: 4,
     },
     {
-      label: t('expenses'),
+      label: t('dashboard_expenses'),
+      details: contract.value.monthlyBreakdown.expenseItems,
       data: contract.value.monthlyBreakdown.expenses?.length ? contract.value.monthlyBreakdown.expenses : Array(12).fill(0),
       backgroundColor: 'hsl(0 84% 60% / 0.8)',
       borderRadius: 4,
     },
     {
       label: t('forecast'),
+      details: contract.value.monthlyBreakdown.forecastItems,
       data: contract.value.monthlyBreakdown.forecast?.length ? contract.value.monthlyBreakdown.forecast : Array(12).fill(0),
       backgroundColor: 'hsl(45 93% 58% / 0.3)',
       borderColor: 'hsl(45 93% 47% / 1)',
@@ -138,7 +138,7 @@ const chartData = computed(() => ({
 const selectedMonth = ref(null)
 
 function onChartClick(_event, elements) {
-  if (!elements.length) return
+  if (!elements.length || !contract.value.recentTransactions.length) return
   const index = elements[0].index
   const monthIndex = contract.value.monthlyBreakdown.monthIndices?.[index] ?? (index + 1)
   selectedMonth.value = selectedMonth.value === monthIndex ? null : monthIndex
@@ -148,13 +148,9 @@ function clearMonthFilter() {
   selectedMonth.value = null
 }
 
-const filteredTransactions = computed(() => {
-  if (!selectedMonth.value) return contract.value.recentTransactions
-  return contract.value.recentTransactions.filter((transaction) => {
-    const d = new Date(transaction.date)
-    return d.getFullYear() === contract.value.displayYear && d.getMonth() === selectedMonth.value - 1
-  })
-})
+const filteredTransactions = computed(() =>
+  recentEntriesForMonth(contract.value.recentTransactions, contract.value.displayYear, selectedMonth.value)
+)
 
 const transactionsTitle = computed(() => {
   if (selectedMonth.value) {
@@ -183,41 +179,12 @@ const chartOptions = computed(() => {
             if (!items.length) return ''
             return `${items[0].label} ${contract.value.displayYear}`
           },
-          label: (item) => ` ${item.dataset.label}: ${formatCurrency(item.raw)}`,
-          afterBody: (items) => {
+          label: (item) => ` ${item.dataset.label}  ${formatCurrency(item.raw)}`,
+          afterLabel: (item) => tooltipDetails(item.dataset.details?.[item.dataIndex]),
+          footer: (items) => {
             if (!items.length) return ''
-            const index = items[0].dataIndex
-            const rev = contract.value.monthlyBreakdown.revenue?.[index] ?? 0
-            const exp = contract.value.monthlyBreakdown.expenses?.[index] ?? 0
-            const fc = contract.value.monthlyBreakdown.forecast?.[index] ?? 0
-            const net = rev - exp
-            const lines = []
-
-            const revItems = contract.value.monthlyBreakdown.revenueItems?.[index] ?? []
-            const expItems = contract.value.monthlyBreakdown.expenseItems?.[index] ?? []
-            const fcItems = contract.value.monthlyBreakdown.forecastItems?.[index] ?? []
-
-            if (revItems.length) {
-              lines.push('', `── ${t('revenue')} ──`)
-              revItems.forEach((i) => lines.push(`  ${i}`))
-            }
-            if (expItems.length) {
-              lines.push('', `── ${t('expenses')} ──`)
-              expItems.forEach((i) => lines.push(`  ${i}`))
-            }
-            if (fcItems.length) {
-              lines.push('', `── ${t('forecast')} ──`)
-              fcItems.forEach((i) => lines.push(`  ${i}`))
-            }
-
-            lines.push('')
-            const sign = net >= 0 ? t('profit') : t('loss')
-            lines.push(`${sign}: ${formatCurrency(Math.abs(net))}`)
-            if (fc > 0) {
-              lines.push(`${t('with_forecast')}: ${formatCurrency(Math.abs(net + fc))}`)
-            }
-
-            return lines
+            const result = monthlyResult(contract.value.monthlyBreakdown, items[0].dataIndex)
+            return `${t('net_result')}  ${formatCurrency(result)}`
           },
         },
       },
@@ -239,13 +206,10 @@ const chartOptions = computed(() => {
   }
 })
 
-const hasChartData = computed(() => {
-  const bd = contract.value.monthlyBreakdown
-  return (bd.revenue ?? []).some(v => v > 0) || (bd.expenses ?? []).some(v => v > 0)
-})
+const hasChartData = computed(() => hasMonthlyActivity(contract.value.monthlyBreakdown))
 
 const transactionColumns = computed(() => [
-  { key: 'date', label: t('date'), format: (v) => formatDate(v) },
+  { key: 'date', label: t('date'), format: (v) => formatDate(/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T00:00:00` : v) },
   { key: 'description', label: t('description') },
   { key: 'reference', label: t('reference') },
   { key: 'amount', label: t('amount'), class: 'text-right' },
@@ -272,7 +236,7 @@ const transactionColumns = computed(() => [
 
     <!-- Empty state: no activity yet — guide the user to their first action -->
     <div
-      v-if="isEmptyState"
+      v-if="isEmptyState && !hasChartData"
       class="mb-6 rounded-lg border-2 border-dashed border-[hsl(var(--border))] p-8 text-center"
     >
       <h3 class="text-lg font-semibold">{{ t('dashboard_empty_state_title') }}</h3>
@@ -418,7 +382,7 @@ const transactionColumns = computed(() => [
       <CardHeader>
         <div class="flex items-center gap-2">
           <Target class="h-4 w-4 text-gray-500 dark:text-gray-400" />
-          <CardTitle>{{ t('budget_vs_actual') }}</CardTitle>
+          <CardTitle>{{ yearlyLabel('budget_vs_actual') }}</CardTitle>
         </div>
         <CardDescription>{{ t('budget_ytd_description', { months: budgetSummary.monthsElapsed }) }}</CardDescription>
       </CardHeader>
@@ -427,14 +391,14 @@ const transactionColumns = computed(() => [
           <!-- Revenue progress -->
           <div>
             <div class="mb-1 flex items-center justify-between text-sm">
-              <span class="font-medium text-gray-700 dark:text-gray-300">{{ t('revenue') }}</span>
+              <span class="font-medium text-gray-700 dark:text-gray-300">{{ t('dashboard_revenue') }}</span>
               <span class="text-gray-500 dark:text-gray-400">{{ formatCurrency(budgetSummary.actualRevenue) }} / {{ formatCurrency(budgetSummary.proRatedRevenue) }}</span>
             </div>
             <div class="h-2.5 w-full rounded-full bg-gray-200 dark:bg-gray-700">
               <div
                 class="h-2.5 rounded-full transition-all"
                 :class="safePercent(budgetSummary.revenueVariance) >= 0 ? 'bg-green-500' : 'bg-amber-500'"
-                :style="{ width: Math.min(100, safePercent(budgetSummary.proRatedRevenue) > 0 ? (safePercent(budgetSummary.actualRevenue) / safePercent(budgetSummary.proRatedRevenue) * 100) : 0) + '%' }"
+                :style="{ width: budgetProgress(budgetSummary.actualRevenue, budgetSummary.proRatedRevenue) + '%' }"
               />
             </div>
             <p class="mt-0.5 text-xs" :class="safePercent(budgetSummary.revenueVariance) >= 0 ? 'text-green-600 dark:text-green-400' : 'text-amber-600 dark:text-amber-400'">
@@ -444,14 +408,14 @@ const transactionColumns = computed(() => [
           <!-- Expenses progress -->
           <div>
             <div class="mb-1 flex items-center justify-between text-sm">
-              <span class="font-medium text-gray-700 dark:text-gray-300">{{ t('expenses') }}</span>
+              <span class="font-medium text-gray-700 dark:text-gray-300">{{ t('dashboard_expenses') }}</span>
               <span class="text-gray-500 dark:text-gray-400">{{ formatCurrency(budgetSummary.actualExpenses) }} / {{ formatCurrency(budgetSummary.proRatedExpenses) }}</span>
             </div>
             <div class="h-2.5 w-full rounded-full bg-gray-200 dark:bg-gray-700">
               <div
                 class="h-2.5 rounded-full transition-all"
                 :class="safePercent(budgetSummary.expenseVariance) <= 0 ? 'bg-green-500' : 'bg-red-500'"
-                :style="{ width: Math.min(100, safePercent(budgetSummary.proRatedExpenses) > 0 ? (safePercent(budgetSummary.actualExpenses) / safePercent(budgetSummary.proRatedExpenses) * 100) : 0) + '%' }"
+                :style="{ width: budgetProgress(budgetSummary.actualExpenses, budgetSummary.proRatedExpenses) + '%' }"
               />
             </div>
             <p class="mt-0.5 text-xs" :class="safePercent(budgetSummary.expenseVariance) <= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'">
@@ -465,12 +429,15 @@ const transactionColumns = computed(() => [
     <!-- Chart -->
     <Card class="mt-6">
       <CardHeader>
-        <CardTitle>{{ t('revenue_vs_expenses') }}</CardTitle>
-        <CardDescription>{{ t('monthly_comparison') }} {{ contract.displayYear }} — {{ t('click_bar_filter') }}</CardDescription>
+        <CardTitle>{{ yearlyLabel('revenue_vs_expenses') }}</CardTitle>
+        <CardDescription>
+          {{ t('monthly_comparison') }}
+          <span v-if="hasChartData && contract.recentTransactions.length">{{ t('click_bar_filter') }}</span>
+        </CardDescription>
       </CardHeader>
       <CardContent>
         <div class="h-96">
-          <Bar v-if="hasChartData" :data="chartData" :options="chartOptions" />
+          <Bar v-if="hasChartData" :aria-label="yearlyLabel('revenue_vs_expenses')" :data="chartData" :options="chartOptions" />
           <div v-else class="flex h-full items-center justify-center">
             <p class="text-sm text-[hsl(var(--muted-foreground))]">{{ t('no_data') }}</p>
           </div>
@@ -484,7 +451,7 @@ const transactionColumns = computed(() => [
         <div class="flex items-center justify-between">
           <div>
             <CardTitle>{{ transactionsTitle }}</CardTitle>
-            <CardDescription>{{ selectedMonth ? t('showing_entries_for', { month: intlMonthName(selectedMonth - 1) }) : t('latest_journal_entries') }}</CardDescription>
+            <CardDescription>{{ selectedMonth ? t('showing_entries_for') : t('latest_journal_entries') }}</CardDescription>
           </div>
           <button
             v-if="selectedMonth"
@@ -500,14 +467,10 @@ const transactionColumns = computed(() => [
         <DataTable
           :columns="transactionColumns"
           :rows="filteredTransactions"
-          :empty-message="selectedMonth ? t('no_transactions_in_month', { month: intlMonthName(selectedMonth - 1) }) : t('no_transactions_yet')"
+          :empty-message="selectedMonth ? t('no_transactions_in_month') : t('no_transactions_yet')"
         >
           <template #cell-amount="{ row }">
-            <span :class="['font-medium', row.type === 'income' ? 'text-green-600 dark:text-green-400' : row.type === 'expense' ? 'text-red-600 dark:text-red-400' : 'text-gray-600 dark:text-gray-400']">
-              <template v-if="row.type === 'income'">+</template>
-              <template v-else-if="row.type === 'expense'">&minus;</template>
-              {{ formatCurrency(row.amount) }}
-            </span>
+            <span class="font-medium tabular-nums">{{ formatCurrency(row.amount) }}</span>
           </template>
         </DataTable>
       </CardContent>

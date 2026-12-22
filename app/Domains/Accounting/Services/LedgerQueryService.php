@@ -75,11 +75,51 @@ class LedgerQueryService
     public function recentEntries(string $organizationId, int $limit = 10): Collection
     {
         return JournalEntry::where('organization_id', $organizationId)
-            ->with('lines.account')
+            ->where('is_posted', true)
+            ->with(['lines.account' => fn ($query) => $query->where('organization_id', $organizationId)])
             ->orderByDesc('date')
             ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->limit($limit)
             ->get();
+    }
+
+    public function latestProfitAndLossDate(string $organizationId, string $throughDate): ?string
+    {
+        return $this->profitAndLossQuery($organizationId)
+            ->where('journal_entries.date', '<=', $throughDate)
+            ->max('journal_entries.date');
+    }
+
+    /**
+     * One row per entry and account type, so a split posting contributes once to
+     * each affected series. Keep the database decimals intact for Money arithmetic.
+     *
+     * @return iterable<int, \stdClass>
+     */
+    public function profitAndLossMovements(string $organizationId, string $fromDate, string $toDate): iterable
+    {
+        return $this->profitAndLossQuery($organizationId)
+            ->whereBetween('journal_entries.date', [$fromDate, $toDate])
+            ->select('journal_entries.date', 'journal_entries.reference', 'journal_entries.description', 'accounts.type')
+            ->selectRaw('SUM(transaction_lines.debit) AS debit, SUM(transaction_lines.credit) AS credit')
+            ->groupBy('journal_entries.id', 'journal_entries.date', 'journal_entries.reference', 'journal_entries.description', 'accounts.type')
+            ->orderBy('journal_entries.date')
+            ->orderBy('journal_entries.id')
+            ->toBase()
+            ->cursor();
+    }
+
+    /** @return Builder<JournalEntry> */
+    private function profitAndLossQuery(string $organizationId): Builder
+    {
+        return JournalEntry::where('journal_entries.organization_id', $organizationId)
+            ->where('journal_entries.is_posted', true)
+            ->join('transaction_lines', 'transaction_lines.journal_entry_id', '=', 'journal_entries.id')
+            ->join('accounts', 'accounts.id', '=', 'transaction_lines.account_id')
+            ->where('accounts.organization_id', $organizationId)
+            ->where('accounts.is_active', true)
+            ->whereIn('accounts.type', [AccountType::Revenue->value, AccountType::Expense->value]);
     }
 
     /**
