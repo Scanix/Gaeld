@@ -83,7 +83,7 @@ jobs:
         run: node --test 'scripts/qa/**/*.test.mjs'
 
       - name: Install pnpm
-        run: corepack enable && corepack prepare pnpm@11.20.0 --activate
+        run: corepack enable && corepack prepare pnpm@11.29.1 --activate
 
       - name: Install NPM dependencies
         run: pnpm install --frozen-lockfile
@@ -183,7 +183,7 @@ jobs:
           node-version: '24'
 
       - name: Install pnpm
-        run: corepack enable && corepack prepare pnpm@11.20.0 --activate
+        run: corepack enable && corepack prepare pnpm@11.29.1 --activate
 
       - name: Install NPM dependencies
         run: pnpm install --frozen-lockfile

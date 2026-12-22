@@ -2,7 +2,7 @@
     "name": "gaeld-app",
     "private": true,
     "type": "module",
-    "packageManager": "pnpm@11.20.0",
+    "packageManager": "pnpm@11.29.1",
     "scripts": {
         "dev": "vite",
         "build": "vite build",
@@ -26,7 +26,7 @@
         "chart.js": "^4.6.3",
         "class-variance-authority": "^0.7.1",
         "clsx": "^2.1.1",
-        "lucide-vue-next": "^1.0.0",
+        "lucide-vue-next": "npm:@lucide/vue@^1.94.0",
         "maska": "^3.3.0",
         "tailwind-merge": "^3.7.3",
         "vanilla-cookieconsent": "^3.3.1",
