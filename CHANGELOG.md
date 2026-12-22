@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.12.5]
+
+- Updated league/commonmark to 2.11.1 to address [GHSA-3jp3-hwvj-8g9p](https://github.com/thephpleague/commonmark/security/advisories/GHSA-3jp3-hwvj-8g9p).
+- Added managed upgrades from v3.12.4 while retaining all previous v3.12.4 upgrade paths. Enterprise installations continue to use EE 2.10.5.
+
 ## [3.12.4]
 
 - Strengthened permission checks when processing invoices and credit notes.

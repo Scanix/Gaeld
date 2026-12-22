@@ -71,7 +71,9 @@ class ReleaseManifestTest(unittest.TestCase):
                                 ('3.12.3-rc.1', ['3.11.0', '3.12.0', '3.12.1', '3.12.2']),
                                 ('3.12.3', ['3.11.0', '3.12.0', '3.12.1', '3.12.2']),
                                 ('3.12.4-rc.1', ['3.11.0', '3.12.0', '3.12.1', '3.12.2', '3.12.3']),
-                                ('3.12.4', ['3.11.0', '3.12.0', '3.12.1', '3.12.2', '3.12.3'])]:
+                                ('3.12.4', ['3.11.0', '3.12.0', '3.12.1', '3.12.2', '3.12.3']),
+                                ('3.12.5-rc.1', ['3.11.0', '3.12.0', '3.12.1', '3.12.2', '3.12.3', '3.12.4']),
+                                ('3.12.5', ['3.11.0', '3.12.0', '3.12.1', '3.12.2', '3.12.3', '3.12.4'])]:
             with self.subTest(target=target):
                 self.check_archive_patch(target, allowed)
 
@@ -84,16 +86,16 @@ class ReleaseManifestTest(unittest.TestCase):
             subprocess.run(['openssl', 'genpkey', '-algorithm', 'ED25519', '-out', key], check=True)
             subprocess.run(['openssl', 'pkey', '-in', key, '-pubout', '-out', public], check=True)
             images = {'app': 'candidate@sha256:' + 'd' * 64}
-            package = (EE_2_10_5 if target.startswith('3.12.4') else EE_2_10_2).copy()
+            package = (EE_2_10_5 if target.startswith(('3.12.4', '3.12.5')) else EE_2_10_2).copy()
             report = {'source_sha256': sha256(source), 'candidate_images': images,
                       'ee_packages': [package], 'archive_paths': {}}
             args = SimpleNamespace(version=target, commit='e' * 40, source=source,
                                    ee_receipt=root / 'receipt.json', ee_receipt_signature='sig',
                                    ee_receipt_key='key', baseline_manifest=[])
             revisions = {}
-            if target.startswith('3.12.4'):
+            if target.startswith(('3.12.4', '3.12.5')):
                 report['allowed_from'] = allowed
-            for version, prefix in zip(allowed, 'abcdf'[:len(allowed)], strict=True):
+            for version, prefix in zip(allowed, 'abcdef'[:len(allowed)], strict=True):
                 manifest = root / version
                 previous = {'version': version, 'commit': prefix * 40, 'edition': 'ce',
                             'source': {'sha256': prefix * 64}, 'images': {'app': 'published@sha256:' + prefix * 64}}
@@ -129,10 +131,11 @@ class ReleaseManifestTest(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, 'incomplete'):
                         verify()
                     rows[1]['checks']['rollback_login_and_data'] = True
-                if target.startswith('3.12.4'):
-                    report['allowed_from'] = allowed[:-1]
-                    with self.assertRaisesRegex(ValueError, 'five published'):
-                        verify()
+                if target.startswith(('3.12.4', '3.12.5')):
+                    for invalid in (allowed[:-1], allowed[::-1], allowed + allowed[-1:]):
+                        report['allowed_from'] = invalid
+                        with self.assertRaisesRegex(ValueError, 'all published predecessors'):
+                            verify()
                     report['allowed_from'] = allowed
                     report['ee_packages'] = [EE_2_10_2]
                     with self.assertRaisesRegex(ValueError, 'published EE'):
@@ -155,7 +158,7 @@ class ReleaseManifestTest(unittest.TestCase):
                         verify()
                     last.write_bytes(original)
                     verify()
-                if target.startswith(('3.12.2', '3.12.3', '3.12.4')):
+                if target.startswith(('3.12.2', '3.12.3', '3.12.4', '3.12.5')):
                     report['ee_packages'] = [dict(package, registry_zip_sha256='f' * 64)]
                     with self.assertRaisesRegex(ValueError, 'published EE'):
                         verify()

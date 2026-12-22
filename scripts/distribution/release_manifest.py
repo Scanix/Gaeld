@@ -19,6 +19,7 @@ ARCHIVE_PREDECESSORS = {
     '3.12.2': ['3.11.0', '3.12.0', '3.12.1'],
     '3.12.3': ['3.11.0', '3.12.0', '3.12.1', '3.12.2'],
     '3.12.4': ['3.11.0', '3.12.0', '3.12.1', '3.12.2', '3.12.3'],
+    '3.12.5': ['3.11.0', '3.12.0', '3.12.1', '3.12.2', '3.12.3', '3.12.4'],
 }
 
 # Public package identity recorded in the signed v3.12.1 EE acceptance.
@@ -30,7 +31,7 @@ EE_2_10_2 = {
     'tag_object': 'b2c788476ad5790ab7a608a7a12a4e919dbc3fb8',
 }
 
-# The 3.12.4 maintenance line uses the signed EE security update.
+# Maintenance releases starting with 3.12.4 use the signed EE security update.
 EE_2_10_5 = {
     'version': '2.10.5',
     'commit': 'e3f6a4ca2753ea9322f8f73d01b3c5210b936062',
@@ -80,11 +81,11 @@ def verify_archive_upgrade(args, allowed, images, ee):
         raise ValueError('Archive qualification must cover the exact source bytes and images.')
     if stage in ('3.12.2', '3.12.3') and (ee != ['2.10.2'] or receipt.get('ee_packages') != [EE_2_10_2]):
         raise ValueError(f'The v{stage} upgrade requires the published EE v2.10.2 package.')
-    if stage == '3.12.4':
+    if stage in ('3.12.4', '3.12.5'):
         if ee != ['2.10.5'] or receipt.get('ee_packages') != [EE_2_10_5]:
-            raise ValueError('The v3.12.4 upgrade requires the published EE v2.10.5 package.')
+            raise ValueError(f'The v{stage} upgrade requires the published EE v2.10.5 package.')
         if receipt.get('allowed_from') != baselines:
-            raise ValueError('The signed maintenance receipt must cover the five published predecessors in order.')
+            raise ValueError('The signed maintenance receipt must cover all published predecessors in order.')
     if len(baselines) > 1:
         paths = receipt.get('archive_paths')
         if not isinstance(paths, dict) or set(paths) != set(baselines):
