@@ -4,6 +4,7 @@ namespace App\Domains\Banking\Services;
 
 use App\Domains\Accounting\Constants\AccountCode;
 use App\Domains\Accounting\Models\JournalEntry;
+use App\Domains\Accounting\Services\VatSettlementReversals;
 use App\Domains\Banking\Enums\BankTransactionType;
 use App\Domains\Banking\Enums\MatchConfidence;
 use App\Domains\Banking\Exceptions\AlreadyReconciledException;
@@ -17,7 +18,9 @@ use App\Domains\Invoicing\Models\Invoice;
 use App\Support\Exceptions\FeatureDisabledException;
 use App\Support\FeatureFlag;
 use App\Support\Money;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -65,6 +68,20 @@ class ReconciliationService
 
     public function reconcileWithVatSettlement(BankTransaction $transaction, JournalEntry $settlement): BankTransaction
     {
+        return DB::transaction(function () use ($transaction, $settlement): BankTransaction {
+            $current = BankTransaction::query()->whereKey($transaction->id)
+                ->where('bank_account_id', $transaction->bank_account_id)
+                ->lockForUpdate()->firstOrFail();
+            $posting = JournalEntry::query()->whereKey($settlement->id)
+                ->where('organization_id', $settlement->organization_id)
+                ->lockForUpdate()->firstOrFail();
+
+            return $this->matchVatSettlement($current, $posting);
+        });
+    }
+
+    private function matchVatSettlement(BankTransaction $transaction, JournalEntry $settlement): BankTransaction
+    {
         $transaction->loadMissing('bankAccount');
         $settlement->loadMissing('lines.account');
 
@@ -73,7 +90,8 @@ class ReconciliationService
             throw new ReconciliationFailedException(__('app.vat_payment_does_not_match_balance'));
         }
 
-        if (! $settlement->is_posted || $settlement->type !== 'vat_settlement') {
+        if (! $settlement->is_posted || $settlement->type !== 'vat_settlement'
+            || VatSettlementReversals::inspect($settlement->organization_id, new EloquentCollection([$settlement]), lock: true)) {
             throw new ReconciliationFailedException(__('app.vat_settlement_not_available'));
         }
 

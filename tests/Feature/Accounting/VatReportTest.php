@@ -3,21 +3,27 @@
 namespace Tests\Feature\Accounting;
 
 use App\Domains\Accounting\Actions\PostVatSettlementAction;
+use App\Domains\Accounting\Actions\YearEndClosingAction;
 use App\Domains\Accounting\DTOs\JournalEntryData;
 use App\Domains\Accounting\DTOs\JournalLineData;
 use App\Domains\Accounting\Enums\AccountType;
 use App\Domains\Accounting\Enums\VatEntryType;
+use App\Domains\Accounting\Events\JournalEntryReversed;
 use App\Domains\Accounting\Exceptions\VatPeriodLockedException;
 use App\Domains\Accounting\Models\Account;
+use App\Domains\Accounting\Models\FiscalYear;
 use App\Domains\Accounting\Models\JournalEntry;
 use App\Domains\Accounting\Models\VatEntry;
 use App\Domains\Accounting\Models\VatRate;
 use App\Domains\Accounting\Services\LedgerService;
+use App\Domains\Accounting\Services\VatPeriodLockService;
 use App\Domains\Accounting\Services\VatReportService;
 use App\Domains\Organizations\Enums\Role;
+use App\Domains\Organizations\Models\Organization;
 use App\Domains\Users\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Event;
 use Tests\TestCase;
 use Tests\Traits\WithAuthenticatedOrganization;
 
@@ -380,6 +386,29 @@ class VatReportTest extends TestCase
         $response->assertInertia(fn ($page) => $page->where('report.is_settled', true));
     }
 
+    public function test_same_second_reposts_stay_settled_until_their_own_reversal_is_posted(): void
+    {
+        $this->createVatEntry($this->createPostedJournalEntry(), VatEntryType::Output, 1000.00, 81.00);
+        $post = app(PostVatSettlementAction::class);
+        $ledger = app(LedgerService::class);
+        $this->actingAs($this->user)->withSession(['current_organization_id' => $this->organization->id]);
+        $report = fn () => $this->get('/reports/vat?from_date=2026-01-01&to_date=2026-03-31');
+
+        $first = $post->execute($this->organization->id, '2026-01-01', '2026-03-31');
+        $ledger->postDraft($ledger->reverseEntry($first, 'Correction'));
+        $second = $post->execute($this->organization->id, '2026-01-01', '2026-03-31');
+        $this->assertTrue($first->created_at->equalTo($second->created_at));
+
+        $draft = $ledger->reverseEntry($second, 'Second correction');
+        $report()->assertInertia(fn ($page) => $page->where('report.is_settled', true));
+        $ledger->postDraft($draft);
+        $report()->assertInertia(fn ($page) => $page->where('report.is_settled', false));
+
+        $third = $post->execute($this->organization->id, '2026-01-01', '2026-03-31');
+        $this->assertSame('VAT-SETTLEMENT-2026-01-01-2026-03-31-v3', $third->reference);
+        $report()->assertInertia(fn ($page) => $page->where('report.is_settled', true));
+    }
+
     public function test_settled_vat_period_blocks_new_vat_entries_but_allows_other_ledger_entries(): void
     {
         $je = $this->createPostedJournalEntry('2026-01-15');
@@ -459,5 +488,365 @@ class VatReportTest extends TestCase
             ->where('organization_id', $this->organization->id)
             ->where('type', 'vat_settlement')
             ->count());
+    }
+
+    public function test_another_organization_or_quarter_cannot_change_settlement_status(): void
+    {
+        $id = $this->organization->id;
+        $other = Organization::factory()->create()->id;
+        $client = $this->actingAs($this->user)->withSession(['current_organization_id' => $id]);
+        $same = fn () => $client->get('/reports/vat?from_date=2026-01-01&to_date=2026-03-31');
+        $row = ['date' => '2026-03-31', 'type' => 'vat_settlement', 'is_posted' => true, 'description' => 'synthetic',
+            'reference' => 'VAT-SETTLEMENT-2026-01-01-2026-03-31', 'vat_period_start' => '2026-01-01', 'vat_period_end' => '2026-03-31'];
+        JournalEntry::create(['organization_id' => $other] + $row);
+        $same()->assertInertia(fn ($page) => $page->where('report.is_settled', false));
+        JournalEntry::create(['organization_id' => $id] + $row);
+        JournalEntry::create(['organization_id' => $other, 'date' => '2026-04-01', 'description' => 'synthetic reversal', 'is_posted' => true, 'reference' => 'REV-'.$row['reference']]);
+        $same()->assertInertia(fn ($page) => $page->where('report.is_settled', true));
+        $client->get('/reports/vat?from_date=2026-04-01&to_date=2026-06-30')->assertInertia(fn ($page) => $page->where('report.is_settled', false));
+        $this->assertDatabaseCount('journal_entries', 3);
+    }
+
+    private function reversePostedVat(): void
+    {
+        $id = $this->organization->id;
+        $ledger = app(LedgerService::class);
+        $entry = $ledger->postEntry($id, new JournalEntryData(
+            date: '2026-01-15',
+            reference: 'TEST-SALE-2026',
+            description: 'Synthetic sale',
+            lines: [
+                new JournalLineData((string) Account::where('code', '1020')->firstOrFail()->id, '1081.00', '0.00', 'Bank'),
+                new JournalLineData((string) Account::where('code', '3000')->firstOrFail()->id, '0.00', '1000.00', 'Revenue'),
+                new JournalLineData((string) Account::where('code', '2200')->firstOrFail()->id, '0.00', '81.00', 'VAT'),
+            ],
+        ));
+        $this->createVatEntry($entry, VatEntryType::Output, 1000.00, 81.00);
+        $first = app(PostVatSettlementAction::class)->execute($id, '2026-01-01', '2026-03-31');
+        $ledger->postDraft($ledger->reverseEntry($first, 'Synthetic reversal'));
+        $this->actingAs($this->user)->withSession(['current_organization_id' => $id]);
+        $this->get('/reports/vat?from_date=2026-01-01&to_date=2026-03-31')->assertInertia(fn ($page) => $page->where('report.is_settled', false));
+    }
+
+    public function test_year_end_shows_reopened_quarters_until_a_new_settlement_is_posted(): void
+    {
+        $this->reversePostedVat();
+        $this->get('/accounting/year-end-closing?year=2026')->assertOk()
+            ->assertInertia(fn ($page) => $page->where('unsettledVatPeriods', ['Q1 2026']));
+
+        app(PostVatSettlementAction::class)->execute($this->organization->id, '2026-01-01', '2026-03-31');
+
+        $this->get('/accounting/year-end-closing?year=2026')->assertOk()
+            ->assertInertia(fn ($page) => $page->where('unsettledVatPeriods', []));
+    }
+
+    public function test_year_end_refuses_a_reopened_quarter_before_checking_the_result_account(): void
+    {
+        $this->reversePostedVat();
+        $this->assertFalse(Account::where('code', '9999')->exists());
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage(__('app.fiscal_year_unsettled_vat', ['year' => 2026, 'periods' => 'Q1 2026']));
+        app(YearEndClosingAction::class)->execute($this->organization, ['year' => 2026, 'result_account_code' => '9999'], $this->user);
+    }
+
+    private function periodStatus(): VatPeriodLockService
+    {
+        return app(VatPeriodLockService::class);
+    }
+
+    private function historicalSettlement(?string $reference, ?string $start, ?string $end, bool $posted = true): JournalEntry
+    {
+        return JournalEntry::create([
+            'organization_id' => $this->organization->id,
+            'type' => 'vat_settlement', 'reference' => $reference, 'date' => '2026-03-31',
+            'description' => 'Synthetic historical settlement', 'is_posted' => $posted,
+            'vat_period_start' => $start, 'vat_period_end' => $end,
+        ]);
+    }
+
+    private function vatSale(string $date): void
+    {
+        $this->createVatEntry($this->createPostedJournalEntry($date), VatEntryType::Output, 100.00, 8.10);
+    }
+
+    private function postFirstQuarter(): JournalEntry
+    {
+        $this->vatSale('2026-01-15');
+
+        return app(PostVatSettlementAction::class)->execute($this->organization->id, '2026-01-01', '2026-03-31');
+    }
+
+    private function assertReviewRequired(): void
+    {
+        $org = $this->organization->id;
+        $this->actingAs($this->user)->withSession(['current_organization_id' => $org])
+            ->get('/reports/vat?from_date=2026-01-01&to_date=2026-03-31')
+            ->assertInertia(fn ($page) => $page->where('report.is_settled', false)->where('report.settlement_status', 'review'));
+        $this->assertSame(['Q1 2026'], $this->periodStatus()->unsettledQuarters($org, '2026-01-01', '2026-12-31'));
+        $count = JournalEntry::count();
+        $this->actingAs($this->user)->withSession(['current_organization_id' => $org])->post(route('reports.vat.settlement'), [
+            'from_date' => '2026-01-01', 'to_date' => '2026-03-31',
+        ])->assertSessionHas('error', __('app.vat_period_review'));
+        $this->assertSame($count, JournalEntry::count());
+    }
+
+    public function test_vat_evidence_manual_reversal_reference_cannot_authorize_a_repost(): void
+    {
+        $first = $this->postFirstQuarter();
+        JournalEntry::create([
+            'organization_id' => $this->organization->id, 'reference' => 'REV-'.$first->reference,
+            'date' => '2026-03-31', 'description' => 'Manual entry', 'is_posted' => true,
+        ]);
+
+        $this->assertTrue($this->periodStatus()->isLocked($this->organization->id, '2026-02-01'));
+        $this->assertReviewRequired();
+    }
+
+    public function test_vat_evidence_reversal_without_origin_event_is_not_proof_even_with_opposing_amounts(): void
+    {
+        $first = $this->postFirstQuarter();
+        $ledger = app(LedgerService::class);
+        $draft = Event::fakeFor(fn () => $ledger->reverseEntry($first), [JournalEntryReversed::class]);
+        $ledger->postDraft($draft);
+
+        $this->assertTrue($this->periodStatus()->isLocked($this->organization->id, '2026-01-01'));
+        $this->assertReviewRequired();
+    }
+
+    public function test_vat_evidence_changed_reversal_amounts_remain_locked(): void
+    {
+        $first = $this->postFirstQuarter();
+        $ledger = app(LedgerService::class);
+        $draft = $ledger->reverseEntry($first);
+        $ledger->updateDraft($draft, new JournalEntryData(
+            '2026-03-31', $draft->reference, 'Edited correction', [
+                new JournalLineData((string) Account::where('code', '2200')->firstOrFail()->id, '0.00', '50.00'),
+                new JournalLineData((string) Account::where('code', '2201')->firstOrFail()->id, '50.00', '0.00'),
+            ],
+        ));
+        $ledger->postDraft($draft);
+
+        $this->assertTrue($this->periodStatus()->isLocked($this->organization->id, '2026-03-31'));
+        $this->assertReviewRequired();
+    }
+
+    public function test_vat_evidence_changed_reference_has_a_trace_but_needs_review(): void
+    {
+        $first = $this->postFirstQuarter();
+        $ledger = app(LedgerService::class);
+        $draft = $ledger->reverseEntry($first);
+        $draft->update(['reference' => 'EDITED']);
+        $ledger->postDraft($draft);
+        $this->assertFalse($this->periodStatus()->isSettled($this->organization->id, '2026-01-01', '2026-03-31'));
+        $this->assertReviewRequired();
+    }
+
+    public function test_vat_evidence_reversing_a_reversal_does_not_reopen_the_period_automatically(): void
+    {
+        $first = $this->postFirstQuarter();
+        $ledger = app(LedgerService::class);
+        $posted = $ledger->postDraft($ledger->reverseEntry($first));
+        $second = $ledger->reverseEntry($posted);
+        $this->assertFalse($this->periodStatus()->isLocked($this->organization->id, '2026-02-01'));
+        $ledger->postDraft($second);
+
+        $this->assertTrue($this->periodStatus()->isLocked($this->organization->id, '2026-02-01'));
+        $this->assertReviewRequired();
+    }
+
+    public function test_vat_evidence_versioned_reference_is_read_without_backfilling_missing_dates(): void
+    {
+        $this->vatSale('2026-01-31');
+        $row = $this->historicalSettlement('VAT-SETTLEMENT-2026-01-01-2026-03-31-v2', null, null);
+        $service = $this->periodStatus();
+        $id = $this->organization->id;
+        $this->assertTrue($service->isSettled($id, '2026-01-01', '2026-03-31'));
+        $this->assertTrue($service->isLocked($id, '2026-01-15'));
+        $this->assertFalse($service->isLocked($id, '2026-04-01'));
+        $this->assertSame([], $service->unsettledQuarters($id, '2026-01-01', '2026-12-31'));
+        $this->assertNull($row->refresh()->vat_period_start);
+        $this->assertNull($row->vat_period_end);
+        $this->expectException(VatPeriodLockedException::class);
+        $service->assertPeriodUnlocked($id, '2026-03-31', '2026-04-30');
+    }
+
+    public function test_vat_evidence_partial_or_conflicting_period_never_proves_coverage(): void
+    {
+        $this->vatSale('2026-01-31');
+        $id = $this->organization->id;
+        $service = $this->periodStatus();
+        $this->historicalSettlement('VAT-SETTLEMENT-2026-01-01-2026-03-31', '2026-01-01', null);
+        $this->assertTrue($service->isLocked($id, '2026-03-15'));
+        $this->assertReviewRequired();
+
+        $this->historicalSettlement('VAT-SETTLEMENT-2026-01-01-2026-03-31-v3', '2026-04-01', '2026-06-30');
+        $this->assertFalse($service->isSettled($id, '2026-04-01', '2026-06-30'));
+        $this->assertTrue($service->isLocked($id, '2026-05-12'));
+        $this->assertFalse($service->isLocked($id, '2026-10-01'));
+    }
+
+    public function test_vat_evidence_no_reference_or_period_only_blocks_settlement_in_its_own_organization(): void
+    {
+        $this->vatSale('2026-01-15');
+        $this->historicalSettlement(null, null, null);
+        $this->assertReviewRequired();
+        $other = Organization::factory()->create();
+        $this->assertSame('open', $this->periodStatus()->status($other->id, '2026-01-01', '2026-03-31'));
+        $this->assertFalse($this->periodStatus()->isLocked($this->organization->id, '2026-01-15'));
+    }
+
+    public function test_vat_evidence_unreadable_period_requires_review_without_guessing_a_date_for_ordinary_sales(): void
+    {
+        $this->vatSale('2026-01-15');
+        $this->historicalSettlement('VAT-SETTLEMENT-2026-02-31-2026-04-01', null, null);
+        $this->assertReviewRequired();
+        $this->assertFalse($this->periodStatus()->isLocked($this->organization->id, '2027-05-01'));
+        $this->vatSale('2027-05-01');
+    }
+
+    public function test_vat_evidence_monthly_ranges_cover_a_quarter_once_without_gaps(): void
+    {
+        $id = $this->organization->id;
+        $this->vatSale('2026-01-03');
+        $this->vatSale('2026-02-28');
+        $this->vatSale('2026-03-31');
+        $service = $this->periodStatus();
+        $post = app(PostVatSettlementAction::class);
+        $post->execute($id, '2026-01-01', '2026-01-31');
+        $post->execute($id, '2026-03-01', '2026-03-31');
+        $this->assertSame(['Q1 2026'], $service->unsettledQuarters($id, '2026-01-01', '2026-12-31'));
+        $this->actingAs($this->user)->withSession(['current_organization_id' => $id])
+            ->get('/reports/vat?from_date=2026-01-01&to_date=2026-03-31')
+            ->assertInertia(fn ($page) => $page->where('report.settlement_status', 'partial')->where('report.is_settled', false));
+        $february = $post->execute($id, '2026-02-01', '2026-02-28');
+        $this->assertTrue($service->isSettled($id, '2026-01-01', '2026-03-31'));
+        $this->assertSame([], $service->unsettledQuarters($id, '2026-01-01', '2026-12-31'));
+        $ledger = app(LedgerService::class);
+        $ledger->postDraft($ledger->reverseEntry($february));
+        $this->assertSame(['Q1 2026'], $service->unsettledQuarters($id, '2026-01-01', '2026-12-31'));
+    }
+
+    public function test_vat_evidence_one_day_gap_on_leap_day_prevents_closing(): void
+    {
+        $id = $this->organization->id;
+        $this->vatSale('2024-02-03');
+        $this->historicalSettlement('JAN-FEB', '2024-01-01', '2024-02-28');
+        $this->historicalSettlement('MAR', '2024-03-01', '2024-03-31');
+        $this->assertSame(['Q1 2024'], $this->periodStatus()->unsettledQuarters($id, '2024-01-01', '2024-03-31'));
+        $this->historicalSettlement('LEAP', '2024-02-29', '2024-02-29');
+        $this->assertSame([], $this->periodStatus()->unsettledQuarters($id, '2024-01-01', '2024-03-31'));
+    }
+
+    public function test_vat_evidence_overlapping_settlements_never_count_twice(): void
+    {
+        $this->postFirstQuarter();
+        $this->historicalSettlement('DUPLICATE', '2026-01-15', '2026-01-31');
+        $this->assertFalse($this->periodStatus()->isSettled($this->organization->id, '2026-01-01', '2026-03-31'));
+        $this->assertReviewRequired();
+    }
+
+    public function test_vat_evidence_draft_activity_and_draft_settlements_do_not_count(): void
+    {
+        $draft = JournalEntry::create([
+            'organization_id' => $this->organization->id, 'reference' => 'UNPOSTED',
+            'date' => '2026-02-01', 'description' => 'Pending', 'is_posted' => false,
+        ]);
+        $this->createVatEntry($draft, VatEntryType::Output, 100.00, 8.10);
+        $this->historicalSettlement('DRAFT', '2026-01-01', '2026-03-31', false);
+        $id = $this->organization->id;
+        $this->assertSame([], $this->periodStatus()->unsettledQuarters($id, '2026-01-01', '2026-12-31'));
+        $this->vatSale('2026-02-01');
+        $this->assertSame(['Q1 2026'], $this->periodStatus()->unsettledQuarters($id, '2026-01-01', '2026-12-31'));
+    }
+
+    public function test_vat_evidence_shifted_fiscal_year_only_reads_the_intersecting_dates(): void
+    {
+        $id = $this->organization->id;
+        $year = FiscalYear::factory()->for($this->organization)->create([
+            'name' => 'Shifted', 'start_date' => '2026-02-01', 'end_date' => '2027-01-31',
+        ]);
+        $read = fn () => $this->actingAs($this->user)->withSession(['current_organization_id' => $id])
+            ->get(route('accounting.closing', ['fiscal_year_id' => $year->id]));
+        $this->vatSale('2026-01-31');
+        $this->vatSale('2027-02-01');
+        $read()->assertOk()->assertInertia(fn ($page) => $page->where('unsettledVatPeriods', []));
+        $this->vatSale('2026-02-01');
+        $this->vatSale('2027-01-31');
+        $read()->assertInertia(fn ($page) => $page->where('unsettledVatPeriods', ['Q1 2026', 'Q1 2027']));
+        $this->historicalSettlement('FIRST', '2026-02-01', '2026-03-31');
+        $this->historicalSettlement('LAST', '2027-01-01', '2027-01-31');
+        $read()->assertInertia(fn ($page) => $page->where('unsettledVatPeriods', []));
+        $this->assertFalse($this->periodStatus()->isSettled($id, '2026-01-01', '2026-03-31'));
+    }
+
+    public function test_window_http_rejects_a_non_iso_alias_for_an_already_settled_period(): void
+    {
+        $this->postFirstQuarter();
+        $response = $this->actingAs($this->user)->withSession(['current_organization_id' => $this->organization->id])
+            ->post(route('reports.vat.settlement'), ['from' => '2026-1-01', 'to' => '2026-3-31']);
+        $this->assertSame(1, JournalEntry::where('type', 'vat_settlement')->count());
+        $response->assertSessionHasErrors(['from_date', 'to_date']);
+    }
+
+    public function test_window_rejects_noncanonical_boundaries_before_comparing_dates(): void
+    {
+        $this->postFirstQuarter();
+        $id = $this->organization->id;
+        $this->assertSame('review', $this->periodStatus()->status($id, '2026-1-01', '2026-3-31'));
+        $this->expectException(VatPeriodLockedException::class);
+        app(PostVatSettlementAction::class)->execute($id, '2026-1-01', '2026-3-31');
+    }
+
+    public function test_window_dates_cannot_be_reversed_or_impossible(): void
+    {
+        $id = $this->organization->id;
+        $this->assertSame('review', $this->periodStatus()->status($id, '2026-02-29', '2026-03-01'));
+        $this->assertSame('review', $this->periodStatus()->status($id, '2026-06-30', '2026-04-01'));
+        $this->assertSame('open', $this->periodStatus()->status($id, '2024-02-29', '2024-02-29'));
+    }
+
+    public function test_window_a_partial_date_outside_the_reference_is_not_ignored(): void
+    {
+        $this->vatSale('2026-04-01');
+        $this->historicalSettlement('VAT-SETTLEMENT-2026-01-01-2026-03-31', '2026-04-01', null);
+        $id = $this->organization->id;
+        $this->assertSame('review', $this->periodStatus()->status($id, '2026-04-01', '2026-06-30'));
+        $this->assertTrue($this->periodStatus()->isLocked($id, '2026-04-01'));
+        $this->assertFalse($this->periodStatus()->isLocked($id, '2026-04-02'));
+        $this->expectException(VatPeriodLockedException::class);
+        app(PostVatSettlementAction::class)->execute($id, '2026-04-01', '2026-06-30');
+    }
+
+    public function test_window_a_vat_line_cannot_be_moved_out_of_a_settled_entry(): void
+    {
+        $source = $this->createPostedJournalEntry('2026-01-15');
+        $vat = $this->createVatEntry($source, VatEntryType::Output, 100, 8.10);
+        app(PostVatSettlementAction::class)->execute($this->organization->id, '2026-01-01', '2026-03-31');
+        $target = $this->createPostedJournalEntry('2026-04-01');
+        $this->expectException(VatPeriodLockedException::class);
+        try {
+            $vat->update(['journal_entry_id' => $target->id]);
+        } finally {
+            $this->assertSame($source->id, $vat->refresh()->journal_entry_id);
+        }
+    }
+
+    public function test_window_posting_a_draft_rechecks_its_vat_coverage(): void
+    {
+        $id = $this->organization->id;
+        $ledger = app(LedgerService::class);
+        $draft = $ledger->createDraft($id, new JournalEntryData('2026-02-10', 'DRAFT-VAT', 'Draft sale', [
+            new JournalLineData((string) Account::where('code', '1020')->firstOrFail()->id, '108.10', '0.00'),
+            new JournalLineData((string) Account::where('code', '3000')->firstOrFail()->id, '0.00', '100.00'),
+            new JournalLineData((string) Account::where('code', '2200')->firstOrFail()->id, '0.00', '8.10'),
+        ]));
+        $this->createVatEntry($draft, VatEntryType::Output, 100, 8.10);
+        $this->postFirstQuarter();
+        $this->expectException(VatPeriodLockedException::class);
+        try {
+            $ledger->postDraft($draft);
+        } finally {
+            $this->assertFalse($draft->refresh()->is_posted);
+        }
     }
 }

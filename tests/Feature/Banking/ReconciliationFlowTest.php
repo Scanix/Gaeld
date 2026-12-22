@@ -2,11 +2,16 @@
 
 namespace Tests\Feature\Banking;
 
+use App\Domains\Accounting\DTOs\JournalEntryData;
+use App\Domains\Accounting\DTOs\JournalLineData;
 use App\Domains\Accounting\Enums\AccountType;
+use App\Domains\Accounting\Exceptions\VatPeriodLockedException;
 use App\Domains\Accounting\Models\Account;
 use App\Domains\Accounting\Models\JournalEntry;
 use App\Domains\Accounting\Models\TransactionLine;
 use App\Domains\Accounting\Models\VatRate;
+use App\Domains\Accounting\Services\LedgerService;
+use App\Domains\Accounting\Services\VatPeriodLockService;
 use App\Domains\Banking\Enums\BankMatchType;
 use App\Domains\Banking\Enums\BankTransactionType;
 use App\Domains\Banking\Enums\CamtFormat;
@@ -1016,5 +1021,110 @@ class ReconciliationFlowTest extends TestCase
 
         $response->assertRedirect("/reconciliation/{$this->bankAccount->uuid}");
         $response->assertSessionHas('error', __('app.unexpected_error'));
+    }
+
+    private function vatEvidencePair(): array
+    {
+        $settlement = app(LedgerService::class)->postEntry($this->organization->id, new JournalEntryData(
+            '2026-03-31', 'VAT-SETTLEMENT-2026-01-01-2026-03-31', 'Settlement', [
+                new JournalLineData((string) $this->accounts['bank']->id, '100.00', '0.00'),
+                new JournalLineData((string) $this->accounts['vat_payable']->id, '0.00', '100.00'),
+            ], 'vat_settlement',
+        ));
+        $settlement->update(['vat_period_start' => '2026-01-01', 'vat_period_end' => '2026-03-31']);
+        $row = BankTransaction::create([
+            'bank_account_id' => $this->bankAccount->id, 'date' => '2026-04-01',
+            'description' => 'Payment', 'amount' => 100.00, 'type' => BankTransactionType::Debit,
+            'reference' => 'PAY-VAT',
+        ]);
+
+        return [$settlement, $row];
+    }
+
+    public function test_vat_evidence_banking_rechecks_a_posted_reversal_after_opening_the_form(): void
+    {
+        [$settlement, $row] = $this->vatEvidencePair();
+        $ledger = app(LedgerService::class);
+        $draft = $ledger->reverseEntry($settlement);
+        $this->actAsOrg()->get(route('reconciliation.show', $this->bankAccount))
+            ->assertInertia(fn ($page) => $page->has('vatSettlements', 1));
+        $ledger->postDraft($draft);
+        $this->actAsOrg()->get(route('reconciliation.show', $this->bankAccount))
+            ->assertInertia(fn ($page) => $page->has('vatSettlements', 0));
+        $this->actAsOrg()->post(route('reconciliation.vat', $row), ['vat_settlement_id' => $settlement->id])
+            ->assertSessionHas('error', __('app.vat_settlement_not_available'));
+        $this->assertFalse($row->refresh()->is_reconciled);
+        $this->assertNull($row->vat_settlement_journal_entry_id);
+        $this->assertDatabaseMissing('journal_entries', ['reference' => 'PAY-VAT']);
+    }
+
+    public function test_vat_evidence_banking_refuses_a_renamed_posted_reversal(): void
+    {
+        [$settlement, $row] = $this->vatEvidencePair();
+        $ledger = app(LedgerService::class);
+        $draft = $ledger->reverseEntry($settlement);
+        $draft->update(['reference' => 'Renamed']);
+        $ledger->postDraft($draft);
+        $this->actAsOrg()->get(route('reconciliation.show', $this->bankAccount))
+            ->assertInertia(fn ($page) => $page->has('vatSettlements', 0));
+        $this->expectException(ReconciliationFailedException::class);
+        app(ReconciliationService::class)->reconcileWithVatSettlement($row, $settlement);
+    }
+
+    public function test_vat_evidence_banking_reloads_the_current_amount_before_writing(): void
+    {
+        [$settlement, $row] = $this->vatEvidencePair();
+        $row->fresh()->update(['amount' => '110.00']);
+        $this->expectException(ReconciliationFailedException::class);
+        try {
+            app(ReconciliationService::class)->reconcileWithVatSettlement($row, $settlement);
+        } finally {
+            $this->assertFalse($row->refresh()->is_reconciled);
+            $this->assertDatabaseMissing('journal_entries', ['reference' => 'PAY-VAT']);
+        }
+    }
+
+    public function test_window_a_posted_reversal_of_a_matched_settlement_requires_review(): void
+    {
+        [$settlement, $row] = $this->vatEvidencePair();
+        $ledger = app(LedgerService::class);
+        $draft = $ledger->reverseEntry($settlement, date: '2026-04-02');
+        $payment = app(ReconciliationService::class)->reconcileWithVatSettlement($row, $settlement);
+        $periods = app(VatPeriodLockService::class);
+        $this->assertTrue($periods->isSettled($this->organization->id, '2026-01-01', '2026-03-31'));
+        $ledger->postDraft($draft);
+        $this->assertTrue($row->refresh()->is_reconciled);
+        $this->assertSame($payment->journal_entry_id, $row->journal_entry_id);
+        $this->assertSame($settlement->id, $row->vat_settlement_journal_entry_id);
+        $this->assertSame('review', $periods->status($this->organization->id, '2026-01-01', '2026-03-31'));
+        $this->expectException(VatPeriodLockedException::class);
+        $periods->assertPeriodUnlocked($this->organization->id, '2026-01-01', '2026-03-31', forSettlement: true);
+    }
+
+    public function test_deliberate_correction_of_wrong_vat_match_preserves_posted_entries_and_reopens_reviewed_period(): void
+    {
+        [$settlement, $row] = $this->vatEvidencePair();
+        $ledger = app(LedgerService::class);
+        $periods = app(VatPeriodLockService::class);
+        $draft = $ledger->reverseEntry($settlement, date: '2026-04-02');
+        $payment = app(ReconciliationService::class)->reconcileWithVatSettlement($row, $settlement);
+        $ledger->postDraft($draft);
+        $this->assertSame('review', $periods->status($this->organization->id, '2026-01-01', '2026-03-31'));
+        $this->assertSame('9900.00', $this->bankAccount->refresh()->balance);
+        $before = JournalEntry::query()->count();
+        $this->actAsOrg()->post(route('reconciliation.unreconcile', $row))
+            ->assertSessionHas('success', __('app.transaction_unreconciled'));
+        $this->assertFalse($row->refresh()->is_reconciled);
+        $this->assertNull($row->journal_entry_id);
+        $this->assertNull($row->vat_settlement_journal_entry_id);
+        $this->assertSame('10000.00', $this->bankAccount->refresh()->balance);
+        $this->assertSame($before + 1, JournalEntry::query()->count());
+        foreach ([$settlement->id, $draft->id, $payment->journal_entry_id] as $id) {
+            $this->assertDatabaseHas('journal_entries', ['id' => $id, 'is_posted' => true]);
+        }
+        $this->assertSame('open', $periods->status($this->organization->id, '2026-01-01', '2026-03-31'));
+        $this->actAsOrg()->post(route('reconciliation.unreconcile', $row))->assertSessionHas('error');
+        $this->assertSame('10000.00', $this->bankAccount->refresh()->balance);
+        $this->assertSame($before + 1, JournalEntry::query()->count());
     }
 }

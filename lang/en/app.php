@@ -1198,6 +1198,8 @@ return [
     'vat_payment_does_not_match_balance' => 'The transaction does not match the current VAT payable or refundable balance.',
     'vat_settlement_not_available' => 'The selected VAT settlement is not available.',
     'vat_settlement_already_reconciled' => 'The selected VAT settlement has already been reconciled.',
+    'vat_period_review' => 'A VAT settlement needs review. Check the dates and reversals in the journal before continuing.',
+    'vat_period_partial' => 'This period is partially settled. Select only dates that are still open.',
     'vat_period_locked' => 'This VAT period is locked and cannot be changed. Reverse the settlement before correcting it.',
     'transactions_imported' => ':count transactions imported from :filename.',
     'match_confirmed' => 'Match confirmed and payment recorded for invoice :number.',

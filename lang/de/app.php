@@ -1144,6 +1144,8 @@ return [
     'vat_payment_does_not_match_balance' => 'Die Transaktion entspricht nicht dem aktuellen zu zahlenden oder rückforderbaren MWST-Saldo.',
     'vat_settlement_not_available' => 'Die ausgewählte MWST-Abrechnung ist nicht verfügbar.',
     'vat_settlement_already_reconciled' => 'Die ausgewählte MWST-Abrechnung wurde bereits abgeglichen.',
+    'vat_period_review' => 'Eine MWST-Abrechnung muss geprüft werden. Kontrollieren Sie die Daten und Stornierungen im Journal, bevor Sie fortfahren.',
+    'vat_period_partial' => 'Diese Periode ist teilweise abgerechnet. Wählen Sie nur noch offene Zeiträume.',
     'vat_period_locked' => 'Diese MWST-Periode ist gesperrt und kann nicht geändert werden. Vor einer Korrektur muss die Abrechnung storniert werden.',
     'transactions_imported' => ':count Transaktionen aus :filename importiert.',
     'match_confirmed' => 'Zuordnung bestätigt und Zahlung für Rechnung :number erfasst.',
