@@ -102,14 +102,15 @@ def verify_archive_upgrade(args, allowed, images, ee):
         raise ValueError('Archive qualification must cover the exact source bytes and images.')
     if stage in ('3.12.2', '3.12.3') and (ee != ['2.10.2'] or receipt.get('ee_packages') != [EE_2_10_2]):
         raise ValueError(f'The v{stage} upgrade requires the published EE v2.10.2 package.')
-    if stage in ('3.12.4', '3.12.5'):
+    # RC.19 first added the 3.12.4 baseline. Keep earlier preservation receipts verifiable.
+    preservation = stage == '3.13.0' and '3.12.4' in baselines
+    if stage in ('3.12.4', '3.12.5') or preservation:
+        if receipt.get('allowed_from') != baselines:
+            if preservation:
+                raise ValueError('The signed preservation receipt must cover all archive predecessors in order.')
+            raise ValueError('The signed maintenance receipt must cover all published predecessors in order.')
         if ee != ['2.10.5'] or receipt.get('ee_packages') != [EE_2_10_5]:
             raise ValueError(f'The v{stage} upgrade requires the published EE v2.10.5 package.')
-        if receipt.get('allowed_from') != baselines:
-            raise ValueError('The signed maintenance receipt must cover all published predecessors in order.')
-    # Keep the signed list mandatory from RC.19, even as later candidates add releases.
-    if stage == '3.13.0' and len(baselines) >= 5 and receipt.get('allowed_from') != baselines:
-        raise ValueError('The signed preservation receipt must cover all archive predecessors in order.')
     if len(baselines) > 1:
         paths = receipt.get('archive_paths')
         if not isinstance(paths, dict) or set(paths) != set(baselines):

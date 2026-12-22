@@ -186,9 +186,14 @@ Run the commands from the verified checkout of the version you are installing.
 Qualification for v3.13.0-rc.19 covers upgrades from v3.12.0 through
 v3.12.4. Starting with v3.13.0-rc.20, each candidate and the stable release
 must also pass the upgrade from v3.12.5. Each starting version requires
-separate Community and Enterprise tests. Use candidates only in isolated
-test installations. Wait for the signed stable manifest before updating
-a production installation to v3.13.0.
+separate Community and Enterprise tests. For v3.13.0-rc.19 and subsequent
+v3.13.0 candidates and stable, use the signed Enterprise v2.10.5 package.
+The acceptance receipt must match its commit, signed tag object, package
+contents and registry archive. A newer Enterprise build requires separate
+qualification.
+
+Use candidates only in isolated test installations. Wait for the signed
+stable manifest before updating a production installation to v3.13.0.
 
 The v3.12.5 launcher supports upgrades from v3.11.0 and each release from
 v3.12.0 through v3.12.4. The v3.12.4 launcher supports v3.11.0 and each

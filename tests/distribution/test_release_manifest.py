@@ -50,19 +50,51 @@ class ReleaseManifestTest(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError, 'all archive predecessors'):
                             verify_archive_upgrade(args, expected, {}, ['2.10.5'])
 
+    def test_preservation_keeps_the_exact_ee_package_from_rc19(self):
+        with tempfile.TemporaryDirectory() as directory, patch('release_manifest.verify_archive_predecessor'):
+            source = Path(directory) / 'source'
+            source.write_bytes(b'qualification')
+            receipt = Path(directory) / 'receipt.json'
+            for version, count in [('3.13.0-rc.18', 4), ('3.13.0-rc.19', 5), ('3.13.0-rc.20', 6), ('3.13.0', 6)]:
+                baselines = PRESERVATION_BASELINES[:count]
+                args = SimpleNamespace(version=version, source=source, ee_receipt=receipt,
+                                       ee_receipt_signature='receipt.sig', ee_receipt_key='key',
+                                       baseline_manifest=[Path(v) for v in baselines])
+                package = EE_2_10_2 if count == 4 else EE_2_10_5
+                record = {'source_sha256': sha256(source), 'candidate_images': {}, 'allowed_from': baselines,
+                          'archive_paths': {v: {} for v in baselines}, 'ee_versions': [package['version']],
+                          'ee_packages': [package]}
+                receipt.write_text(json.dumps(record))
+                verify_archive_upgrade(args, baselines, {}, record['ee_versions'])
+                if count == 4:
+                    continue
+                invalid = [[], [EE_2_10_2], [dict(package, version='2.11.0')], [package, EE_2_10_2]]
+                for key in ('commit', 'tag_object', 'content_sha256', 'registry_zip_sha256'):
+                    invalid.append([{**package, key: '0' * len(package[key])}])
+                for packages in invalid:
+                    with self.subTest(version=version, packages=packages):
+                        versions = [p['version'] for p in packages] or record['ee_versions']
+                        receipt.write_text(json.dumps(dict(record, ee_packages=packages, ee_versions=versions)))
+                        with self.assertRaisesRegex(ValueError, 'published EE v2.10.5'):
+                            verify_archive_upgrade(args, baselines, {}, versions)
+                receipt.write_text(json.dumps(record))
+                with self.assertRaisesRegex(ValueError, 'published EE v2.10.5'):
+                    verify_archive_upgrade(args, baselines, {}, ['2.11.0'])
+
     def test_new_preservation_candidate_requires_every_signed_patch_and_both_editions(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / 'archive.tar.gz'
             source.write_bytes(b'qualification')
             receipt = root / 'acceptance.json'
-            pair = ['2.10.2']
+            pair = [EE_2_10_5['version']]
             baselines = PRESERVATION_BASELINES
             args = SimpleNamespace(version='3.13.0-rc.20', commit='c' * 40, source=source,
                                    ee_receipt=receipt, ee_receipt_signature='receipt.sig', ee_receipt_key='key',
                                    baseline_manifest=[root / version / 'release.json' for version in baselines])
             paths = {version: {'baseline_version': version} for version in baselines}
             record = {'source_sha256': sha256(source), 'candidate_images': {}, 'archive_paths': paths, 'allowed_from': baselines,
+                      'ee_packages': [EE_2_10_5], 'ee_versions': pair,
                       'preservation_qualification': {'profile': 'gaeld-sealed-package/1.0.0',
                       'baseline_commit': 'a' * 40, 'status': 'passed', 'qualification_only': True,
                       'evidence_sha256': 'b' * 64, 'checks': dict.fromkeys(PRESERVATION_CHECKS, True)}}
@@ -71,7 +103,7 @@ class ReleaseManifestTest(unittest.TestCase):
                   patch('release_manifest.verify_archive_predecessor') as verify):
                 verify_preservation_candidate(args, baselines, {}, pair)
                 self.assertEqual(
-                    [(args, version, manifest, paths[version], pair, {}) for version, manifest in
+                    [(args, version, manifest, paths[version], pair, {pair[0]: EE_2_10_5}) for version, manifest in
                      zip(baselines, args.baseline_manifest, strict=True)],
                     [call.args for call in verify.call_args_list])
                 args.baseline_manifest.pop()
@@ -135,7 +167,7 @@ class ReleaseManifestTest(unittest.TestCase):
                                     'recovery_rows_unchanged', 'recovery_files_unchanged'), True)
             row = {'baseline_version': '3.12.0', 'baseline_commit': previous, 'candidate_version': '3.13.0',
                    'candidate_commit': current, 'checks': checks}
-            package = {'version': '2.10.2', 'commit': 'c' * 40, 'content_sha256': 'd' * 64}
+            package = EE_2_10_5.copy()
             proof = {'profile': 'gaeld-sealed-package/1.0.0', 'provider': 'gaeld-hosted', 'qualification_only': False,
                      'status': 'passed', 'baseline_commit': previous, 'baseline_commits': predecessor_commits,
                      'released_candidate': '3.13.0-rc.20',
