@@ -5,6 +5,7 @@ namespace App\Domains\Accounting\Services;
 use App\Domains\Accounting\Models\JournalEntry;
 use App\Domains\Accounting\Models\JournalEvent;
 use App\Domains\Accounting\Models\TransactionLine;
+use App\Domains\Banking\Models\BankAccount;
 use App\Domains\Banking\Models\BankTransaction;
 use App\Domains\Organizations\Models\Organization;
 use Illuminate\Database\Eloquent\Collection;
@@ -64,8 +65,12 @@ final class VatSettlementReversals
 
         // A posted inverse cannot account for an outstanding bank link.
         // Leave both records intact until the payment has been reviewed.
+        // Historical payments count even on a soft-deleted account. Scope
+        // these checks to the explicit organization, like the journal above.
+        $accounts = BankAccount::withoutGlobalScope('organization')->withTrashed()
+            ->where('organization_id', $organizationId)->select('id');
         $paid = BankTransaction::query()
-            ->whereHas('bankAccount', fn ($query) => $query->where('organization_id', $organizationId))
+            ->whereIn('bank_account_id', $accounts)
             ->whereIn('vat_settlement_journal_entry_id', array_keys($matches))
             ->pluck('vat_settlement_journal_entry_id')
             ->flip();
