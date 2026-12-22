@@ -104,6 +104,36 @@ class VatSettlementConcurrencyTest extends TestCase
         $this->assertFalse(JournalEntry::where('type', 'year_end_closing')->exists());
     }
 
+    #[TestWith(['pay', 'reverse', false, 'posted', 'review'])]
+    #[TestWith(['pay', 'reverse', true, 'posted', 'open'])]
+    #[TestWith(['reverse', 'pay', false, 'unavailable', 'open'])]
+    #[TestWith(['reverse', 'pay', true, 'posted', 'settled'])]
+    public function test_paid_review_follows_the_commit_order_of_reversal_and_payment(
+        string $first,
+        string $second,
+        bool $rollback,
+        string $outcome,
+        string $status,
+    ): void {
+        $ids = $this->fixtures('payment');
+        $settlement = JournalEntry::findOrFail($ids['settlement']);
+        $ids['draft'] = app(LedgerService::class)->reverseEntry($settlement, date: '2026-04-02')->id;
+        $race = $this->race($ids, $first, $second, $rollback);
+        $this->assertTrue($race[0]['waiting']);
+        $this->assertSame($outcome, $race[1]['outcome']);
+        $periods = app(VatPeriodLockService::class);
+        $this->assertSame($status, $periods->status($ids['org'], '2026-01-01', '2026-03-31'));
+        $this->assertSame($status === 'settled' ? [] : ['Q1 2026'], $periods->unsettledQuarters($ids['org'], '2026-01-01', '2026-12-31'));
+        $bank = BankTransaction::findOrFail($ids['pay']);
+        $paid = $status !== 'open';
+        $this->assertSame($paid, $bank->is_reconciled);
+        $this->assertSame($paid ? $ids['settlement'] : null, $bank->vat_settlement_journal_entry_id);
+        $this->assertSame($paid ? '983.80' : '1000.00', $bank->bankAccount->balance);
+        $this->assertSame((int) $paid, JournalEntry::where('type', 'bank_match')->count());
+        $this->assertSame(JournalEntry::where('type', 'bank_match')->value('id'), $bank->journal_entry_id);
+        $this->assertSame($status !== 'settled', JournalEntry::findOrFail($ids['draft'])->is_posted);
+    }
+
     /** @return array<string,string> */
     private function fixtures(string $mode = 'post'): array
     {
@@ -294,6 +324,9 @@ class VatSettlementConcurrencyTest extends TestCase
         } catch (ReconciliationFailedException $e) {
             if ($e->getMessage() === __('app.vat_settlement_already_reconciled')) {
                 return 'already matched';
+            }
+            if ($e->getMessage() === __('app.vat_settlement_not_available')) {
+                return 'unavailable';
             }
             throw $e;
         } catch (QueryException $e) {

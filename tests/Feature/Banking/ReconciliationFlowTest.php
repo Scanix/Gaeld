@@ -30,6 +30,7 @@ use App\Domains\Expenses\Models\Expense;
 use App\Domains\Invoicing\Enums\InvoiceStatus;
 use App\Domains\Invoicing\Models\Invoice;
 use App\Domains\Organizations\Models\Organization;
+use App\Domains\Organizations\Services\CurrentOrganization;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Mockery\MockInterface;
@@ -1126,5 +1127,96 @@ class ReconciliationFlowTest extends TestCase
         $this->actAsOrg()->post(route('reconciliation.unreconcile', $row))->assertSessionHas('error');
         $this->assertSame('10000.00', $this->bankAccount->refresh()->balance);
         $this->assertSame($before + 1, JournalEntry::query()->count());
+    }
+
+    public function test_paid_review_blocks_reposting_and_keeps_bank_and_payment_evidence(): void
+    {
+        [$settlement, $row] = $this->vatEvidencePair();
+        $ledger = app(LedgerService::class);
+        $payment = app(ReconciliationService::class)->reconcileWithVatSettlement($row, $settlement);
+        $bank = $row->refresh()->getRawOriginal();
+        $posting = $payment->journalEntry->getRawOriginal();
+        $lines = $payment->journalEntry->lines->keyBy('id')->toArray();
+        $draft = $ledger->reverseEntry($settlement, date: '2026-04-02');
+        $dates = ['from_date' => '2026-01-01', 'to_date' => '2026-03-31'];
+        $this->actAsOrg()->get(route('reports.vat', $dates))
+            ->assertInertia(fn ($page) => $page->where('report.settlement_status', 'settled'));
+        $ledger->postDraft($draft);
+        $this->actAsOrg()->get(route('reports.vat', $dates))
+            ->assertInertia(fn ($page) => $page->where('report.settlement_status', 'review')->where('report.is_settled', false));
+        $this->actAsOrg()->post(route('reports.vat.settlement'), $dates)
+            ->assertSessionHas('error', __('app.vat_period_review'));
+        $this->actAsOrg()->get(route('reconciliation.show', $this->bankAccount))
+            ->assertInertia(fn ($page) => $page->has('vatSettlements', 0));
+        $this->assertSame($bank, $row->refresh()->getRawOriginal());
+        $this->assertSame($posting, $row->journalEntry->getRawOriginal());
+        $this->assertEquals($lines, $row->journalEntry->lines->keyBy('id')->toArray());
+        $this->assertSame($settlement->id, $row->vat_settlement_journal_entry_id);
+        $this->assertSame($payment->journal_entry_id, $row->journal_entry_id);
+        $this->assertTrue($row->is_reconciled);
+        $this->assertSame('9900.00', $this->bankAccount->refresh()->balance);
+        $this->assertSame(3, JournalEntry::where('is_posted', true)->count());
+    }
+
+    public function test_paid_review_survives_an_archived_bank_account(): void
+    {
+        [$settlement, $row] = $this->vatEvidencePair();
+        $ledger = app(LedgerService::class);
+        app(ReconciliationService::class)->reconcileWithVatSettlement($row, $settlement);
+        $bank = $row->refresh()->getRawOriginal();
+        $ledger->postDraft($ledger->reverseEntry($settlement, date: '2026-04-02'));
+        $periods = app(VatPeriodLockService::class);
+        $this->assertSame('review', $periods->status($this->organization->id, '2026-01-01', '2026-03-31'));
+        // Simulate historical records. Current policy prevents deleting a bank with transactions.
+        $this->bankAccount->delete();
+        $this->assertTrue($this->bankAccount->trashed());
+        $this->assertSame($bank, $row->refresh()->getRawOriginal());
+        $this->assertSame('review', $periods->status($this->organization->id, '2026-01-01', '2026-03-31'));
+        $this->expectException(VatPeriodLockedException::class);
+        $periods->assertPeriodUnlocked($this->organization->id, '2026-01-01', '2026-03-31', forSettlement: true);
+    }
+
+    public function test_paid_review_uses_the_requested_organization_in_background_checks(): void
+    {
+        [$settlement, $row] = $this->vatEvidencePair();
+        $ledger = app(LedgerService::class);
+        app(ReconciliationService::class)->reconcileWithVatSettlement($row, $settlement);
+        $ledger->postDraft($ledger->reverseEntry($settlement, date: '2026-04-02'));
+        $other = Organization::factory()->create();
+        app(CurrentOrganization::class)->set($other);
+        $periods = app(VatPeriodLockService::class);
+        $this->assertSame('open', $periods->status($other->id, '2026-01-01', '2026-03-31'));
+        $this->assertSame('review', $periods->status($this->organization->id, '2026-01-01', '2026-03-31'));
+    }
+
+    public function test_paid_review_does_not_affect_an_unrelated_tenants_report_or_allow_foreign_matching(): void
+    {
+        [$settlement, $row] = $this->vatEvidencePair();
+        $ledger = app(LedgerService::class);
+        app(ReconciliationService::class)->reconcileWithVatSettlement($row, $settlement);
+        $ledger->postDraft($ledger->reverseEntry($settlement, date: '2026-04-02'));
+        $bank = $row->refresh()->getRawOriginal();
+        $org = $this->organization;
+        $this->setUpOrganization();
+        $this->assertFalse($this->user->organizations()->whereKey($org->id)->exists());
+        $otherBank = BankAccount::factory()->create(['organization_id' => $this->organization->id]);
+        $otherPayment = BankTransaction::create([
+            'bank_account_id' => $otherBank->id,
+            'date' => '2026-04-01', 'amount' => '100.00',
+            'type' => BankTransactionType::Debit,
+            'description' => 'Other synthetic payment',
+            'reference' => 'OTHER-VAT',
+        ]);
+        $this->actAsOrg()->get(route('reports.vat', [
+            'from_date' => '2026-01-01', 'to_date' => '2026-03-31',
+        ]))->assertInertia(fn ($page) => $page->where('report.settlement_status', 'open'));
+        $this->actAsOrg()->post(route('reconciliation.vat', $otherPayment), ['vat_settlement_id' => $settlement->id])
+            ->assertNotFound();
+        $this->actAsOrg()->post(route('reconciliation.vat', $row), ['vat_settlement_id' => $settlement->id])
+            ->assertNotFound();
+        $this->assertFalse($otherPayment->refresh()->is_reconciled);
+        $this->assertNull($otherPayment->vat_settlement_journal_entry_id);
+        $this->assertSame($bank, $row->refresh()->getRawOriginal());
+        $this->assertSame('review', app(VatPeriodLockService::class)->status($org->id, '2026-01-01', '2026-03-31'));
     }
 }
