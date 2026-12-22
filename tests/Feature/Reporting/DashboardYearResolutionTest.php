@@ -10,7 +10,6 @@ use App\Domains\Invoicing\Models\Invoice;
 use App\Domains\Reporting\Services\DashboardService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
 use Tests\Traits\WithAuthenticatedOrganization;
 
@@ -50,7 +49,8 @@ class DashboardYearResolutionTest extends TestCase
         $metrics = $this->service->metrics($this->org->id);
 
         $this->assertEquals(2025, $metrics['displayYear']);
-        $this->assertEquals('76.60', $metrics['expenses']);
+        $this->assertSame('0.00', $metrics['expenses']);
+        $this->assertSame('0.00', $metrics['monthlyBreakdown']['expenses'][11]);
 
         Carbon::setTestNow();
     }
@@ -74,7 +74,7 @@ class DashboardYearResolutionTest extends TestCase
         $metrics = $this->service->metrics($this->org->id);
 
         $this->assertEquals(2026, $metrics['displayYear']);
-        $this->assertEquals('1200.00', $metrics['expenses']);
+        $this->assertSame('0.00', $metrics['expenses']);
 
         Carbon::setTestNow();
     }
@@ -112,7 +112,9 @@ class DashboardYearResolutionTest extends TestCase
         $metrics = $this->service->metrics($this->org->id);
 
         $this->assertEquals(2026, $metrics['displayYear']);
-        $this->assertEquals('300.00', $metrics['expenses']);
+        $this->assertSame('0.00', $metrics['expenses']);
+        $this->assertSame('0.00', $metrics['previousExpenses']);
+        $this->assertFalse($metrics['hasPreviousYearData']);
 
         Carbon::setTestNow();
     }
@@ -171,6 +173,11 @@ class DashboardYearResolutionTest extends TestCase
         $metrics = $this->service->metrics($this->org->id);
 
         $this->assertEquals(2025, $metrics['displayYear']);
+        $this->assertSame('0.00', $metrics['revenue']);
+        $this->assertSame(1, $metrics['unpaidInvoices']['count']);
+        $this->assertEquals('2000.00', $metrics['unpaidInvoices']['total']);
+        $this->assertSame('2000.00', $metrics['monthlyBreakdown']['forecast'][11]);
+        $this->assertStringContainsString('INV-2025-001', $metrics['monthlyBreakdown']['forecastItems'][11][0]);
 
         Carbon::setTestNow();
     }
@@ -186,6 +193,7 @@ class DashboardYearResolutionTest extends TestCase
         // Prime the cache with empty metrics
         $first = $this->service->metrics($this->org->id);
         $this->assertEquals('0.00', $first['expenses']);
+        $this->assertSame(0, $first['pendingExpenses']['count']);
 
         // Create expense and flush cache (as the controller would)
         $action = new CreateExpenseAction;
@@ -200,9 +208,11 @@ class DashboardYearResolutionTest extends TestCase
         ]));
         $this->service->flushCache($this->org->id);
 
-        // Re-fetch should reflect the new expense
+        // Only the commercial queue changes before the expense is posted.
         $second = $this->service->metrics($this->org->id);
-        $this->assertEquals('150.00', $second['expenses']);
+        $this->assertSame(1, $second['pendingExpenses']['count']);
+        $this->assertEquals('150.00', $second['pendingExpenses']['total']);
+        $this->assertSame('0.00', $second['expenses']);
         $this->assertEquals(2026, $second['displayYear']);
 
         Carbon::setTestNow();
@@ -225,7 +235,7 @@ class DashboardYearResolutionTest extends TestCase
         ]);
 
         // Prime cache
-        $this->service->metrics($this->org->id);
+        $this->assertSame(1, $this->service->metrics($this->org->id)['pendingExpenses']['count']);
 
         // Approve and flush cache (as the controller would)
         $approveAction = new ApproveExpenseAction;
@@ -233,7 +243,8 @@ class DashboardYearResolutionTest extends TestCase
         $this->service->flushCache($this->org->id);
 
         $metrics = $this->service->metrics($this->org->id);
-        $this->assertEquals('500.00', $metrics['expenses']);
+        $this->assertSame(0, $metrics['pendingExpenses']['count']);
+        $this->assertSame('0.00', $metrics['expenses']);
 
         Carbon::setTestNow();
     }

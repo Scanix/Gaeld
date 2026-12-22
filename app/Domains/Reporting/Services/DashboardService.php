@@ -3,9 +3,11 @@
 namespace App\Domains\Reporting\Services;
 
 use App\Domains\Accounting\Constants\AccountCode;
+use App\Domains\Accounting\Enums\AccountType;
 use App\Domains\Accounting\Models\Budget;
 use App\Domains\Accounting\Models\FiscalYear;
 use App\Domains\Accounting\Models\JournalEntry;
+use App\Domains\Accounting\Models\TransactionLine;
 use App\Domains\Accounting\Services\LedgerQueryService;
 use App\Domains\Accounting\Services\VatReportService;
 use App\Domains\Expenses\Models\Expense;
@@ -44,7 +46,7 @@ class DashboardService
     public function metrics(string $organizationId): array
     {
         return Cache::tags(["org:{$organizationId}:dashboard"])->remember(
-            "dashboard_metrics:v2:{$organizationId}",
+            "dashboard_metrics:v3:{$organizationId}",
             300, // 5 minutes
             fn () => $this->computeMetrics($organizationId)
         );
@@ -73,25 +75,16 @@ class DashboardService
      */
     private function computeMetrics(string $organizationId): array
     {
-        $year = $this->resolveDisplayYear($organizationId);
-
-        $totalRevenue = $this->invoiceQuery->yearlyRevenue($organizationId, $year);
-        $totalExpenses = $this->expenseService->yearlyTotal($organizationId, $year);
-        $cashBalance = $this->cashBalance($organizationId);
-
+        $activityYear = $this->resolveDisplayYear($organizationId);
+        $year = $activityYear ?? now()->year;
+        $results = $this->yearlyResults($organizationId, $year);
+        $recentTransactions = $this->recentTransactions($organizationId);
         $unpaidInvoices = $this->invoiceQuery->unpaidSummary($organizationId);
-
         $pendingExpenses = $this->expenseService->pendingSummary($organizationId);
 
-        // Year-over-year comparison
-        $previousRevenue = $this->invoiceQuery->yearlyRevenue($organizationId, $year - 1);
-        $previousExpenses = $this->expenseService->yearlyTotal($organizationId, $year - 1);
-        $hasPreviousYearData = $this->hasActivityInYear($organizationId, $year - 1);
-
         return [
-            'revenue' => $totalRevenue,
-            'expenses' => $totalExpenses,
-            'cashBalance' => $cashBalance,
+            ...$results,
+            'cashBalance' => $this->cashBalance($organizationId),
             'unpaidInvoices' => [
                 'count' => $unpaidInvoices->count,
                 'total' => $unpaidInvoices->total,
@@ -100,18 +93,14 @@ class DashboardService
                 'count' => $pendingExpenses->count,
                 'total' => $pendingExpenses->total,
             ],
-            'balance' => Money::subtract($totalRevenue, $totalExpenses),
-            'previousRevenue' => $previousRevenue,
-            'previousExpenses' => $previousExpenses,
-            'previousBalance' => Money::subtract($previousRevenue, $previousExpenses),
-            'hasPreviousYearData' => $hasPreviousYearData,
-            'recentTransactions' => $this->recentTransactions($organizationId),
-            'monthlyBreakdown' => $this->monthlyBreakdown($organizationId, $year),
-            'budgetSummary' => $this->budgetSummary($organizationId, $year),
+            'recentTransactions' => $recentTransactions,
+            'budgetSummary' => $this->budgetSummary($organizationId, $year, $results['revenue'], $results['expenses']),
             'vatSummary' => $this->currentQuarterVat($organizationId),
             'receivablesAging' => $this->agingSummary($organizationId),
             'pendingOcrScans' => $this->pendingOcrScans($organizationId),
             'displayYear' => $year,
+            'isEmptyState' => $activityYear === null && $recentTransactions->isEmpty()
+                && $unpaidInvoices->count === 0 && $pendingExpenses->count === 0,
         ];
     }
 
@@ -139,10 +128,13 @@ class DashboardService
             ->map(function (JournalEntry $entry) {
                 return [
                     'id' => $entry->id,
-                    'date' => $entry->date,
+                    'date' => $entry->date->toDateString(),
                     'description' => $entry->description,
                     'reference' => $entry->reference,
-                    'amount' => (string) $entry->lines->sum('debit'),
+                    'amount' => $entry->lines->reduce(
+                        fn (string $sum, TransactionLine $line) => Money::add($sum, $line->debit),
+                        '0.00',
+                    ),
                     'type' => $this->classifyTransactionType($entry),
                 ];
             });
@@ -150,56 +142,100 @@ class DashboardService
 
     private function classifyTransactionType(JournalEntry $entry): string
     {
-        $hasRevenue = $entry->lines->contains(fn ($line) => AccountCode::isRevenue($line->account->code ?? ''));
+        $hasRevenue = $entry->lines->contains(fn ($line) => $line->account?->type === AccountType::Revenue);
 
         if ($hasRevenue) {
             return 'income';
         }
 
-        $hasExpense = $entry->lines->contains(fn ($line) => AccountCode::isExpense($line->account->code ?? ''));
+        $hasExpense = $entry->lines->contains(fn ($line) => $line->account?->type === AccountType::Expense);
 
         return $hasExpense ? 'expense' : 'transfer';
     }
 
     /**
-     * @return array<string, mixed>
+     * Use one set of posted movements for the chart, annual totals and comparison.
+     * Prior-year details are not needed in the dashboard payload.
+     *
+     * @return array{revenue: string, expenses: string, balance: string, previousRevenue: string, previousExpenses: string, previousBalance: string, hasPreviousYearData: bool, monthlyBreakdown: array<string, mixed>}
      */
-    private function monthlyBreakdown(string $organizationId, int $year): array
+    private function yearlyResults(string $organizationId, int $year): array
     {
-        // Fetch all data for the year in 3 queries instead of 6*12
-        $paidInvoices = $this->invoiceQuery->paidInYear($organizationId, $year)
-            ->groupBy(fn ($i) => Carbon::parse($i->issue_date)->month);
+        $months = array_fill(1, 12, [
+            'revenue' => '0.00',
+            'expenses' => '0.00',
+            'revenueItems' => [],
+            'expenseItems' => [],
+        ]);
+        $previous = ['revenue' => '0.00', 'expenses' => '0.00'];
+        $hasPreviousYearData = false;
+        $movements = $this->ledgerService->profitAndLossMovements(
+            $organizationId, ($year - 1).'-01-01', $year.'-12-31',
+        );
 
-        $expenses = $this->expenseService->inYear($organizationId, $year)
-            ->groupBy(fn ($e) => Carbon::parse($e->date)->month);
+        foreach ($movements as $movement) {
+            $isRevenue = $movement->type === AccountType::Revenue->value;
+            $series = $isRevenue ? 'revenue' : 'expenses';
+            $amount = $isRevenue
+                ? Money::subtract((string) $movement->credit, (string) $movement->debit)
+                : Money::subtract((string) $movement->debit, (string) $movement->credit);
 
+            if ((int) substr($movement->date, 0, 4) !== $year) {
+                $hasPreviousYearData = true;
+                $previous[$series] = Money::add($previous[$series], $amount);
+
+                continue;
+            }
+
+            $month = (int) substr($movement->date, 5, 2);
+            if (! isset($months[$month])) {
+                throw new \UnexpectedValueException('Invalid ledger month.');
+            }
+            $label = trim($movement->reference.' '.$movement->description);
+            $detail = $label.': '.preg_replace('/\B(?=(\d{3})+\.)/', "'", $amount);
+            if ($isRevenue) {
+                $months[$month]['revenue'] = Money::add($months[$month]['revenue'], $amount);
+                $months[$month]['revenueItems'][] = $detail;
+            } else {
+                $months[$month]['expenses'] = Money::add($months[$month]['expenses'], $amount);
+                $months[$month]['expenseItems'][] = $detail;
+            }
+        }
+
+        // Sales forecasts remain commercial indicators, independent of posting.
         $forecastInvoices = $this->invoiceQuery->sentOrOverdueDueInYear($organizationId, $year)
-            ->groupBy(fn ($i) => Carbon::parse($i->due_date)->month);
+            ->groupBy(fn ($invoice) => Carbon::parse($invoice->due_date)->month);
 
-        $monthlyData = collect(range(1, 12))->map(function ($month) use ($paidInvoices, $expenses, $forecastInvoices) {
-            $monthPaid = $paidInvoices->get($month, collect());
-            $monthExpenses = $expenses->get($month, collect());
-            $monthForecast = $forecastInvoices->get($month, collect());
+        $monthly = collect($months)->map(function (array $actual, int $month) use ($forecastInvoices) {
+            $forecast = $forecastInvoices->get($month, collect());
 
             return [
-                'monthIndex' => $month,
-                'revenue' => (string) $monthPaid->sum('total'),
-                'expenses' => (string) $monthExpenses->sum('amount'),
-                'forecast' => (string) $monthForecast->sum('total'),
-                'revenueItems' => $monthPaid->map(fn ($i) => $i->number.': '.number_format((float) $i->total, 2, '.', "'"))->values(),
-                'expenseItems' => $monthExpenses->map(fn ($e) => $e->description.': '.number_format((float) $e->amount, 2, '.', "'"))->values(),
-                'forecastItems' => $monthForecast->map(fn ($i) => $i->number.': '.number_format((float) $i->total, 2, '.', "'"))->values(),
+                ...$actual,
+                'forecast' => $forecast->pluck('total')->reduce(Money::add(...), '0.00'),
+                'forecastItems' => $forecast->map(fn ($i) => $i->number.': '.number_format((float) $i->total, 2, '.', "'"))->values(),
             ];
         });
 
+        $revenue = $monthly->pluck('revenue')->reduce(Money::add(...), '0.00');
+        $expenses = $monthly->pluck('expenses')->reduce(Money::add(...), '0.00');
+
         return [
-            'monthIndices' => $monthlyData->pluck('monthIndex')->values(),
-            'revenue' => $monthlyData->pluck('revenue')->values(),
-            'expenses' => $monthlyData->pluck('expenses')->values(),
-            'forecast' => $monthlyData->pluck('forecast')->values(),
-            'revenueItems' => $monthlyData->pluck('revenueItems')->values(),
-            'expenseItems' => $monthlyData->pluck('expenseItems')->values(),
-            'forecastItems' => $monthlyData->pluck('forecastItems')->values(),
+            'revenue' => $revenue,
+            'expenses' => $expenses,
+            'balance' => Money::subtract($revenue, $expenses),
+            'previousRevenue' => $previous['revenue'],
+            'previousExpenses' => $previous['expenses'],
+            'previousBalance' => Money::subtract($previous['revenue'], $previous['expenses']),
+            'hasPreviousYearData' => $hasPreviousYearData,
+            'monthlyBreakdown' => [
+                'monthIndices' => $monthly->keys(),
+                'revenue' => $monthly->pluck('revenue'),
+                'expenses' => $monthly->pluck('expenses'),
+                'forecast' => $monthly->pluck('forecast'),
+                'revenueItems' => $monthly->pluck('revenueItems'),
+                'expenseItems' => $monthly->pluck('expenseItems'),
+                'forecastItems' => $monthly->pluck('forecastItems'),
+            ],
         ];
     }
 
@@ -210,12 +246,16 @@ class DashboardService
      *
      * @return array{budgetedRevenue: string, budgetedExpenses: string, actualRevenue: string, actualExpenses: string, revenueVariance: string, expenseVariance: string, monthsElapsed: int}|null
      */
-    private function budgetSummary(string $organizationId, int $year): ?array
+    private function budgetSummary(string $organizationId, int $year, string $actualRevenue, string $actualExpenses): ?array
     {
         $budgets = Budget::withoutGlobalScope('organization')
             ->where('organization_id', $organizationId)
             ->forYear($year)
-            ->with('account')
+            ->whereHas('account', fn ($query) => $query
+                ->where('organization_id', $organizationId)
+                ->where('is_active', true)
+                ->whereIn('type', [AccountType::Revenue->value, AccountType::Expense->value]))
+            ->with('account:id,type')
             ->get();
 
         if ($budgets->isEmpty()) {
@@ -228,19 +268,14 @@ class DashboardService
         $budgetedExpenses = '0.00';
 
         foreach ($budgets as $budget) {
-            $code = $budget->account->code ?? '';
             $annualBudget = Money::multiply2((string) $budget->monthly_amount, '12');
 
-            if (AccountCode::isRevenue($code)) {
+            if ($budget->account?->type === AccountType::Revenue) {
                 $budgetedRevenue = Money::add($budgetedRevenue, $annualBudget);
-            } elseif (AccountCode::isExpense($code)) {
+            } elseif ($budget->account?->type === AccountType::Expense) {
                 $budgetedExpenses = Money::add($budgetedExpenses, $annualBudget);
             }
         }
-
-        // Actual YTD figures are already in the main metrics
-        $actualRevenue = $this->invoiceQuery->yearlyRevenue($organizationId, $year);
-        $actualExpenses = $this->expenseService->yearlyTotal($organizationId, $year);
 
         // Pro-rated budget based on months elapsed
         $proRatedRevenue = Money::multiply2(Money::divide4($budgetedRevenue, '12'), (string) $monthsElapsed);
@@ -377,68 +412,22 @@ class DashboardService
     }
 
     /**
-     * Resolve the fiscal year to display on the dashboard.
-     *
-     * Priority order:
-     * 1. Most recent year with posted journal entries (capped at current year).
-     * 2. Most recent year with any expense or invoice activity (capped at current year).
-     * 3. Current calendar year (no data at all).
-     *
-     * This prevents the dashboard from showing 0.00 CHF when an org has
-     * expenses/invoices dated in a prior year but has not yet posted any
-     * journal entries.
+     * A balance-sheet opening or a newer unposted document must not hide the
+     * latest posted result. With no result history, show the commercial activity.
      */
-    private function resolveDisplayYear(string $organizationId): int
+    private function resolveDisplayYear(string $organizationId): ?int
     {
-        $currentYear = now()->year;
+        $throughDate = now()->endOfYear()->toDateString();
+        $latest = $this->ledgerService->latestProfitAndLossDate($organizationId, $throughDate);
 
-        // Invoice and expense dates are the real business-activity signals.
-        // Journal entries are checked first in a naive implementation, but they
-        // include technical bookkeeping entries (opening balances, year-end
-        // closing) that can fall in the *next* calendar year — causing the
-        // dashboard to display an empty year with all-zero KPIs immediately
-        // after a year-end closing.
-        $latestExpenseDate = Expense::where('organization_id', $organizationId)->max('date');
-        $latestInvoiceDate = Invoice::where('organization_id', $organizationId)->max('issue_date');
-
-        $activityYears = array_filter([
-            $latestExpenseDate ? (int) Carbon::parse($latestExpenseDate)->year : null,
-            $latestInvoiceDate ? (int) Carbon::parse($latestInvoiceDate)->year : null,
-        ]);
-
-        if (! empty($activityYears)) {
-            return min(max($activityYears), $currentYear);
+        if ($latest === null) {
+            $latest = max(
+                Expense::where('organization_id', $organizationId)->where('date', '<=', $throughDate)->max('date'),
+                Invoice::where('organization_id', $organizationId)->where('issue_date', '<=', $throughDate)->max('issue_date'),
+            );
         }
 
-        // No invoice/expense activity yet — fall back to the most recent posted
-        // journal entry (covers manual-journal-entry-only organisations).
-        $latestDate = $this->ledgerService->latestPostedEntryDate($organizationId);
-
-        if ($latestDate) {
-            return min((int) Carbon::parse($latestDate)->year, $currentYear);
-        }
-
-        return $currentYear;
-    }
-
-    /**
-     * Whether the organization recorded any invoice or expense activity
-     * during the given calendar year. Used to suppress year-over-year
-     * trend indicators when there is no real comparison baseline.
-     */
-    private function hasActivityInYear(string $organizationId, int $year): bool
-    {
-        $hasInvoice = Invoice::where('organization_id', $organizationId)
-            ->whereYear('issue_date', $year)
-            ->exists();
-
-        if ($hasInvoice) {
-            return true;
-        }
-
-        return Expense::where('organization_id', $organizationId)
-            ->whereYear('date', $year)
-            ->exists();
+        return $latest === null ? null : (int) substr($latest, 0, 4);
     }
 
     private function pendingOcrScans(string $organizationId): int

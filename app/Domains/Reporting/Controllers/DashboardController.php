@@ -34,17 +34,12 @@ class DashboardController extends Controller
         $org = $currentOrg->get();
         $metrics = $dashboardService->metrics($orgId);
 
-        $isEmptyState = $metrics['revenue'] === '0.00'
-            && $metrics['expenses'] === '0.00'
-            && count($metrics['recentTransactions']) === 0;
-
         $expiredFiscalYear = FiscalYear::query()
             ->where('status', FiscalYearStatus::Expired->value)
             ->orderBy('end_date', 'desc')
             ->first();
 
         return Inertia::render('Dashboard', array_merge($metrics, [
-            'isEmptyState' => $isEmptyState,
             'hasExportModule' => FeatureFlag::enabledForOrg(OrganizationModule::FiduciaryExport->value, $org),
             'expiredFiscalYear' => $expiredFiscalYear ? [
                 'id' => $expiredFiscalYear->id,
