@@ -20,8 +20,8 @@ class VatReportRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'from_date' => ['required', 'date'],
-            'to_date' => ['required', 'date', 'after:from_date'],
+            'from_date' => ['required', 'date_format:Y-m-d'],
+            'to_date' => ['required', 'date_format:Y-m-d', 'after:from_date'],
         ];
     }
 }

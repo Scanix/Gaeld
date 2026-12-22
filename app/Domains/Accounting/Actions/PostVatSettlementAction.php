@@ -10,6 +10,7 @@ use App\Domains\Accounting\Services\LedgerQueryService;
 use App\Domains\Accounting\Services\LedgerService;
 use App\Domains\Accounting\Services\VatPeriodLockService;
 use App\Domains\Accounting\Services\VatReportService;
+use App\Domains\Organizations\Models\Organization;
 use App\Support\Money;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -34,7 +35,18 @@ final class PostVatSettlementAction
 
     public function execute(string $orgId, string $fromDate, string $toDate, ?int $lockedByUserId = null): JournalEntry
     {
-        $this->vatPeriodLocks->assertPeriodUnlocked($orgId, $fromDate, $toDate);
+        return DB::transaction(function () use ($orgId, $fromDate, $toDate, $lockedByUserId): JournalEntry {
+            // Different time ranges have different references but can cover
+            // the same sale. Claim the organization before testing coverage.
+            Organization::withoutGlobalScopes()->whereKey($orgId)->lockForUpdate()->firstOrFail(['id']);
+
+            return $this->postSettlement($orgId, $fromDate, $toDate, $lockedByUserId);
+        });
+    }
+
+    private function postSettlement(string $orgId, string $fromDate, string $toDate, ?int $lockedByUserId): JournalEntry
+    {
+        $this->vatPeriodLocks->assertPeriodUnlocked($orgId, $fromDate, $toDate, forSettlement: true);
 
         $report = $this->vatReportService->generateFresh($orgId, $fromDate, $toDate);
 
@@ -84,34 +96,32 @@ final class PostVatSettlementAction
 
         $reference = $this->resolveReference($orgId, $fromDate, $toDate);
 
-        return DB::transaction(function () use ($orgId, $reference, $toDate, $fromDate, $lines, $totalOutputVat, $totalInputVat, $netVat, $lockedByUserId): JournalEntry {
-            $journalEntry = $this->ledgerService->postEntry($orgId, new JournalEntryData(
-                date: $toDate,
-                reference: $reference,
-                description: "VAT settlement for period {$fromDate} to {$toDate}",
-                lines: $lines,
-            ));
+        $journalEntry = $this->ledgerService->postEntry($orgId, new JournalEntryData(
+            date: $toDate,
+            reference: $reference,
+            description: "VAT settlement for period {$fromDate} to {$toDate}",
+            lines: $lines,
+        ));
 
-            $journalEntry->update([
-                'type' => 'vat_settlement',
-                'vat_period_start' => $fromDate,
-                'vat_period_end' => $toDate,
-                'vat_period_locked_at' => now(),
-                'vat_period_locked_by_user_id' => $lockedByUserId,
-            ]);
+        $journalEntry->update([
+            'type' => 'vat_settlement',
+            'vat_period_start' => $fromDate,
+            'vat_period_end' => $toDate,
+            'vat_period_locked_at' => now(),
+            'vat_period_locked_by_user_id' => $lockedByUserId,
+        ]);
 
-            Log::info('VAT settlement posted', [
-                'organization_id' => $orgId,
-                'period' => "{$fromDate} to {$toDate}",
-                'reference' => $reference,
-                'output_vat' => $totalOutputVat,
-                'input_vat' => $totalInputVat,
-                'net_vat' => $netVat,
-                'journal_entry_id' => $journalEntry->id,
-            ]);
+        Log::info('VAT settlement posted', [
+            'organization_id' => $orgId,
+            'period' => "{$fromDate} to {$toDate}",
+            'reference' => $reference,
+            'output_vat' => $totalOutputVat,
+            'input_vat' => $totalInputVat,
+            'net_vat' => $netVat,
+            'journal_entry_id' => $journalEntry->id,
+        ]);
 
-            return $journalEntry;
-        });
+        return $journalEntry;
     }
 
     /**

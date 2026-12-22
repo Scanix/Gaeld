@@ -8,6 +8,7 @@ use App\Domains\Accounting\Enums\AccountType;
 use App\Domains\Accounting\Models\JournalEntry;
 use App\Domains\Accounting\Models\JournalEntryAttachment;
 use App\Domains\Accounting\Queries\AccountQuery;
+use App\Domains\Accounting\Services\VatSettlementReversals;
 use App\Domains\Banking\Actions\UnreconcileTransactionAction;
 use App\Domains\Banking\Exceptions\AlreadyReconciledException;
 use App\Domains\Banking\Exceptions\NotReconciledException;
@@ -467,16 +468,11 @@ class ReconciliationController extends Controller
             ->pluck('vat_settlement_journal_entry_id')
             ->map(fn ($id): string => (string) $id)
             ->all();
-        $reversedReferences = JournalEntry::query()
-            ->where('organization_id', $organizationId)
-            ->where('is_posted', true)
-            ->whereIn('reference', $settlements->map(fn ($settlement): string => 'REV-'.$settlement->reference)->all())
-            ->pluck('reference')
-            ->all();
+        $reversals = VatSettlementReversals::inspect($organizationId, $settlements);
 
         return $settlements
             ->reject(fn (JournalEntry $settlement): bool => in_array((string) $settlement->id, $matchedIds, true)
-                || in_array('REV-'.$settlement->reference, $reversedReferences, true))
+                || isset($reversals[$settlement->id]))
             ->map(function (JournalEntry $settlement): ?array {
                 $line = $settlement->lines->first(
                     fn ($line): bool => $line->account?->code === AccountCode::VAT_PAYABLE_AFC,

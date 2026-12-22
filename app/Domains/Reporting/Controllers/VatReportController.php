@@ -7,6 +7,7 @@ use App\Domains\Accounting\Exceptions\DuplicateReferenceException;
 use App\Domains\Accounting\Exceptions\VatPeriodLockedException;
 use App\Domains\Accounting\Models\Account;
 use App\Domains\Accounting\Models\JournalEntry;
+use App\Domains\Accounting\Services\VatPeriodLockService;
 use App\Domains\Accounting\Services\VatReportService;
 use App\Domains\Organizations\Services\CurrentOrganization;
 use App\Domains\Reporting\Requests\VatReportRequest;
@@ -27,7 +28,7 @@ class VatReportController extends Controller
 {
     use HandlesFlashErrorResponses;
 
-    public function vatReport(Request $request, VatReportService $service, CurrentOrganization $currentOrg): Response
+    public function vatReport(Request $request, VatReportService $service, CurrentOrganization $currentOrg, VatPeriodLockService $periods): Response
     {
         $this->authorize('viewAny', Account::class);
 
@@ -37,32 +38,8 @@ class VatReportController extends Controller
 
         $report = $service->generate($currentOrg->id(), $from, $to);
 
-        $settlementReference = "VAT-SETTLEMENT-{$from}-{$to}";
-
-        // The settlement may have been re-posted under a versioned reference
-        // (e.g. "-v2") after an earlier attempt for this period was reversed —
-        // see PostVatSettlementAction::resolveReference(). Look at the most
-        // recent posted attempt, not just the original base reference.
-        $latestSettlement = JournalEntry::where('organization_id', $currentOrg->id())
-            ->where('is_posted', true)
-            ->where(function ($query) use ($settlementReference) {
-                $query->where('reference', $settlementReference)
-                    ->orWhere('reference', 'like', "{$settlementReference}-v%");
-            })
-            ->orderByDesc('created_at')
-            ->first();
-
-        $isSettled = false;
-        if ($latestSettlement) {
-            $isReversed = JournalEntry::where('organization_id', $currentOrg->id())
-                ->where('reference', "REV-{$latestSettlement->reference}")
-                ->where('is_posted', true)
-                ->exists();
-
-            $isSettled = ! $isReversed;
-        }
-
-        $report['is_settled'] = $isSettled;
+        $report['settlement_status'] = $periods->status($currentOrg->id(), $from, $to);
+        $report['is_settled'] = $report['settlement_status'] === 'settled';
 
         return Inertia::render('Reports/VatReport', [
             'report' => $report,

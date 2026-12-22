@@ -1141,6 +1141,8 @@ return [
     'vat_payment_does_not_match_balance' => 'La transaction ne correspond pas au solde TVA à payer ou à récupérer.',
     'vat_settlement_not_available' => 'Le règlement TVA sélectionné n’est pas disponible.',
     'vat_settlement_already_reconciled' => 'Le règlement TVA sélectionné est déjà rapproché.',
+    'vat_period_review' => 'Un décompte TVA doit être vérifié. Contrôlez les dates et les contre-passations dans le journal avant de poursuivre.',
+    'vat_period_partial' => 'Cette période est partiellement décomptée. Sélectionnez uniquement les dates encore ouvertes.',
     'vat_period_locked' => 'Cette période TVA est verrouillée et ne peut plus être modifiée. Contre-passez le règlement avant de la corriger.',
     'transactions_imported' => ':count transactions importées depuis :filename.',
     'match_confirmed' => 'Association confirmée et paiement enregistré pour la facture :number.',

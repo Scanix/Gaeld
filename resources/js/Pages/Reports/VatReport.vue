@@ -13,6 +13,7 @@ import ExportDropdown from '@/Components/UI/ExportDropdown.vue'
 import ConfirmDialog from '@/Components/UI/ConfirmDialog.vue'
 import SharePrintButton from '@/Components/UI/SharePrintButton.vue'
 import HelpText from '@/Components/HelpText.vue'
+import { canPostVatPeriod, quarterDates, vatPeriodMode } from '@/lib/vatSettlement'
 import { usePermissions } from '@/lib/usePermissions'
 import { useTranslations } from '@/lib/useTranslations'
 import { useFormatters } from '@/lib/useFormatters'
@@ -32,13 +33,13 @@ const initialMonth = Number.parseInt(initialFrom.slice(5, 7), 10)
 const initialYear = Number.parseInt(initialFrom.slice(0, 4), 10)
 const initialQuarter = Math.ceil(initialMonth / 3)
 const currentDate = new Date()
-const mode = ref('quarter')
+const mode = ref(vatPeriodMode(props.report?.period, initialYear, initialQuarter))
 const year = ref(Number.isFinite(initialYear) ? initialYear : currentDate.getFullYear())
 const quarter = ref(initialQuarter >= 1 && initialQuarter <= 4
   ? initialQuarter
   : Math.ceil((currentDate.getMonth() + 1) / 3))
-const customFrom = ref('')
-const customTo = ref('')
+const customFrom = ref(initialFrom)
+const customTo = ref(props.report?.period?.to ?? '')
 
 const quarterOptions = [
   { value: 1, label: t('quarter_q1') },
@@ -51,12 +52,6 @@ const modeOptions = computed(() => [
   { value: 'quarter', label: t('by_quarter') },
   { value: 'custom', label: t('custom_period') },
 ])
-
-function quarterDates(y, q) {
-  const starts = ['01-01', '04-01', '07-01', '10-01']
-  const ends   = ['03-31', '06-30', '09-30', '12-31']
-  return { from: `${y}-${starts[q - 1]}`, to: `${y}-${ends[q - 1]}` }
-}
 
 const exportParams = computed(() => {
   if (mode.value === 'quarter') {
@@ -84,7 +79,14 @@ const settleForm = useForm({
   to_date: '',
 })
 
+const canSettle = computed(() => can('accounting.create') && canPostVatPeriod(props.report, exportParams.value))
+
+watch(canSettle, (available) => {
+  if (!available) showSettle.value = false
+})
+
 function postSettlement() {
+  if (!canSettle.value || isPeriodClosed.value || settleForm.processing) return
   const params = exportParams.value
   settleForm.from_date = params.from_date
   settleForm.to_date = params.to_date
@@ -143,7 +145,7 @@ const { isClosed: isPeriodClosed, closedYear } = useClosedFiscalYear(periodDate)
         <SharePrintButton :title="t('vat_report')" />
         <ExportDropdown base-url="/reports/vat/export" :params="exportParams" />
         <Button
-          v-if="can('accounting.create') && report && !report.is_settled && (Number(report.total_output_vat || 0) !== 0 || Number(report.total_input_vat || 0) !== 0)"
+          v-if="canSettle"
           variant="outline"
           :disabled="isPeriodClosed"
           :title="isPeriodClosed ? t('fiscal_year_closed_action_disabled') : undefined"
@@ -158,6 +160,12 @@ const { isClosed: isPeriodClosed, closedYear } = useClosedFiscalYear(periodDate)
     <ClosedYearBanner v-if="isPeriodClosed" :year="closedYear" />
 
     <template v-if="report">
+      <p v-if="report.settlement_status === 'review'" role="status" class="mb-4">
+        {{ t('vat_period_review') }}
+      </p>
+      <p v-else-if="report.settlement_status === 'partial'" role="status" class="mb-4">
+        {{ t('vat_period_partial') }}
+      </p>
       <!-- Section 200: Umsatz (Revenue) -->
       <Card class="mb-4">
         <CardHeader>

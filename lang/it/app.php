@@ -1107,6 +1107,8 @@ return [
     'vat_payment_does_not_match_balance' => 'La transazione non corrisponde al saldo IVA da pagare o rimborsabile.',
     'vat_settlement_not_available' => 'Il regolamento IVA selezionato non è disponibile.',
     'vat_settlement_already_reconciled' => 'Il regolamento IVA selezionato è già stato riconciliato.',
+    'vat_period_review' => 'Occorre verificare un rendiconto IVA. Controllare le date e gli storni nel giornale prima di procedere.',
+    'vat_period_partial' => 'Il rendiconto copre solo parte del periodo. Selezionare soltanto le date ancora aperte.',
     'vat_period_locked' => 'Questo periodo IVA è bloccato e non può essere modificato. Stornare il regolamento prima di correggerlo.',
     'transactions_imported' => ':count transazioni importate da :filename.',
     'match_confirmed' => 'Corrispondenza confermata e pagamento registrato per la fattura :number.',

@@ -52,9 +52,11 @@ class VatEntry extends Model
         });
 
         static::updating(function (VatEntry $vatEntry): void {
-            app(VatPeriodLockService::class)->assertUnlockedForJournalEntry(
-                (string) ($vatEntry->journal_entry_id ?: $vatEntry->getOriginal('journal_entry_id')),
-            );
+            $periods = app(VatPeriodLockService::class);
+            if ($vatEntry->isDirty('journal_entry_id')) {
+                $periods->assertUnlockedForJournalEntry((string) $vatEntry->getRawOriginal('journal_entry_id'));
+            }
+            $periods->assertUnlockedForJournalEntry((string) $vatEntry->journal_entry_id);
         });
 
         static::deleting(function (VatEntry $vatEntry): void {

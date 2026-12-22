@@ -8,11 +8,11 @@ use App\Domains\Accounting\Enums\FiscalYearStatus;
 use App\Domains\Accounting\Models\Account;
 use App\Domains\Accounting\Models\FiscalYear;
 use App\Domains\Accounting\Models\JournalEntry;
-use App\Domains\Accounting\Models\VatEntry;
 use App\Domains\Accounting\Services\ArchivePackageService;
 use App\Domains\Accounting\Services\ClosingAccountsService;
 use App\Domains\Accounting\Services\FiscalYearService;
 use App\Domains\Accounting\Services\LedgerService;
+use App\Domains\Accounting\Services\VatPeriodLockService;
 use App\Domains\Organizations\Models\Organization;
 use App\Domains\Users\Models\User;
 use App\Support\Money;
@@ -33,6 +33,7 @@ class YearEndClosingAction
         private readonly LedgerService $ledger,
         private readonly GenerateOpeningBalancesAction $openingBalances,
         private readonly ArchivePackageService $packages,
+        private readonly VatPeriodLockService $vatPeriods,
     ) {}
 
     /**
@@ -44,70 +45,49 @@ class YearEndClosingAction
      */
     public function execute(Organization $org, array $validated, User $actingUser): bool
     {
-        $orgId = $org->id;
-        $year = (int) $validated['year'];
+        // Read balances and VAT coverage after acquiring the same lock as
+        // settlement posting. An in-flight reversal may reopen a quarter.
+        [$nextYearCreated, $context] = DB::transaction(function () use ($org, $validated, $actingUser): array {
+            $org = Organization::withoutGlobalScopes()->whereKey($org->id)->lockForUpdate()->firstOrFail();
+            $orgId = $org->id;
+            $year = (int) $validated['year'];
 
-        $fiscalYear = $this->resolveFiscalYear($orgId, $year, $validated['fiscal_year_id'] ?? null);
+            $fiscalYear = $this->resolveFiscalYear($orgId, $year, $validated['fiscal_year_id'] ?? null);
 
-        if ($fiscalYear !== null) {
-            $year = (int) $fiscalYear->start_date->year;
-            $from = $fiscalYear->start_date->toDateString();
-            $to = $fiscalYear->end_date->toDateString();
-        } else {
-            $from = "{$year}-01-01";
-            $to = "{$year}-12-31";
-        }
+            if ($fiscalYear !== null) {
+                $year = (int) $fiscalYear->start_date->year;
+                $from = $fiscalYear->start_date->toDateString();
+                $to = $fiscalYear->end_date->toDateString();
+            } else {
+                $from = "{$year}-01-01";
+                $to = "{$year}-12-31";
+            }
 
-        [$income, $expenses] = $this->closingAccounts->compute($orgId, $from, $to);
+            [$income, $expenses] = $this->closingAccounts->compute($orgId, $from, $to);
 
-        if (empty(array_merge($income, $expenses))) {
-            throw new \RuntimeException('No accounts to close for this period.');
-        }
+            if (empty(array_merge($income, $expenses))) {
+                throw new \RuntimeException('No accounts to close for this period.');
+            }
 
-        $unsettled = $this->getUnsettledVatPeriods($orgId, $from, $to);
-        if (! empty($unsettled)) {
-            throw new \RuntimeException(__('app.fiscal_year_unsettled_vat', [
-                'year' => $year,
-                'periods' => implode(', ', $unsettled),
-            ]));
-        }
+            $unsettled = $this->vatPeriods->unsettledQuarters($orgId, $from, $to);
+            if (! empty($unsettled)) {
+                throw new \RuntimeException(__('app.fiscal_year_unsettled_vat', [
+                    'year' => $year,
+                    'periods' => implode(', ', $unsettled),
+                ]));
+            }
 
-        $resultAccount = Account::where('organization_id', $orgId)
-            ->where('code', $validated['result_account_code'])
-            ->first();
+            $resultAccount = Account::where('organization_id', $orgId)
+                ->where('code', $validated['result_account_code'])
+                ->first();
 
-        if (! $resultAccount) {
-            throw new \RuntimeException("Account '{$validated['result_account_code']}' not found.");
-        }
+            if (! $resultAccount) {
+                throw new \RuntimeException("Account '{$validated['result_account_code']}' not found.");
+            }
 
-        $closingReference = $this->resolveClosingReference($orgId, (string) $validated['reference']);
+            $closingReference = $this->resolveClosingReference($orgId, (string) $validated['reference']);
 
-        // The entire closing workflow must be atomic: posting the closing
-        // entry, locking the fiscal year, archiving documents, and
-        // generating the next year's opening balances are all part of one
-        // logical operation. If any later step fails (e.g. a duplicate
-        // "OPENING-{year}" reference when re-closing after a reopen), every
-        // earlier step must roll back too — otherwise the org is left with
-        // a posted closing entry and a locked fiscal year but no opening
-        // balances, which is an inconsistent, hard-to-recover state.
-        $nextYearCreated = false;
-
-        DB::transaction(function () use (
-            $income,
-            $expenses,
-            $year,
-            $validated,
-            $resultAccount,
-            $orgId,
-            $org,
-            $fiscalYear,
-            $actingUser,
-            $closingReference,
-            $from,
-            $to,
-            &$nextYearCreated,
-        ): void {
-            Organization::withoutGlobalScopes()->whereKey($orgId)->lockForUpdate()->firstOrFail();
+            $nextYearCreated = false;
             $lines = [];
             $netDebitOnResult = '0';
             $netCreditOnResult = '0';
@@ -174,19 +154,21 @@ class YearEndClosingAction
                 'status' => FiscalYearStatus::Closed, 'locked_at' => now(), 'locked_by_user_id' => $actingUser->id,
             ]);
             $this->packages->request($org, $capturePeriod, $actingUser, archivalPdf: null);
+
+            return [$nextYearCreated, [
+                'organization_id' => $orgId,
+                'fiscal_year' => $year,
+                'fiscal_year_id' => $fiscalYear?->id,
+                'from_date' => $from,
+                'to_date' => $to,
+                'closing_date' => $validated['closing_date'],
+                'reference' => $validated['reference'],
+                'revenue_accounts_closed' => count($income),
+                'expense_accounts_closed' => count($expenses),
+            ]];
         });
 
-        Log::info('Year-end closing completed', [
-            'organization_id' => $orgId,
-            'fiscal_year' => $year,
-            'fiscal_year_id' => $fiscalYear?->id,
-            'from_date' => $from,
-            'to_date' => $to,
-            'closing_date' => $validated['closing_date'],
-            'reference' => $validated['reference'],
-            'revenue_accounts_closed' => count($income),
-            'expense_accounts_closed' => count($expenses),
-        ]);
+        Log::info('Year-end closing completed', $context);
 
         return $nextYearCreated;
     }
@@ -222,44 +204,5 @@ class YearEndClosingAction
             ->where('organization_id', $orgId)
             ->whereYear('start_date', $year)
             ->first();
-    }
-
-    /**
-     * Return quarter labels (e.g. "Q1", "Q2") for which no VAT settlement
-     * journal entry exists in the given year.
-     *
-     * @return string[]
-     */
-    private function getUnsettledVatPeriods(string $orgId, string $fromDate, string $toDate): array
-    {
-        $unsettled = [];
-        $periodStart = Carbon::parse($fromDate)->startOfQuarter();
-        $periodEnd = Carbon::parse($toDate)->endOfQuarter();
-
-        for ($quarterStart = $periodStart; $quarterStart->lte($periodEnd); $quarterStart->addQuarter()) {
-            $from = $quarterStart->toDateString();
-            $to = $quarterStart->copy()->endOfQuarter()->toDateString();
-            $hasVatActivity = VatEntry::query()
-                ->whereHas('journalEntry', fn ($jq) => $jq
-                    ->where('organization_id', $orgId)
-                    ->whereBetween('date', [$from, $to])
-                )
-                ->exists();
-
-            if (! $hasVatActivity) {
-                continue;
-            }
-
-            $exists = JournalEntry::where('organization_id', $orgId)
-                ->where('type', 'vat_settlement')
-                ->where('reference', "VAT-SETTLEMENT-{$from}-{$to}")
-                ->exists();
-
-            if (! $exists) {
-                $unsettled[] = 'Q'.$quarterStart->quarter.' '.$quarterStart->year;
-            }
-        }
-
-        return $unsettled;
     }
 }

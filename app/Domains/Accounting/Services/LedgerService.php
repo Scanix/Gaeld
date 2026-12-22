@@ -18,6 +18,7 @@ use App\Domains\Accounting\Models\CostCenter;
 use App\Domains\Accounting\Models\FiscalYear;
 use App\Domains\Accounting\Models\JournalEntry;
 use App\Domains\Accounting\Models\TransactionLine;
+use App\Domains\Accounting\Models\VatEntry;
 use App\Domains\Organizations\Models\Organization;
 use App\Support\Money;
 use Illuminate\Database\QueryException;
@@ -123,6 +124,13 @@ class LedgerService
     public function postDraft(JournalEntry $journalEntry): JournalEntry
     {
         return DB::transaction(function () use ($journalEntry): JournalEntry {
+            // Draft VAT does not enter a settlement until the draft is posted.
+            // Take the same lock order as settlement and year-end closing.
+            $hasVat = VatEntry::where('journal_entry_id', $journalEntry->id)->exists();
+            if ($hasVat) {
+                Organization::withoutGlobalScopes()->whereKey($journalEntry->organization_id)->sharedLock()->firstOrFail(['id']);
+            }
+            VatSettlementReversals::synchronizePosting($journalEntry);
             $lockedEntry = JournalEntry::query()
                 ->whereKey($journalEntry->getKey())
                 ->lockForUpdate()
@@ -134,6 +142,11 @@ class LedgerService
             }
 
             $this->guardClosedFiscalYear($lockedEntry->organization_id, $lockedEntry->date->toDateString());
+
+            if ($hasVat) {
+                $date = $lockedEntry->date->toDateString();
+                app(VatPeriodLockService::class)->assertPeriodUnlocked($lockedEntry->organization_id, $date, $date);
+            }
 
             if (! $lockedEntry->isBalanced()) {
                 throw new UnbalancedEntryException('Journal entry is not balanced.');
