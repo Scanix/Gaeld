@@ -46,7 +46,7 @@ RUN apk add --no-cache --virtual .build-deps $PHPIZE_DEPS \
 COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
 
 # Install Node.js and pnpm (for frontend build)
-RUN apk add --no-cache nodejs npm && npm install -g pnpm
+RUN apk add --no-cache nodejs npm && npm install -g pnpm@11.29.1
 
 # Create Sail-compatible user expected by vendor/bin/sail
 RUN addgroup -S -g 1000 sail \

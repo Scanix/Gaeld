@@ -94,6 +94,12 @@ def main():
             secret.unlink()
             installation.artisan('down')
             installation.start()
+            for service in ("app", "web"):
+                installation.compose(
+                    "exec", "-T", service, "sh", "-ec",
+                    'cd /var/www/html/public/build && test -s manifest.json && '
+                    'maps="$(find . -iname \'*.map\' -print)" && test -z "$maps"',
+                )
             cookie_jar = http.cookiejar.CookieJar()
             client = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cookie_jar))
             with client.open(environment['APP_URL'] + '/login', timeout=15) as response:
