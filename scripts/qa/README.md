@@ -17,6 +17,12 @@ git archive --format=tar.gz --output=/tmp/gaeld-ce.tar.gz HEAD
 ./scripts/qa/check-ce-artifact.sh /tmp/gaeld-ce.tar.gz
 ```
 
+For a newly built managed release, run
+`bash scripts/qa/check-ce-artifact.sh --managed-release /path/to/gaeld-ce-<version>.tar.gz`.
+This also requires the build manifest and rejects source maps under
+`public/build`. Keep the standard audit for Git source archives and previously
+released upgrade inputs.
+
 The current worktree may contain the private EE checkout for local SaaS tests;
 run the audit against the clean archive rather than using it as a release
 artifact.

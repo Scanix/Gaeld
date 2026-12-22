@@ -5,6 +5,16 @@ set -euo pipefail
 readonly SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 readonly API_ROOT="$(CDPATH='' cd -- "$SCRIPT_DIR/../.." && pwd)"
 
+managed_release=false
+if [[ "${1:-}" == --managed-release ]]; then
+    managed_release=true
+    shift
+    if [[ "$#" -ne 1 ]]; then
+        printf 'Expected a new managed CE release archive.\n' >&2
+        exit 2
+    fi
+fi
+
 target="${1:-$API_ROOT}"
 temporary_directory=''
 check_root=''
@@ -71,6 +81,19 @@ prepare_target
 
 if [[ -z "$check_root" ]]; then
     exit 1
+fi
+
+# Older public packages may contain maps of CE sources and public dependencies.
+# Only new managed distribution outputs must contain a map-free build.
+if [[ "$managed_release" == true ]]; then
+    if [[ "$is_archive" != true || ! -s "$check_root/public/build/manifest.json" ]]; then
+        fail "managed release archive is missing the public build manifest"
+    else
+        maps="$(find "$check_root/public/build" -iname '*.map' -print -quit)"
+        if [[ -n "$maps" ]]; then
+            fail "managed release archive contains public source maps"
+        fi
+    fi
 fi
 
 if [[ "$is_archive" == true ]]; then

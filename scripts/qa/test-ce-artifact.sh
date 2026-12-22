@@ -53,6 +53,32 @@ git -C "$FIXTURE_ROOT" add .gitattributes
 git -C "$FIXTURE_ROOT" -c user.name='Artifact regression' -c user.email='artifact-regression@example.invalid' \
     -c commit.gpgsign=false commit --quiet -m 'Use repository archive attributes'
 
+# Check new managed releases separately from historical upgrade inputs.
+managed="$TEMPORARY_DIRECTORY/managed"
+managed_archive="$TEMPORARY_DIRECTORY/managed.tar.gz"
+mkdir -p "$managed/public/build/assets"
+cp "$FIXTURE_ROOT/composer.json" "$managed/"
+tar -czf "$managed_archive" -C "$managed" .
+if bash "$SCRIPT_DIR/check-ce-artifact.sh" --managed-release "$managed_archive" > "$TEMPORARY_DIRECTORY/audit.log" 2>&1; then
+    fail 'managed release without a manifest was accepted'
+fi
+grep -Fq 'missing the public build manifest' "$TEMPORARY_DIRECTORY/audit.log" || fail 'missing manifest diagnostic'
+printf '{}\n' > "$managed/public/build/manifest.json"
+printf 'console.log("CE")\n' > "$managed/public/build/assets/app.js"
+tar -czf "$managed_archive" -C "$managed" .
+bash "$SCRIPT_DIR/check-ce-artifact.sh" --managed-release "$managed_archive" || fail 'clean managed release was rejected'
+for extension in map MaP; do
+    map="$managed/public/build/assets/app.js.$extension"
+    printf '{"version":3,"sources":["public.js"]}\n' > "$map"
+    tar -czf "$managed_archive" -C "$managed" .
+    assert_audit_passes "$managed_archive"
+    if bash "$SCRIPT_DIR/check-ce-artifact.sh" --managed-release "$managed_archive" > "$TEMPORARY_DIRECTORY/audit.log" 2>&1; then
+        fail "managed release with a .$extension source map was accepted"
+    fi
+    grep -Fq 'contains public source maps' "$TEMPORARY_DIRECTORY/audit.log" || fail 'missing source map diagnostic'
+    rm "$map"
+done
+
 # Source audits must continue accepting tracked tests and their configuration.
 assert_audit_passes "$FIXTURE_ROOT"
 

@@ -5,7 +5,11 @@ RUN corepack enable && corepack prepare pnpm@11.29.1 --activate
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
-RUN SENTRY_AUTH_TOKEN='' pnpm build
+# Keep diagnostic maps out of the image. Separate private builds can still upload them.
+RUN SENTRY_AUTH_TOKEN='' pnpm build --sourcemap false \
+    && test -s public/build/manifest.json \
+    && maps="$(find public/build -iname '*.map' -print -quit)" \
+    && test -z "$maps"
 
 FROM php:8.4.28-fpm-trixie@sha256:495ab94788034640ddd6fb313476e75570261622c42704e5ae02047b8d934ea0 AS runtime
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
