@@ -1129,6 +1129,7 @@ return [
     'unreconcile' => 'Annuler le rapprochement',
     'unreconcile_confirm' => "Annuler ce rapprochement ? L'écriture comptable sera contrepassée et le paiement de facture/dépense lié sera supprimé. La transaction redevient non rapprochée afin de pouvoir l'associer correctement.",
     'transaction_reconciled_invoice' => 'Transaction rapprochée avec la facture :number.',
+    'reconciliation_expense_mismatch' => 'Vérifiez le compte bancaire, le montant et les rapprochements existants de cette dépense comptabilisée.',
     'reconciliation_currency_mismatch' => 'La pièce, le compte bancaire et l’organisation doivent avoir la même devise. Enregistrez les paiements en devises étrangères séparément avec le taux de change.',
     'transaction_reconciled_expense' => 'Transaction rapprochée avec la dépense.',
     'vat_payment' => 'Paiement TVA',

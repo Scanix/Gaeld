@@ -1132,6 +1132,7 @@ return [
     'unreconcile' => 'Abgleich rückgängig machen',
     'unreconcile_confirm' => 'Diesen Abgleich rückgängig machen? Die Buchung wird storniert und eine verknüpfte Rechnungs-/Ausgabenzahlung wird entfernt. Die Transaktion ist danach wieder nicht abgeglichen und kann korrekt zugeordnet werden.',
     'transaction_reconciled_invoice' => 'Transaktion mit Rechnung :number abgeglichen.',
+    'reconciliation_expense_mismatch' => 'Prüfen Sie Bankkonto, Betrag und vorhandene Zuordnungen dieser gebuchten Ausgabe.',
     'reconciliation_currency_mismatch' => 'Beleg, Bankkonto und Organisation müssen dieselbe Währung verwenden. Erfassen Sie Fremdwährungszahlungen separat mit dem Wechselkurs.',
     'transaction_reconciled_expense' => 'Transaktion mit Ausgabe abgeglichen.',
     'vat_payment' => 'MWST-Zahlung',

@@ -1186,6 +1186,7 @@ return [
     'unreconcile' => 'Undo reconciliation',
     'unreconcile_confirm' => 'Undo this reconciliation? The journal entry will be reversed and any linked invoice/expense payment will be removed. The transaction becomes unreconciled again so you can match it correctly.',
     'transaction_reconciled_invoice' => 'Transaction reconciled with invoice :number.',
+    'reconciliation_expense_mismatch' => 'Check the bank account, amount and existing matches for this posted expense.',
     'reconciliation_currency_mismatch' => 'The document, bank account and organization must use the same currency. Record foreign-currency payments separately with the exchange rate.',
     'transaction_reconciled_expense' => 'Transaction reconciled with expense.',
     'vat_payment' => 'VAT payment',

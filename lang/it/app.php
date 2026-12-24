@@ -1095,6 +1095,7 @@ return [
     'unreconcile' => 'Annulla riconciliazione',
     'unreconcile_confirm' => 'Annullare questa riconciliazione? La registrazione contabile verrà stornata e l’eventuale pagamento di fattura/spesa collegato verrà rimosso. La transazione torna non riconciliata e potrà essere associata correttamente.',
     'transaction_reconciled_invoice' => 'Transazione riconciliata con la fattura :number.',
+    'reconciliation_expense_mismatch' => 'Verifica il conto bancario, l’importo e le riconciliazioni esistenti di questa spesa contabilizzata.',
     'reconciliation_currency_mismatch' => 'Il documento, il conto bancario e l’organizzazione devono avere la stessa valuta. Registra separatamente i pagamenti in valuta estera con il tasso di cambio.',
     'transaction_reconciled_expense' => 'Transazione riconciliata con la spesa.',
     'vat_payment' => 'Pagamento IVA',

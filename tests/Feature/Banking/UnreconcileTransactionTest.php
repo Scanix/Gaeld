@@ -8,10 +8,12 @@ use App\Domains\Accounting\Models\JournalEntry;
 use App\Domains\Banking\Actions\UnreconcileTransactionAction;
 use App\Domains\Banking\Enums\BankTransactionType;
 use App\Domains\Banking\Exceptions\NotReconciledException;
+use App\Domains\Banking\Exceptions\ReconciliationFailedException;
 use App\Domains\Banking\Models\BankAccount;
 use App\Domains\Banking\Models\BankTransaction;
 use App\Domains\Banking\Services\ReconciliationService;
 use App\Domains\Contacts\Models\Contact;
+use App\Domains\Expenses\Actions\PostExpenseAction;
 use App\Domains\Expenses\Enums\ExpenseStatus;
 use App\Domains\Expenses\Models\Expense;
 use App\Domains\Invoicing\Enums\InvoiceStatus;
@@ -120,6 +122,112 @@ class UnreconcileTransactionTest extends TestCase
         app(UnreconcileTransactionAction::class)->execute($reconciled);
 
         $this->assertEquals(InvoiceStatus::Overdue, $invoice->fresh()->status);
+    }
+
+    private function postedExpense(): Expense
+    {
+        $expense = Expense::factory()->create([
+            'organization_id' => $this->organization->id,
+            'vendor' => 'Example Software',
+            'expense_account_code' => '6530',
+            'amount' => '100.00',
+            'date' => '2026-03-11',
+            'status' => ExpenseStatus::Approved,
+        ]);
+
+        return app(PostExpenseAction::class)->execute($expense, '6530', '1020');
+    }
+
+    private function softwareDebit(string $amount = '100.00'): BankTransaction
+    {
+        return BankTransaction::create([
+            'bank_account_id' => $this->bankAccount->id,
+            'date' => '2026-03-12',
+            'creditor_name' => 'Example Software',
+            'amount' => $amount,
+            'type' => BankTransactionType::Debit,
+        ]);
+    }
+
+    public function test_manual_match_and_unmatch_preserve_the_original_expense_posting(): void
+    {
+        $expense = $this->postedExpense();
+        $transaction = $this->softwareDebit();
+
+        $this->actAsOrg()->post(route('reconciliation.expense', $transaction), [
+            'expense_id' => $expense->id,
+            'expense_account_code' => '6530',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $transaction->refresh();
+        $this->assertTrue($transaction->is_reconciled);
+        $this->assertSame($expense->id, $transaction->matched_expense_id);
+        $this->assertDatabaseCount('journal_entries', 1);
+        $this->assertNull($transaction->journal_entry_id);
+        $this->assertSame('10000.00', $this->bankAccount->fresh()->balance);
+
+        $result = app(UnreconcileTransactionAction::class)->execute($transaction);
+        $this->assertFalse($result->is_reconciled);
+        $this->assertNull($result->matched_expense_id);
+        $this->assertSame(ExpenseStatus::Posted, $expense->fresh()->status);
+        $this->assertSame($expense->journal_entry_id, $expense->fresh()->journal_entry_id);
+        $this->assertDatabaseCount('journal_entries', 1);
+        $this->assertSame('10000.00', $this->bankAccount->fresh()->balance);
+    }
+
+    public function test_auto_match_links_the_existing_posting_only_once(): void
+    {
+        config(['features.auto_reconciliation' => true]);
+        $expense = $this->postedExpense();
+        $transaction = $this->softwareDebit();
+        $service = app(ReconciliationService::class);
+
+        $this->assertSame(1, $service->autoReconcile($this->bankAccount)['matched']);
+        $this->assertSame(0, $service->autoReconcile($this->bankAccount)['matched']);
+        $this->assertSame($expense->id, $transaction->fresh()->matched_expense_id);
+        $this->assertDatabaseCount('journal_entries', 1);
+        $this->assertSame($expense->journal_entry_id, $expense->fresh()->journal_entry_id);
+
+        $this->expectException(ReconciliationFailedException::class);
+        $service->reconcileWithExpense($this->softwareDebit(), $expense, '6530');
+    }
+
+    public function test_a_mismatched_debit_cannot_be_linked_to_a_posted_expense(): void
+    {
+        $expense = $this->postedExpense();
+        $transaction = $this->softwareDebit('99.00');
+
+        try {
+            app(ReconciliationService::class)->reconcileWithExpense($transaction, $expense, '6530');
+            $this->fail('A different bank amount cannot settle this posting.');
+        } catch (ReconciliationFailedException) {
+            $this->assertFalse($transaction->fresh()->is_reconciled);
+            $this->assertDatabaseCount('journal_entries', 1);
+        }
+    }
+
+    public function test_another_bank_cannot_claim_the_same_amount(): void
+    {
+        $expense = $this->postedExpense();
+        $transaction = $this->softwareDebit();
+        $other = Account::create([
+            'organization_id' => $this->organization->id,
+            'code' => '1030', 'name' => 'Other bank', 'type' => AccountType::Asset->value,
+        ]);
+        $this->bankAccount->update(['account_id' => $other->id]);
+
+        $this->expectException(ReconciliationFailedException::class);
+        app(ReconciliationService::class)->reconcileWithExpense($transaction, $expense, '6530');
+    }
+
+    public function test_an_existing_bank_posting_is_not_owned_by_a_new_match(): void
+    {
+        $expense = $this->postedExpense();
+        $transaction = $this->softwareDebit();
+        $transaction->update(['journal_entry_id' => $expense->journal_entry_id]);
+
+        $this->expectException(ReconciliationFailedException::class);
+        app(ReconciliationService::class)->reconcileWithExpense($transaction, $expense, '6530');
     }
 
     public function test_it_unreconciles_an_expense_payment(): void
