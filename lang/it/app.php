@@ -2004,6 +2004,8 @@ return [
     'import_bank_desc' => 'Carica un file di estratto conto CAMT.053/054 (XML), CSV o MT940.',
     'csv_column_mapping' => 'Mappatura colonne',
     'csv_mapping_desc' => 'Associa le colonne del tuo file CSV ai campi richiesti.',
+    'csv_invalid_date' => 'Data contabile non valida alla riga :row del CSV. Verifica la colonna della data.',
+    'csv_currency_mismatch' => 'La valuta di ogni riga del CSV deve corrispondere al conto bancario selezionato.',
     'csv_date_column' => 'Colonna data',
     'csv_amount_column' => 'Colonna importo',
     'csv_description_column' => 'Colonna descrizione',

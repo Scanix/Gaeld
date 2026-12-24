@@ -2055,6 +2055,8 @@ return [
     'import_bank_desc' => 'Laden Sie eine CAMT.053/054 (XML), CSV- oder MT940-Kontoauszugsdatei hoch.',
     'csv_column_mapping' => 'Spaltenzuordnung',
     'csv_mapping_desc' => 'Ordnen Sie die Spalten Ihrer CSV-Datei den erforderlichen Feldern zu.',
+    'csv_invalid_date' => 'Ungültiges Buchungsdatum in CSV-Zeile :row. Bitte prüfen Sie die Datumsspalte.',
+    'csv_currency_mismatch' => 'Die Währung jeder CSV-Zeile muss zum ausgewählten Bankkonto passen.',
     'csv_date_column' => 'Datumsspalte',
     'csv_amount_column' => 'Betragsspalte',
     'csv_description_column' => 'Beschreibungsspalte',

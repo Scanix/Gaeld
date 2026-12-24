@@ -35,6 +35,7 @@ class ImportCamtRequest extends FormRequest
             'csv_mapping' => ['nullable', 'array', 'max:20'],
             'csv_mapping.date' => 'required_if:csv_mapping,!null|integer|min:0',
             'csv_mapping.amount' => 'required_if:csv_mapping,!null|integer|min:0',
+            'csv_mapping.currency' => 'nullable|integer|min:0',
             'csv_mapping.description' => 'nullable|integer|min:0',
             'csv_mapping.reference' => 'nullable|integer|min:0',
             'csv_delimiter' => ['nullable', 'string', Rule::in([',', ';', "\t", '|'])],

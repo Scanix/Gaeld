@@ -2137,6 +2137,8 @@ return [
     'import_bank_desc' => 'Upload a CAMT.053/054 (XML), CSV, or MT940 bank statement file.',
     'csv_column_mapping' => 'Column Mapping',
     'csv_mapping_desc' => 'Map the columns in your CSV file to the required fields.',
+    'csv_invalid_date' => 'Invalid booking date in CSV row :row. Check the date column and try again.',
+    'csv_currency_mismatch' => 'The CSV currency must match the selected bank account on every row.',
     'csv_date_column' => 'Date column',
     'csv_amount_column' => 'Amount column',
     'csv_description_column' => 'Description column',

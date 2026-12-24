@@ -2063,6 +2063,8 @@ return [
     'import_bank_desc' => 'Téléversez un fichier de relevé bancaire CAMT.053/054 (XML), CSV ou MT940.',
     'csv_column_mapping' => 'Correspondance des colonnes',
     'csv_mapping_desc' => 'Associez les colonnes de votre fichier CSV aux champs requis.',
+    'csv_invalid_date' => 'Date comptable incorrecte à la ligne :row du CSV. Vérifiez la colonne de date.',
+    'csv_currency_mismatch' => 'La devise de chaque ligne du CSV doit correspondre au compte bancaire sélectionné.',
     'csv_date_column' => 'Colonne date',
     'csv_amount_column' => 'Colonne montant',
     'csv_description_column' => 'Colonne description',
