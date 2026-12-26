@@ -198,7 +198,7 @@ class SuggestionService
             ->where('status', ExpenseStatus::Posted)
             ->whereNotIn('id', $reconciledExpenseIds)
             ->where(function ($q) use ($amount, $transaction) {
-                $q->whereBetween('amount', [
+                $q->whereRaw('(amount + COALESCE(vat_amount, 0)) BETWEEN ? AND ?', [
                     Money::subtract($amount, MatchConfidence::AMOUNT_TOLERANCE),
                     Money::add($amount, MatchConfidence::AMOUNT_TOLERANCE),
                 ]);
@@ -213,7 +213,7 @@ class SuggestionService
         $heuristicSuggestions = $candidateExpenses->map(function ($expense) use ($amount, $transaction) {
             $score = 0;
 
-            if (Money::compare((string) $expense->amount, $amount) === 0) {
+            if (Money::compare($expense->gross_amount, $amount) === 0) {
                 $score += self::EXPENSE_SCORE_EXACT_AMOUNT;
             }
 

@@ -57,7 +57,7 @@ class UnreconcileTransactionAction
                 $this->revertInvoicePayment($transaction);
             }
 
-            if ($transaction->matched_expense_id) {
+            if ($transaction->matched_expense_id && $transaction->journal_entry_id) {
                 $this->revertExpensePosting($transaction);
             }
 

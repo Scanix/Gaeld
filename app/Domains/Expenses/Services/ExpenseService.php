@@ -13,6 +13,7 @@ use App\Domains\Accounting\Services\LedgerQueryService;
 use App\Domains\Accounting\Services\LedgerService;
 use App\Domains\Expenses\DTOs\RecordExpensePaymentData;
 use App\Domains\Expenses\Enums\ExpenseStatus;
+use App\Domains\Expenses\Exceptions\InvalidExpenseStateException;
 use App\Domains\Expenses\Models\Expense;
 use App\Support\DTOs\SummaryResult;
 use App\Support\Money;
@@ -56,6 +57,16 @@ class ExpenseService
     {
         return DB::transaction(function () use ($expense, $data, $isCreditNote) {
             $orgId = $expense->organization_id;
+            // A bank reconciliation may already have posted this expense under
+            // a different reference since the direct posting request was opened.
+            $expense = Expense::query()->where('organization_id', $orgId)
+                ->lockForUpdate()->findOrFail($expense->id);
+            if ($expense->journal_entry_id !== null
+                || $expense->status === ExpenseStatus::Cancelled
+                || Money::compare((string) $expense->amount, $data->amount) !== 0) {
+                throw new InvalidExpenseStateException('The expense has changed. Refresh before posting.');
+            }
+
             $bankAccountCode = $data->bankAccountCode ?? AccountCode::BANK_CASH;
 
             $expenseAccount = $this->ledgerQuery->resolveAccount($orgId, $data->expenseAccountCode);

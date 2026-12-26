@@ -133,7 +133,7 @@ const invoiceOptions = computed(() =>
 const expenseOptions = computed(() =>
   openExpensesSafe.value.map((exp) => ({
     value: exp.id,
-    label: `${exp.description || exp.category || '—'} — ${exp.vendor || '—'} (${formatCurrency(exp.amount, exp.currency)})`,
+    label: `${exp.description || exp.category || '—'} — ${exp.vendor || '—'} (${formatCurrency(exp.gross_amount, exp.currency)})`,
   }))
 )
 
@@ -521,7 +521,7 @@ const justificationMissingCount = computed(() => (transactionsSafe.value?.data ?
                     @click="quickMatch(tx, 'expense', exp.id)"
                   >
                     <Check class="h-3 w-3" />
-                    {{ exp.description }} ({{ formatCurrency(exp.amount) }})
+                    {{ exp.description }} ({{ formatCurrency(exp.gross_amount, exp.currency) }})
                   </button>
                 </template>
               </div>
@@ -725,7 +725,7 @@ const justificationMissingCount = computed(() => (transactionsSafe.value?.data ?
             >
               <div class="flex justify-between">
                 <span class="font-medium">{{ exp.description }}</span>
-                <span>{{ formatCurrency(exp.amount) }}</span>
+                <span>{{ formatCurrency(exp.gross_amount, exp.currency) }}</span>
               </div>
               <span class="text-xs text-muted-foreground">{{ exp.vendor }} — {{ exp.category }}</span>
             </button>
