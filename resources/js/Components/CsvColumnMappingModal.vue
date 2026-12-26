@@ -1,5 +1,6 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
+import { bankCsvHeaders, detectBankDelimiter } from '@/lib/bankCsv'
 import Modal from '@/Components/UI/Modal.vue'
 import Button from '@/Components/UI/Button.vue'
 import FormSelect from '@/Components/UI/FormSelect.vue'
@@ -7,7 +8,7 @@ import { useTranslations } from '@/lib/useTranslations'
 
 const props = defineProps({
   open: Boolean,
-  headers: { type: Array, default: () => [] },
+  preview: { type: String, default: '' },
 })
 
 const emit = defineEmits(['close', 'confirm'])
@@ -17,26 +18,53 @@ const dateCol = ref('')
 const amountCol = ref('')
 const descriptionCol = ref('')
 const referenceCol = ref('')
+const currencyCol = ref('')
 const delimiter = ref(',')
+const headers = computed(() => bankCsvHeaders(props.preview, delimiter.value))
+
+function resetMapping() {
+  dateCol.value = ''
+  amountCol.value = ''
+  descriptionCol.value = ''
+  referenceCol.value = ''
+  currencyCol.value = ''
+}
+
+watch(() => props.open, (open) => {
+  if (open) {
+    delimiter.value = detectBankDelimiter(props.preview)
+    resetMapping()
+  }
+})
+watch(delimiter, resetMapping)
 
 const columnOptions = computed(() => [
   { value: '', label: '—' },
-  ...props.headers.map((h, i) => ({ value: String(i), label: h || `Column ${i + 1}` })),
+  ...headers.value.map((h, i) => ({ value: String(i), label: h || `#${i + 1}` })),
 ])
 
 const delimiterOptions = [
   { value: ',', label: t('delimiter_comma') },
   { value: ';', label: t('delimiter_semicolon') },
-  { value: '\t', label: t('delimiter_tab') },
+  { value: 'tab', label: t('delimiter_tab') },
+  { value: '|', label: '|' },
 ]
 
-const canConfirm = computed(() => dateCol.value !== '' && amountCol.value !== '')
+const currencyOptions = computed(() => [
+  { value: '', label: t('csv_currency_auto') },
+  ...columnOptions.value.slice(1),
+])
+
+const canConfirm = computed(() => dateCol.value !== '' && amountCol.value !== ''
+  && dateCol.value !== amountCol.value && ![dateCol.value, amountCol.value].includes(currencyCol.value))
 
 function confirm() {
+  if (!canConfirm.value) return
   emit('confirm', {
     mapping: {
       date: parseInt(dateCol.value),
       amount: parseInt(amountCol.value),
+      currency: currencyCol.value !== '' ? parseInt(currencyCol.value) : null,
       description: descriptionCol.value !== '' ? parseInt(descriptionCol.value) : null,
       reference: referenceCol.value !== '' ? parseInt(referenceCol.value) : null,
     },
@@ -71,6 +99,13 @@ function confirm() {
         :label="t('csv_amount_column')"
         :options="columnOptions"
         required
+      />
+
+      <FormSelect
+        id="currency_col"
+        v-model="currencyCol"
+        :label="t('currency')"
+        :options="currencyOptions"
       />
 
       <FormSelect

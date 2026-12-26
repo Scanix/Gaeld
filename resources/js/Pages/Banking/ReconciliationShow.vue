@@ -55,34 +55,47 @@ const { formatCurrency, formatDate } = useFormatters()
 const showUploadModal = ref(false)
 const uploadForm = useForm({ camt_file: null, csv_mapping: null, csv_delimiter: ',' })
 const showCsvMapping = ref(false)
-const csvHeaders = ref([])
+const csvPreview = ref('')
 const pendingCsvFile = ref(null)
 
 function submitUpload() {
   uploadForm.post(`/reconciliation/${bankAccountSafe.value.uuid}/import`, {
     forceFormData: true,
-    onSuccess: () => { showUploadModal.value = false; uploadForm.reset() },
+    onSuccess: closeUpload,
   })
 }
 
+function closeUpload() {
+  pendingCsvFile.value = null
+  csvPreview.value = ''
+  showCsvMapping.value = false
+  showUploadModal.value = false
+  uploadForm.reset()
+  uploadForm.clearErrors()
+}
+
 function onFileChange(file) {
+  uploadForm.reset()
+  uploadForm.clearErrors()
+  pendingCsvFile.value = null
   if (!file) return
 
-  const ext = file.name.split('.').pop().toLowerCase()
-  if (ext === 'csv') {
-    // Read headers for column mapping
-    pendingCsvFile.value = file
-    const reader = new FileReader()
-    reader.onload = (ev) => {
-      const text = ev.target.result
-      const firstLine = text.split('\n')[0]
-      csvHeaders.value = firstLine.split(',').map(h => h.trim().replace(/^"|"$/g, ''))
-      showCsvMapping.value = true
-    }
-    reader.readAsText(file)
-  } else {
+  if (!file.name.toLowerCase().endsWith('.csv')) {
     uploadForm.camt_file = file
+    return
   }
+
+  pendingCsvFile.value = file
+  const reader = new FileReader()
+  reader.onload = (ev) => {
+    if (pendingCsvFile.value !== file || !showUploadModal.value) return
+    csvPreview.value = ev.target.result
+    showCsvMapping.value = true
+  }
+  reader.onerror = () => {
+    if (pendingCsvFile.value === file) uploadForm.setError('camt_file', t('csv_read_error'))
+  }
+  reader.readAsText(file.slice(0, 64 * 1024))
 }
 
 function onCsvMappingConfirm({ mapping, delimiter }) {
@@ -601,7 +614,7 @@ const justificationMissingCount = computed(() => (transactionsSafe.value?.data ?
     </Card>
 
     <!-- Upload Modal -->
-    <Modal :show="showUploadModal" @close="showUploadModal = false" :title="t('import_bank_statement')">
+    <Modal :show="showUploadModal" @close="closeUpload" :title="t('import_bank_statement')">
       <form class="space-y-6" @submit.prevent="submitUpload">
         <p class="text-sm text-muted-foreground">
           {{ t('import_bank_desc') }}
@@ -613,7 +626,7 @@ const justificationMissingCount = computed(() => (transactionsSafe.value?.data ?
           @change="onFileChange"
         />
         <div class="flex justify-end gap-3">
-          <Button variant="outline" type="button" @click="showUploadModal = false">{{ t('cancel') }}</Button>
+          <Button variant="outline" type="button" @click="closeUpload">{{ t('cancel') }}</Button>
           <Button type="submit" :disabled="uploadForm.processing || !uploadForm.camt_file">
             <Upload class="mr-2 h-4 w-4" /> {{ t('import') }}
           </Button>
@@ -624,7 +637,7 @@ const justificationMissingCount = computed(() => (transactionsSafe.value?.data ?
     <!-- CSV Column Mapping Modal -->
     <CsvColumnMappingModal
       :open="showCsvMapping"
-      :headers="csvHeaders"
+      :preview="csvPreview"
       @close="showCsvMapping = false"
       @confirm="onCsvMappingConfirm"
     />
