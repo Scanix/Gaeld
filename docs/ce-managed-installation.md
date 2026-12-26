@@ -183,10 +183,12 @@ The failed managed installation remains stopped until explicitly recovered.
 ```
 
 Run the commands from the verified checkout of the version you are installing.
+The v3.12.6 launcher supports upgrades from v3.11.0 and each release from
+v3.12.0 through v3.12.5.
 The v3.12.5 launcher supports upgrades from v3.11.0 and each release from
 v3.12.0 through v3.12.4. The v3.12.4 launcher supports v3.11.0 and each
 release from v3.12.0 through v3.12.3. Enterprise installations upgrading
-to v3.12.4 or v3.12.5 require the signed EE v2.10.5
+to v3.12.4, v3.12.5 or v3.12.6 require the signed EE v2.10.5
 package. Before updating, verify that the database and files can be restored
 together with the previous application and Enterprise versions.
 
@@ -195,7 +197,7 @@ v3.12.2. The v3.12.2 checkout supports v3.11.0, v3.12.0 and v3.12.1.
 The v3.12.1 checkout supports v3.11.0 and v3.12.0.
 
 Keep the installed root and its enrolled public key. Launchers from v3.12.2
-through v3.12.5 verify the signed manifest’s Redis and PostgreSQL image digests.
+through v3.12.6 verify the signed manifest’s Redis and PostgreSQL image digests.
 They accept the original database repositories when restoring a supported
 predecessor. Use the same launcher to restore the predecessor backup.
 

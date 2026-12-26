@@ -10,6 +10,7 @@ on:
       - 'release/v3.12.3-rc.*'
       - 'release/v3.12.4-rc.*'
       - 'release/v3.12.5-rc.*'
+      - 'release/v3.12.6-rc.*'
       - 'release/v3.13.0-rc.*'
   workflow_dispatch:
     inputs:
@@ -45,7 +46,7 @@ jobs:
           set -euo pipefail
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             version=${GITHUB_REF#refs/heads/release/v}
-            [[ "$version" =~ ^3\.((11|12|13)\.0|12\.[12345])-rc\.[1-9][0-9]*$ ]]
+            [[ "$version" =~ ^3\.((11|12|13)\.0|12\.[123456])-rc\.[1-9][0-9]*$ ]]
           else
             version="$REQUESTED"
             [[ "$GITHUB_SHA" == "$EXPECTED" ]]

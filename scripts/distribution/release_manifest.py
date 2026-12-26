@@ -20,6 +20,7 @@ ARCHIVE_PREDECESSORS = {
     '3.12.3': ['3.11.0', '3.12.0', '3.12.1', '3.12.2'],
     '3.12.4': ['3.11.0', '3.12.0', '3.12.1', '3.12.2', '3.12.3'],
     '3.12.5': ['3.11.0', '3.12.0', '3.12.1', '3.12.2', '3.12.3', '3.12.4'],
+    '3.12.6': ['3.11.0', '3.12.0', '3.12.1', '3.12.2', '3.12.3', '3.12.4', '3.12.5'],
 }
 
 # Public package identity recorded in the signed v3.12.1 EE acceptance.
@@ -81,7 +82,7 @@ def verify_archive_upgrade(args, allowed, images, ee):
         raise ValueError('Archive qualification must cover the exact source bytes and images.')
     if stage in ('3.12.2', '3.12.3') and (ee != ['2.10.2'] or receipt.get('ee_packages') != [EE_2_10_2]):
         raise ValueError(f'The v{stage} upgrade requires the published EE v2.10.2 package.')
-    if stage in ('3.12.4', '3.12.5'):
+    if stage in ('3.12.4', '3.12.5', '3.12.6'):
         if ee != ['2.10.5'] or receipt.get('ee_packages') != [EE_2_10_5]:
             raise ValueError(f'The v{stage} upgrade requires the published EE v2.10.5 package.')
         if receipt.get('allowed_from') != baselines:
