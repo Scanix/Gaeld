@@ -4,6 +4,8 @@ namespace App\Domains\Banking\Parsers;
 
 use App\Domains\Banking\Enums\BankTransactionType;
 use App\Domains\Banking\Parsers\Camt\CamtEntry;
+use App\Support\Money;
+use InvalidArgumentException;
 
 /**
  * Parses CSV bank statement files into CamtEntry DTOs.
@@ -23,19 +25,18 @@ class CsvBankParser
     /**
      * Parse CSV content with the given column mapping.
      *
-     * @param  array{date: int, amount: int, description: ?int, reference: ?int}  $mapping
-     *                                                                                      Zero-based column indices.
+     * @param  array{date: int, amount: int, description: ?int, reference: ?int, currency?: ?int}  $mapping
      */
-    public function parse(string $content, array $mapping, string $delimiter = ','): void
+    public function parse(string $content, array $mapping, string $delimiter = ',', string $defaultCurrency = 'CHF'): void
     {
         $this->entries = [];
         $lines = str_getcsv_lines($content, $delimiter);
 
-        // Skip header row
-        array_shift($lines);
+        $headers = array_shift($lines) ?? [];
+        $currencyColumn = $mapping['currency'] ?? $this->currencyColumn($headers);
 
-        foreach ($lines as $row) {
-            if (empty(array_filter($row))) {
+        foreach ($lines as $index => $row) {
+            if (! array_filter($row, static fn ($value) => trim((string) $value) !== '')) {
                 continue;
             }
 
@@ -44,35 +45,23 @@ class CsvBankParser
             $description = isset($mapping['description']) ? trim($row[$mapping['description']] ?? '') : null;
             $reference = isset($mapping['reference']) ? trim($row[$mapping['reference']] ?? '') : null;
 
-            if ($dateStr === '' || $amountStr === '') {
-                continue;
+            $amount = $this->parseAmount($amountStr);
+            if ($amount === null) {
+                throw new InvalidArgumentException(__('app.csv_invalid_amount', ['row' => $index + 2]));
             }
+            $type = Money::compare($amount, '0') < 0 ? BankTransactionType::Debit : BankTransactionType::Credit;
+            // Import hashes use the historical unpadded amount, e.g. 100 or 12.5.
+            $absAmount = rtrim(rtrim(Money::absoluteAmount($amount), '0'), '.');
 
-            // Normalize amount: handle European format (1.234,56 → 1234.56)
-            $amount = str_replace("'", '', $amountStr); // Swiss thousand separator
-            $amount = str_replace(' ', '', $amount);
-            if (str_contains($amount, ',') && str_contains($amount, '.')) {
-                // 1.234,56 format
-                $amount = str_replace('.', '', $amount);
-                $amount = str_replace(',', '.', $amount);
-            } elseif (str_contains($amount, ',')) {
-                $amount = str_replace(',', '.', $amount);
-            }
-
-            $numericAmount = (float) $amount;
-            $type = $numericAmount >= 0 ? BankTransactionType::Credit : BankTransactionType::Debit;
-            $absAmount = (string) abs($numericAmount);
-
-            // Parse date (try common formats)
             $date = $this->parseDate($dateStr);
-            if (! $date) {
-                continue;
+            if ($date === null) {
+                throw new InvalidArgumentException(__('app.csv_invalid_date', ['row' => $index + 2]));
             }
 
             $this->entries[] = new CamtEntry(
                 date: $date,
                 amount: $absAmount,
-                currency: 'CHF',
+                currency: $currencyColumn === null ? strtoupper($defaultCurrency) : strtoupper(trim($row[$currencyColumn] ?? '')),
                 type: $type,
                 reference: $reference,
                 description: $description,
@@ -106,24 +95,50 @@ class CsvBankParser
         return $lines[0] ?? [];
     }
 
-    private function parseDate(string $dateStr): ?string
+    /** @param  array<int, string|null>  $headers */
+    private function currencyColumn(array $headers): ?int
     {
-        // Try ISO format first (2025-01-15)
-        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateStr)) {
-            return $dateStr;
+        foreach ($headers as $index => $header) {
+            $name = mb_strtolower(trim((string) $header));
+            if (in_array($name, ['currency', 'ccy', 'währung', 'devise', 'moneta'], true)) {
+                return $index;
+            }
         }
-        // DD.MM.YYYY (Swiss/German)
-        if (preg_match('#^(\d{1,2})[./](\d{1,2})[./](\d{4})$#', $dateStr, $m)) {
-            return sprintf('%04d-%02d-%02d', $m[3], $m[2], $m[1]);
-        }
-        // DD/MM/YYYY
-        if (preg_match('#^(\d{1,2})/(\d{1,2})/(\d{4})$#', $dateStr, $m)) {
-            return sprintf('%04d-%02d-%02d', $m[3], $m[2], $m[1]);
-        }
-        // MM/DD/YYYY (US)
-        // Ambiguous — skip, handled by DD/MM/YYYY above
 
         return null;
+    }
+
+    private function parseAmount(string $value): ?string
+    {
+        // Keep whole groups only and reject ambiguous or malformed separators.
+        $value = str_replace(["\u{00A0}", "\u{202F}", '’'], [' ', ' ', "'"], $value);
+        if (preg_match('/^[+-]?\d{1,3}(?:,\d{3})+\.\d{1,2}$/D', $value)) {
+            $value = str_replace(',', '', $value);
+        } elseif (preg_match('/^[+-]?\d{1,3}(?:\.\d{3})+,\d{1,2}$/D', $value)) {
+            $value = str_replace('.', '', $value);
+        } elseif (preg_match("/^[+-]?\d{1,3}([' ])\d{3}(?:\\1\d{3})*(?:[.,]\d{1,2})?$/D", $value)) {
+            $value = str_replace(["'", ' '], '', $value);
+        }
+
+        return preg_match('/^[+-]?\d{1,13}(?:[.,]\d{1,2})?$/D', $value)
+            ? str_replace(',', '.', $value)
+            : null;
+    }
+
+    private function parseDate(string $dateStr): ?string
+    {
+        // Keep the bank's booking day, including for timestamps close to midnight.
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})(?:[T ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d)?)?$/D', $dateStr, $m)) {
+            [, $year, $month, $day] = $m;
+        } elseif (preg_match('#^(\d{1,2})[./](\d{1,2})[./](\d{4})$#D', $dateStr, $m)) {
+            [, $day, $month, $year] = $m;
+        } else {
+            return null;
+        }
+
+        return checkdate((int) $month, (int) $day, (int) $year)
+            ? sprintf('%04d-%02d-%02d', $year, $month, $day)
+            : null;
     }
 }
 
@@ -136,10 +151,11 @@ function str_getcsv_lines(string $content, string $delimiter = ','): array
 {
     $rows = [];
     $handle = fopen('php://temp', 'r+');
-    fwrite($handle, $content);
+    // Strip the UTF-8 signature before interpreting a quoted first field.
+    fwrite($handle, str_starts_with($content, "\u{FEFF}") ? substr($content, 3) : $content);
     rewind($handle);
 
-    while (($row = fgetcsv($handle, 0, $delimiter)) !== false) {
+    while (($row = fgetcsv($handle, 0, $delimiter, escape: '')) !== false) {
         $rows[] = $row;
     }
 

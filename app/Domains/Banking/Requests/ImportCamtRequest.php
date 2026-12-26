@@ -6,6 +6,7 @@ use App\Domains\Banking\Models\BankAccount;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -24,6 +25,9 @@ class ImportCamtRequest extends FormRequest
      */
     public function rules(): array
     {
+        $file = $this->file('camt_file');
+        $csv = $file instanceof UploadedFile && strtolower($file->getClientOriginalExtension()) === 'csv';
+
         return [
             'camt_file' => [
                 'required',
@@ -32,12 +36,13 @@ class ImportCamtRequest extends FormRequest
                 'mimes:xml,csv,txt',
                 'max:'.config('uploads.max_size.document'),
             ],
-            'csv_mapping' => ['nullable', 'array', 'max:20'],
-            'csv_mapping.date' => 'required_if:csv_mapping,!null|integer|min:0',
-            'csv_mapping.amount' => 'required_if:csv_mapping,!null|integer|min:0',
+            'csv_mapping' => [Rule::requiredIf($csv), 'nullable', 'array:date,amount,currency,description,reference', 'required_array_keys:date,amount'],
+            'csv_mapping.date' => 'integer|min:0',
+            'csv_mapping.amount' => 'integer|min:0|different:csv_mapping.date',
+            'csv_mapping.currency' => 'nullable|integer|min:0',
             'csv_mapping.description' => 'nullable|integer|min:0',
             'csv_mapping.reference' => 'nullable|integer|min:0',
-            'csv_delimiter' => ['nullable', 'string', Rule::in([',', ';', "\t", '|'])],
+            'csv_delimiter' => ['nullable', 'string', Rule::in([',', ';', "\t", 'tab', '|'])],
         ];
     }
 

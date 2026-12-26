@@ -154,7 +154,7 @@ class ReconciliationController extends Controller
             ->where('status', ExpenseStatus::Posted)
             ->whereNotIn('id', $reconciledExpenseIds)
             ->orderByDesc('date')
-            ->get(['id', 'description', 'vendor', 'category', 'amount', 'currency', 'date', 'status', 'expense_account_code']);
+            ->get(['id', 'description', 'vendor', 'category', 'amount', 'vat_amount', 'currency', 'date', 'status', 'expense_account_code']);
 
         $bankAccount->load('ledgerAccount');
         $bankAccount->setAttribute('derived_balance', $bankAccount->derivedBalance());
@@ -227,7 +227,9 @@ class ReconciliationController extends Controller
         try {
             if ($extension === 'csv') {
                 $mapping = $request->validated('csv_mapping', []);
-                $delimiter = $request->validated('csv_delimiter', ',');
+                // A literal tab would be removed by the request trimming middleware.
+                $delimiter = $request->validated('csv_delimiter') ?? ',';
+                $delimiter = $delimiter === 'tab' ? "\t" : $delimiter;
                 $import = $this->importService->importCsvFile($bankAccount, $content, $filename, $mapping, $delimiter);
             } elseif (in_array($extension, ['sta', 'mt940', 'mt9', 'fin', 'swi'])) {
                 $import = $this->importService->importMt940File($bankAccount, $content, $filename);

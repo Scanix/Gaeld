@@ -102,7 +102,7 @@ class BankImportService
     /**
      * Import a CSV bank statement file with column mapping.
      *
-     * @param  array{date: int, amount: int, description: ?int, reference: ?int}  $mapping
+     * @param  array{date: int, amount: int, description: ?int, reference: ?int, currency?: ?int}  $mapping
      */
     public function importCsvFile(
         BankAccount $bankAccount,
@@ -112,7 +112,14 @@ class BankImportService
         string $delimiter = ',',
     ): BankImport {
         $parser = new CsvBankParser;
-        $parser->parse($content, $mapping, $delimiter);
+        $currency = strtoupper($bankAccount->currency);
+        $parser->parse($content, $mapping, $delimiter, $currency);
+
+        foreach ($parser->getEntries() as $entry) {
+            if ($entry->currency !== $currency) {
+                throw new \InvalidArgumentException(__('app.csv_currency_mismatch'));
+            }
+        }
 
         return $this->persistEntries(
             $bankAccount,
