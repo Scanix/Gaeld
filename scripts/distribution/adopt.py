@@ -14,7 +14,7 @@ import sys
 import tarfile
 import tempfile
 
-from manage import Installation, OperationError, digest, env_values, record_diagnostics, run, verify_release, version, write_private_file
+from manage import Installation, OperationError, digest, env_values, record_diagnostics, run, valid_backup_recipient, verify_release, version, write_private_file
 
 
 SAIL_RELEASES = ('3.8.28', '3.9.0', '3.10.0')
@@ -237,7 +237,7 @@ class SailAdoption:
         identity = Path(install.identity_file or '').resolve()
         if not identity.is_file() or identity.is_relative_to(install.root) or identity.is_relative_to(source):
             raise OperationError('Keep the age recovery identity in a separate location outside both installations.')
-        if not re.fullmatch(r'age1[0-9a-z]{58}', recipient) or install.runner(['age-keygen', '-y', str(identity)], capture=True).strip() != recipient:
+        if not valid_backup_recipient(recipient) or install.runner(['age-keygen', '-y', str(identity)], capture=True).strip() != recipient:
             raise OperationError('The recovery identity must match the configured age recipient.')
         origin = self.legacy.preflight(allow_stopped=resume)
         if version(target) <= version(origin['source_version']):
