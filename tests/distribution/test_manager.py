@@ -539,6 +539,16 @@ class ManagerTest(unittest.TestCase):
         self.assertEqual('restore-failed', self.installation.state['status'])
         self.assertEqual(before, (self.installation.shared / '.env').read_bytes())
 
+    def test_only_a_single_native_age_backup_recipient_is_accepted(self):
+        classic = 'age1' + 'a' * 58
+        hybrid = 'age1pq1' + 'q' * 1952
+        for recipient in (classic, hybrid):
+            self.assertTrue(manager.valid_backup_recipient(recipient))
+            for bad in (recipient[:-1], recipient + 'x', recipient + '\n', recipient + '\n' + classic):
+                self.assertFalse(manager.valid_backup_recipient(bad))
+        for bad in (None, '', 'age1pq1' + 'q' * 55, 'age1plugin1' + 'q' * 1948, 'ssh-ed25519 AAAA'):
+            self.assertFalse(manager.valid_backup_recipient(bad))
+
     @unittest.skipUnless(shutil.which('age') and shutil.which('age-keygen'), 'age is required for real encryption round-trip')
     def test_real_encrypted_backup_restores_manifest_database_and_documents(self):
         identity = self.root.parent / (self.root.name + '-recovery.agekey')
