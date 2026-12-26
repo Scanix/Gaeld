@@ -18,8 +18,8 @@ importers:
         specifier: ^14.0.0
         version: 14.0.0
       axios:
-        specifier: ^1.21.0
-        version: 1.21.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
+        specifier: ^1.22.0
+        version: 1.22.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
       chart.js:
         specifier: ^4.6.1
         version: 4.6.1
@@ -53,7 +53,7 @@ importers:
     devDependencies:
       '@inertiajs/vue3':
         specifier: ^3.11.0
-        version: 3.11.0(axios@1.21.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1))(vue@3.5.45(typescript@5.9.3))
+        version: 3.11.0(axios@1.22.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1))(vue@3.5.45(typescript@5.9.3))
       '@playwright/test':
         specifier: ^1.65.0
         version: 1.65.0
@@ -720,8 +720,8 @@ packages:
     peerDependencies:
       postcss: ^8.1.0
 
-  axios@1.21.0:
-    resolution: {integrity: sha512-YCzXMB53Q9PZBsh7yN7wtapit4WepwcHS2fP8QhGsBxSz5YtgYobV7GGlWlAJi+RxfU77GQTQi2DSLUma42EYA==}
+  axios@1.22.0:
+    resolution: {integrity: sha512-lVasoE0YvI6ep7jo1dAsukB7lV6VO7uqQZv03ylIc4g7Y2Vamnl0Fim+EBPgp24gUPgqbDXRAMvynAW4KK119g==}
 
   balanced-match@4.0.4:
     resolution: {integrity: sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA==}
@@ -1089,10 +1089,6 @@ packages:
     resolution: {integrity: sha512-LJlKCCAUFKOuZxipUdYw1NzIITEsPcgyOG9LkvRJvuKj/bRzbuRY0ARXvL0pWGpsZvn8jku+LMep2eU0seHp8g==}
     engines: {node: ^10 || ^12 || >=14}
 
-  proxy-from-env@2.1.0:
-    resolution: {integrity: sha512-cJ+oHTW1VAEa8cJslgmUZrc+sjRKgAKl3Zyse6+PV38hZe/V6Z14TbCuXcan9F9ghlz4QrFr2c92TNF82UkYHA==}
-    engines: {node: '>=10'}
-
   rolldown@1.2.19:
     resolution: {integrity: sha512-QIiV1J9d0pzN4jeeTH4sjPy0AZ6cAy2cG0ExeoE1+U8Rvj+hR3gYkokx0YbeUNGlZqiQJJ2utcETe0oKXwzsuA==}
     engines: {node: ^20.19.0 || >=22.12.0}
@@ -1314,19 +1310,19 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
-  '@inertiajs/core@3.11.0(axios@1.21.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1))':
+  '@inertiajs/core@3.11.0(axios@1.22.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       es-toolkit: 1.53.2
-      laravel-precognition: 2.1.1(axios@1.21.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1))
+      laravel-precognition: 2.1.1(axios@1.22.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1))
     optionalDependencies:
-      axios: 1.21.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
+      axios: 1.22.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
 
-  '@inertiajs/vue3@3.11.0(axios@1.21.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1))(vue@3.5.45(typescript@5.9.3))':
+  '@inertiajs/vue3@3.11.0(axios@1.22.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1))(vue@3.5.45(typescript@5.9.3))':
     dependencies:
-      '@inertiajs/core': 3.11.0(axios@1.21.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1))
+      '@inertiajs/core': 3.11.0(axios@1.22.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1))
       es-toolkit: 1.53.2
-      laravel-precognition: 2.1.1(axios@1.21.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1))
+      laravel-precognition: 2.1.1(axios@1.22.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1))
       vue: 3.5.45(typescript@5.9.3)
     transitivePeerDependencies:
       - axios
@@ -1655,12 +1651,11 @@ snapshots:
       postcss: 8.5.32
       postcss-value-parser: 4.2.0
 
-  axios@1.21.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1):
+  axios@1.22.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1):
     dependencies:
       follow-redirects: 1.16.2(debug@4.4.3(supports-color@8.1.1))
       form-data: 4.0.6
       https-proxy-agent: 5.0.1(supports-color@8.1.1)
-      proxy-from-env: 2.1.0
     transitivePeerDependencies:
       - debug
       - supports-color
@@ -1854,11 +1849,11 @@ snapshots:
 
   jiti@2.7.0: {}
 
-  laravel-precognition@2.1.1(axios@1.21.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)):
+  laravel-precognition@2.1.1(axios@1.22.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)):
     dependencies:
       es-toolkit: 1.53.2
     optionalDependencies:
-      axios: 1.21.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
+      axios: 1.22.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
 
   laravel-vite-plugin@3.2.1(vite@8.3.8(esbuild@0.28.2)(jiti@2.7.0)):
     dependencies:
@@ -2001,8 +1996,6 @@ snapshots:
       nanoid: 3.3.20
       picocolors: 1.1.1
       source-map-js: 1.2.2
-
-  proxy-from-env@2.1.0: {}
 
   rolldown@1.2.19:
     dependencies:
