@@ -154,7 +154,7 @@ class ReconciliationController extends Controller
             ->where('status', ExpenseStatus::Posted)
             ->whereNotIn('id', $reconciledExpenseIds)
             ->orderByDesc('date')
-            ->get(['id', 'description', 'vendor', 'category', 'amount', 'currency', 'date', 'status', 'expense_account_code']);
+            ->get(['id', 'description', 'vendor', 'category', 'amount', 'vat_amount', 'currency', 'date', 'status', 'expense_account_code']);
 
         $bankAccount->load('ledgerAccount');
         $bankAccount->setAttribute('derived_balance', $bankAccount->derivedBalance());
