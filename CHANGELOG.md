@@ -9,9 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.12.6]
 
+- Updated Carbon to 3.17.0 for [GHSA-5cvh-686p-h46c](https://github.com/CarbonPHP/carbon/security/advisories/GHSA-5cvh-686p-h46c) and [GHSA-3hfg-7jjg-93f8](https://github.com/CarbonPHP/carbon/security/advisories/GHSA-3hfg-7jjg-93f8). Enterprise installations should reinstall dependencies using the 2.10.6 plugin lock.
+
 - Updated openspout/openspout to 5.16.1 for [GHSA-84qc-g7hh-cwgg](https://github.com/openspout/openspout/security/advisories/GHSA-84qc-g7hh-cwgg) and spomky-labs/pki-framework to 1.6.5 for [GHSA-p4fv-3wh4-fgcj](https://github.com/Spomky-Labs/pki-framework/security/advisories/GHSA-p4fv-3wh4-fgcj).
 - Updated Axios to 1.22.0 for [GHSA-26pv-57r2-4g6r](https://github.com/advisories/GHSA-26pv-57r2-4g6r).
-- Added managed upgrades from v3.12.5. The previous paths from v3.11.0 and v3.12.0 through v3.12.4 still require separate Community and Enterprise checks using EE 2.10.5.
+- Added managed upgrades from v3.12.5. The previous paths from v3.11.0 and v3.12.0 through v3.12.4 still require separate Community and Enterprise checks using EE 2.10.6.
 
 ## [3.12.5]
 

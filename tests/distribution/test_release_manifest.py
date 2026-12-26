@@ -9,7 +9,7 @@ import unittest
 BUILDER = Path(__file__).resolve().parents[2] / 'scripts/distribution/release_manifest.py'
 sys.path.insert(0, str(BUILDER.parent))
 from adopt import SAIL_RELEASES
-from release_manifest import EE_2_10_2, EE_2_10_5, verify_archive_upgrade
+from release_manifest import EE_2_10_2, EE_2_10_5, EE_2_10_6, verify_archive_upgrade
 from unittest.mock import patch
 from verify_adoption_receipt import CHECKS, sha256
 
@@ -74,7 +74,7 @@ class ReleaseManifestTest(unittest.TestCase):
                                 ('3.12.4', ['3.11.0', '3.12.0', '3.12.1', '3.12.2', '3.12.3']),
                                 ('3.12.5-rc.1', ['3.11.0', '3.12.0', '3.12.1', '3.12.2', '3.12.3', '3.12.4']),
                                 ('3.12.5', ['3.11.0', '3.12.0', '3.12.1', '3.12.2', '3.12.3', '3.12.4']),
-                                ('3.12.6-rc.1', ['3.11.0', '3.12.0', '3.12.1', '3.12.2', '3.12.3', '3.12.4', '3.12.5']),
+                                ('3.12.6-rc.2', ['3.11.0', '3.12.0', '3.12.1', '3.12.2', '3.12.3', '3.12.4', '3.12.5']),
                                 ('3.12.6', ['3.11.0', '3.12.0', '3.12.1', '3.12.2', '3.12.3', '3.12.4', '3.12.5'])]:
             with self.subTest(target=target):
                 self.check_archive_patch(target, allowed)
@@ -88,7 +88,12 @@ class ReleaseManifestTest(unittest.TestCase):
             subprocess.run(['openssl', 'genpkey', '-algorithm', 'ED25519', '-out', key], check=True)
             subprocess.run(['openssl', 'pkey', '-in', key, '-pubout', '-out', public], check=True)
             images = {'app': 'candidate@sha256:' + 'd' * 64}
-            package = (EE_2_10_5 if target.startswith(('3.12.4', '3.12.5', '3.12.6')) else EE_2_10_2).copy()
+            if target.startswith('3.12.6'):
+                package = EE_2_10_6.copy()
+            elif target.startswith(('3.12.4', '3.12.5')):
+                package = EE_2_10_5.copy()
+            else:
+                package = EE_2_10_2.copy()
             report = {'source_sha256': sha256(source), 'candidate_images': images,
                       'ee_packages': [package], 'archive_paths': {}}
             args = SimpleNamespace(version=target, commit='e' * 40, source=source,
@@ -127,6 +132,14 @@ class ReleaseManifestTest(unittest.TestCase):
                   patch('release_manifest.RELEASE_PUBLIC_KEY', public),
                   patch('release_manifest.RELEASE_KEY_SHA256', sha256(public))):
                 verify()
+                if target.startswith(('3.12.4', '3.12.5', '3.12.6')):
+                    other = EE_2_10_5 if target.startswith('3.12.6') else EE_2_10_6
+                    report['ee_packages'] = [other]
+                    args.ee_receipt.write_text(json.dumps(report))
+                    with self.assertRaisesRegex(ValueError, 'published EE'):
+                        verify_archive_upgrade(args, allowed, images, [other['version']])
+                    report['ee_packages'] = [package]
+                    verify()
                 for version in allowed[1:]:
                     rows = report['archive_paths'][version]['archive_upgrades']
                     rows[1]['checks'] = dict(rows[1]['checks'], rollback_login_and_data=False)

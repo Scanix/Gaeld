@@ -32,13 +32,22 @@ EE_2_10_2 = {
     'tag_object': 'b2c788476ad5790ab7a608a7a12a4e919dbc3fb8',
 }
 
-# Maintenance releases starting with 3.12.4 use the signed EE security update.
+# Preserve the signed Enterprise identity for the 3.12.4 and 3.12.5 releases.
 EE_2_10_5 = {
     'version': '2.10.5',
     'commit': 'e3f6a4ca2753ea9322f8f73d01b3c5210b936062',
     'content_sha256': 'c7580ecf41c7018cd30e11b1da44ad00f4d5a335fdcecb6cffef340714a1a432',
     'registry_zip_sha256': 'ac286b81009940e4615337c53f358a13c6045cd7aa7442847d5a1eecf91d455f',
     'tag_object': '5e013486d35f0cf63b1ce8a3261e696f8e3bd14f',
+}
+
+
+EE_2_10_6 = {
+    'version': '2.10.6',
+    'commit': '064774115c28557c28b40c4625ec7974283a9ea5',
+    'content_sha256': 'e960a33417eb99ac487df39f199271743e9b8eb9c909eb8a63ad660697b34fc7',
+    'registry_zip_sha256': '6a4d9cae3abe2c973512002a0f3a5e0c6226b7b061f087200ad745f40576cc32',
+    'tag_object': '38b8254ecb6b84cf317859c68af5f22dfa9d1eb1',
 }
 
 
@@ -83,8 +92,9 @@ def verify_archive_upgrade(args, allowed, images, ee):
     if stage in ('3.12.2', '3.12.3') and (ee != ['2.10.2'] or receipt.get('ee_packages') != [EE_2_10_2]):
         raise ValueError(f'The v{stage} upgrade requires the published EE v2.10.2 package.')
     if stage in ('3.12.4', '3.12.5', '3.12.6'):
-        if ee != ['2.10.5'] or receipt.get('ee_packages') != [EE_2_10_5]:
-            raise ValueError(f'The v{stage} upgrade requires the published EE v2.10.5 package.')
+        expected = EE_2_10_6 if stage == '3.12.6' else EE_2_10_5
+        if ee != [expected['version']] or receipt.get('ee_packages') != [expected]:
+            raise ValueError(f"The v{stage} upgrade requires the published EE v{expected['version']} package.")
         if receipt.get('allowed_from') != baselines:
             raise ValueError('The signed maintenance receipt must cover all published predecessors in order.')
     if len(baselines) > 1:
