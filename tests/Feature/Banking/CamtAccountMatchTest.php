@@ -7,6 +7,7 @@ use App\Domains\Accounting\Models\Account;
 use App\Domains\Banking\Models\BankAccount;
 use App\Domains\Banking\Parsers\Camt\Camt053Parser;
 use App\Domains\Banking\Parsers\Camt\Camt054Parser;
+use App\Domains\Banking\Parsers\CsvBankParser;
 use App\Domains\Banking\Services\BankImportService;
 use App\Domains\Organizations\Services\CurrentOrganization;
 use Illuminate\Database\Events\QueryExecuted;
@@ -164,6 +165,90 @@ class CamtAccountMatchTest extends SecurityTestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage(__('app.camt_account_mismatch'));
         app(BankImportService::class)->importCamtFile($this->bank, $xml, 'mixed.xml');
+    }
+
+    public function test_csv_detects_a_quoted_currency_header_after_a_byte_order_mark(): void
+    {
+        $url = "/reconciliation/{$this->bank->uuid}";
+        $response = $this->actingAs($this->ownerA)->withSession(['current_organization_id' => $this->orgA->id])
+            ->from($url)->post($url.'/import', [
+                'camt_file' => UploadedFile::fake()->createWithContent('statement.csv', "\u{FEFF}\"Devise\";Date;Montant\nCHF;01.04.2026;100\nEUR;02.04.2026;50\n"),
+                'csv_mapping' => ['date' => 1, 'amount' => 2, 'currency' => null],
+                'csv_delimiter' => ';',
+            ]);
+
+        $response->assertRedirect($url)->assertSessionHas('error', __('app.csv_currency_mismatch'));
+        $this->assertDatabaseCount('bank_imports', 0);
+        $this->assertDatabaseCount('bank_transactions', 0);
+    }
+
+    public function test_csv_requires_distinct_columns_and_imports_a_tab_separated_statement(): void
+    {
+        $url = "/reconciliation/{$this->bank->uuid}";
+        $this->actingAs($this->ownerA)->withSession(['current_organization_id' => $this->orgA->id]);
+        $payload = [
+            'camt_file' => UploadedFile::fake()->createWithContent('statement.csv', "Date\tMontant\tISO\n01.04.2026\t-1,234.50\tCHF\n"),
+            'csv_delimiter' => 'tab',
+        ];
+        $this->from($url)->post($url.'/import', $payload)->assertSessionHasErrors('csv_mapping');
+        $this->from($url)->post($url.'/import', $payload + ['csv_mapping' => ['date' => 0, 'amount' => 0]])
+            ->assertSessionHasErrors('csv_mapping.amount');
+        $this->assertDatabaseCount('bank_imports', 0);
+
+        $this->from($url)->post($url.'/import', $payload + ['csv_mapping' => ['date' => 0, 'amount' => 1, 'currency' => 2]])
+            ->assertSessionHasNoErrors()->assertSessionHas('success');
+        $this->assertDatabaseHas('bank_transactions', ['bank_account_id' => $this->bank->id, 'amount' => '1234.50', 'type' => 'debit']);
+    }
+
+    public function test_csv_rejects_a_malformed_amount_and_preserves_legacy_decimal_strings(): void
+    {
+        $mapping = ['date' => 0, 'amount' => 1, 'description' => null, 'reference' => null];
+        $parser = new CsvBankParser;
+        $parser->parse("Date;Amount\n01.04.2026;1'234.50\n02.04.2026;-1.234,50\n03.04.2026;100.00\n", $mapping, ';', 'EUR');
+        $this->assertSame(['1234.5', '1234.5', '100'], array_column($parser->getEntries(), 'amount'));
+        $this->assertSame(['EUR', 'EUR', 'EUR'], array_column($parser->getEntries(), 'currency'));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(__('app.csv_invalid_amount', ['row' => 3]));
+        $parser->parse("Date;Amount\n01.04.2026;1\n02.04.2026;12,3,4\n", $mapping, ';');
+    }
+
+    public function test_csv_preserves_local_statement_dates_and_currencies(): void
+    {
+        $csv = "Date,Amount,Currency\n2026-04-04,-100.00,EUR\n2026-04-05 13:15:00,-25.41,EUR\n2026-04-06T00:15:00+02:00,40.00,EUR\n";
+        $mapping = ['date' => 0, 'amount' => 1, 'description' => null, 'reference' => null];
+        $parser = new CsvBankParser;
+        $parser->parse($csv, $mapping);
+        $this->assertSame(['2026-04-04', '2026-04-05', '2026-04-06'], array_column($parser->getEntries(), 'date'));
+        $this->assertSame(['EUR', 'EUR', 'EUR'], array_column($parser->getEntries(), 'currency'));
+
+        $this->bank->update(['currency' => 'EUR']);
+        $service = app(BankImportService::class);
+        $this->assertSame(3, $service->importCsvFile($this->bank, $csv, 'test.csv', $mapping)->transaction_count);
+        $this->assertSame(0, $service->importCsvFile($this->bank, $csv, 'again.csv', $mapping)->transaction_count);
+    }
+
+    public function test_csv_rejects_mixed_currencies_before_persisting_any_rows(): void
+    {
+        $csv = "CCY;Date;Amount\nCHF;01.04.2026;100\nEUR;02.04.2026;101\n";
+        $mapping = ['date' => 1, 'amount' => 2, 'currency' => 0, 'description' => null, 'reference' => null];
+        try {
+            app(BankImportService::class)->importCsvFile($this->bank, $csv, 'mixed.csv', $mapping, ';');
+            $this->fail('A foreign-currency row must block the whole import.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertSame(__('app.csv_currency_mismatch'), $exception->getMessage());
+            $this->assertDatabaseCount('bank_imports', 0);
+            $this->assertDatabaseCount('bank_transactions', 0);
+        }
+    }
+
+    public function test_csv_does_not_silently_discard_an_invalid_timestamp(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(__('app.csv_invalid_date', ['row' => 3]));
+        (new CsvBankParser)->parse("Date,Amount\n01.04.2026,1\n2026-04-02 25:35:10,2\n", [
+            'date' => 0, 'amount' => 1, 'description' => null, 'reference' => null,
+        ]);
     }
 
     public function test_formats_without_statement_ibans_remain_compatible(): void
