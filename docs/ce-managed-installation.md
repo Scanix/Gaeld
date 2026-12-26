@@ -23,17 +23,18 @@ disk allocation. An external backup disk does not expand Docker's internal disk.
 
 Download the [managed release public key](https://docs.gaeld.ch/keys/release.pub) from the independently hosted project documentation. Verify its SHA-256 against the fingerprint in your previously trusted copy of the public launcher or through your operator. Keep the verified file outside the installation and pass its path to `--trust-key`. For the November 2026 key, `sha256sum gaeld-release.pub` must print `a8fc25a937ba95210f64d75ae361ce20ed30c828b3712990c958f93224a3653c`. On macOS, use `shasum -a 256 gaeld-release.pub`. The signer for private EE acceptance has its own [public key](https://docs.gaeld.ch/keys/ee-acceptance.pub) and fingerprint `81c9d5e200e21fd0d6f0df020a5be0f97b31215d6237899e29e708fb56bf8f4c`.
 
-The installer requires an **X25519** recovery identity. Keep an existing
-working identity and its recipient. [age 1.4](https://github.com/FiloSottile/age/releases/tag/v1.4.0)
-generates hybrid identities by default. The installer cannot use these
-recipients, which begin with `age1pq1`.
+Use one native recovery identity. Both classic X25519 and hybrid recipients
+are supported. Keep a working identity and its recipient. Preserve earlier
+identities so you can restore older backups.
 
 For a new installation, choose an unused file in a protected directory
-outside the installation. With age 1.4, request X25519 explicitly.
-On earlier versions that default to X25519, omit `-pq=false`.
+outside the installation. [age 1.4](https://github.com/FiloSottile/age/releases/tag/v1.4.0)
+generates a hybrid identity by default. Make sure both the backup and recovery
+hosts support it. If you need a classic identity for an older host, pass
+`-pq=false` to age-keygen 1.4 when generating the key.
 
 ```sh
-age-keygen -pq=false -o /secure/gaeld-recovery.key
+age-keygen -o /secure/gaeld-recovery.key
 age-keygen -y /secure/gaeld-recovery.key
 ```
 
@@ -41,6 +42,8 @@ Use the second command's output for `AGE_RECIPIENT`. Keep a second copy of
 the private identity off-site. The installer verifies the identity against
 the recipient and uses it to decrypt and verify backups. Backups exclude
 the identity itself.
+
+Test a restore on the recovery host before relying on the backups.
 
 ## Install
 

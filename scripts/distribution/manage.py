@@ -32,6 +32,14 @@ class OperationError(RuntimeError):
         self.diagnostics = diagnostics
 
 
+def valid_backup_recipient(recipient):
+    """Allow one native age recipient. age-keygen -y confirms the matching identity."""
+    # age 1.4 generates hybrid recipients by default. Keep existing X25519 backups usable.
+    return isinstance(recipient, str) and re.fullmatch(
+        r'age1(?:[02-9ac-hj-np-z]{58}|pq1[02-9ac-hj-np-z]{1952})', recipient
+    ) is not None
+
+
 def run(command, *, cwd=None, env=None, output=None, capture=False, input_file=None, accepted_exit_codes=(0,)):
     with contextlib.ExitStack() as stack:
         source = stack.enter_context(Path(input_file).open('rb')) if input_file else None
@@ -681,8 +689,8 @@ $gaeld_restore_guard$;
         if env_values(self.shared / '.env').get('FILESYSTEM_DISK', 'local') not in ('local', 'public'):
             raise OperationError('Remote document storage requires a verified backup adapter before managed backups or updates.')
         recipient = self.state.get('backup_recipient', '')
-        if not re.fullmatch(r'age1[0-9a-z]{58}', recipient):
-            raise OperationError('Configure an age X25519 recipient; keep its recovery identity separately.')
+        if not valid_backup_recipient(recipient):
+            raise OperationError('Configure a native age recipient and store the recovery identity separately.')
         identity = identity or self.identity_file or self.state.get('recovery_identity')
         if not identity or not Path(identity).is_file():
             raise OperationError('A recovery identity file is required to decrypt and verify the backup before continuing.')
@@ -940,7 +948,7 @@ $gaeld_restore_guard$;
             raise OperationError('Administrator credentials require a valid email and a password of at least 12 characters.')
         if mode == 'native' and (platform.system() != 'Linux' or os.geteuid() != 0):
             raise OperationError('Native installation supports Linux with systemd and requires root for dedicated services.')
-        if not re.fullmatch(r'age1[0-9a-z]{58}', recipient):
+        if not valid_backup_recipient(recipient):
             raise OperationError('An age recovery recipient is required before installation.')
         if not self.identity_file or not Path(self.identity_file).is_file():
             raise OperationError('--identity-file is required to verify encrypted backups. Keep a separate off-site copy of this key.')

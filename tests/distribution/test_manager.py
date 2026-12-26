@@ -595,9 +595,19 @@ class ManagerTest(unittest.TestCase):
         self.assertEqual('restore-failed', self.installation.state['status'])
         self.assertEqual(before, (self.installation.shared / '.env').read_bytes())
 
-    def test_backup_rejects_non_x25519_recipients_before_writing_files(self):
+    def test_only_a_single_native_age_backup_recipient_is_accepted(self):
+        classic = 'age1' + 'a' * 58
+        hybrid = 'age1pq1' + 'q' * 1952
+        for recipient in (classic, hybrid):
+            self.assertTrue(manager.valid_backup_recipient(recipient))
+            for bad in (recipient[:-1], recipient + 'x', recipient + '\n', recipient + '\n' + classic):
+                self.assertFalse(manager.valid_backup_recipient(bad))
+        for bad in (None, '', 'age1pq1' + 'q' * 55, 'age1plugin1' + 'q' * 1948, 'ssh-ed25519 AAAA'):
+            self.assertFalse(manager.valid_backup_recipient(bad))
+
+    def test_backup_rejects_truncated_hybrid_recipients_before_writing_files(self):
         self.installation.state.update(status='stopped', backup_recipient='age1pq1' + 'a' * 1900)
-        with self.assertRaisesRegex(manager.OperationError, 'X25519'):
+        with self.assertRaisesRegex(manager.OperationError, 'native age recipient'):
             self.installation.backup_stopped()
         self.assertFalse((self.root / 'backups').exists())
 
@@ -653,7 +663,11 @@ class ManagerTest(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which('age') and shutil.which('age-keygen'), 'age is required for real encryption round-trip')
     def test_real_encrypted_backup_restores_manifest_database_and_documents(self):
-        identity, recipient = self.recovery_key('recovery')
+        # Exercise the installed age default. The two-identity restore test covers classic keys.
+        identity = self.root.parent / (self.root.name + '-default.agekey')
+        self.addCleanup(identity.unlink, missing_ok=True)
+        subprocess.run(['age-keygen', '-o', str(identity)], check=True, capture_output=True)
+        recipient = manager.run(['age-keygen', '-y', str(identity)], capture=True).strip()
         self.installation.state.update(status='stopped', backup_recipient=recipient)
         self.installation.identity_file = identity
         self.installation.database = lambda command, output=None, **kwargs: output.write(b'PGDMP real fixture')
