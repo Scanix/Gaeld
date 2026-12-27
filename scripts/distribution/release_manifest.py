@@ -13,7 +13,7 @@ from verify_adoption_receipt import verify as verify_adoption_receipt
 
 
 RELEASE_PUBLIC_KEY = Path(__file__).resolve().parents[2] / 'docs/keys/release.pub'
-PRESERVATION_BASELINES = ['3.12.0', '3.12.1', '3.12.2', '3.12.3', '3.12.4', '3.12.5']
+PRESERVATION_BASELINES = ['3.12.0', '3.12.1', '3.12.2', '3.12.3', '3.12.4', '3.12.5', '3.12.6']
 ARCHIVE_PREDECESSORS = {
     '3.12.0': ['3.11.0'],
     '3.12.1': ['3.11.0', '3.12.0'],
@@ -21,6 +21,7 @@ ARCHIVE_PREDECESSORS = {
     '3.12.3': ['3.11.0', '3.12.0', '3.12.1', '3.12.2'],
     '3.12.4': ['3.11.0', '3.12.0', '3.12.1', '3.12.2', '3.12.3'],
     '3.12.5': ['3.11.0', '3.12.0', '3.12.1', '3.12.2', '3.12.3', '3.12.4'],
+    '3.12.6': ['3.11.0', '3.12.0', '3.12.1', '3.12.2', '3.12.3', '3.12.4', '3.12.5'],
 }
 
 # Public package identity recorded in the signed v3.12.1 EE acceptance.
@@ -32,13 +33,22 @@ EE_2_10_2 = {
     'tag_object': 'b2c788476ad5790ab7a608a7a12a4e919dbc3fb8',
 }
 
-# Maintenance releases starting with 3.12.4 use the signed EE security update.
+# Keep the Enterprise identity for 3.12.4, 3.12.5 and preservation RC.19 and RC.20.
 EE_2_10_5 = {
     'version': '2.10.5',
     'commit': 'e3f6a4ca2753ea9322f8f73d01b3c5210b936062',
     'content_sha256': 'c7580ecf41c7018cd30e11b1da44ad00f4d5a335fdcecb6cffef340714a1a432',
     'registry_zip_sha256': 'ac286b81009940e4615337c53f358a13c6045cd7aa7442847d5a1eecf91d455f',
     'tag_object': '5e013486d35f0cf63b1ce8a3261e696f8e3bd14f',
+}
+
+
+EE_2_10_6 = {
+    'version': '2.10.6',
+    'commit': '064774115c28557c28b40c4625ec7974283a9ea5',
+    'content_sha256': 'e960a33417eb99ac487df39f199271743e9b8eb9c909eb8a63ad660697b34fc7',
+    'registry_zip_sha256': '6a4d9cae3abe2c973512002a0f3a5e0c6226b7b061f087200ad745f40576cc32',
+    'tag_object': '38b8254ecb6b84cf317859c68af5f22dfa9d1eb1',
 }
 
 
@@ -50,6 +60,8 @@ def preservation_paths(version):
         return (PRESERVATION_BASELINES[:4],)
     if candidate and int(candidate[1]) == 19:
         return (PRESERVATION_BASELINES[:5],)
+    if candidate and int(candidate[1]) == 20:
+        return (PRESERVATION_BASELINES[:6],)
     return (PRESERVATION_BASELINES,)
 
 
@@ -104,13 +116,15 @@ def verify_archive_upgrade(args, allowed, images, ee):
         raise ValueError(f'The v{stage} upgrade requires the published EE v2.10.2 package.')
     # RC.19 first added the 3.12.4 baseline. Keep earlier preservation receipts verifiable.
     preservation = stage == '3.13.0' and '3.12.4' in baselines
-    if stage in ('3.12.4', '3.12.5') or preservation:
+    if stage in ('3.12.4', '3.12.5', '3.12.6') or preservation:
         if receipt.get('allowed_from') != baselines:
             if preservation:
                 raise ValueError('The signed preservation receipt must cover all archive predecessors in order.')
             raise ValueError('The signed maintenance receipt must cover all published predecessors in order.')
-        if ee != ['2.10.5'] or receipt.get('ee_packages') != [EE_2_10_5]:
-            raise ValueError(f'The v{stage} upgrade requires the published EE v2.10.5 package.')
+        uses_new_package = stage == '3.12.6' or (preservation and '3.12.6' in baselines)
+        expected = EE_2_10_6 if uses_new_package else EE_2_10_5
+        if ee != [expected['version']] or receipt.get('ee_packages') != [expected]:
+            raise ValueError(f"The v{stage} upgrade requires the published EE v{expected['version']} package.")
     if len(baselines) > 1:
         paths = receipt.get('archive_paths')
         if not isinstance(paths, dict) or set(paths) != set(baselines):

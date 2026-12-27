@@ -7,7 +7,7 @@ RUN pnpm install --frozen-lockfile
 COPY . .
 RUN SENTRY_AUTH_TOKEN='' pnpm build
 
-FROM php:8.4.28-fpm-trixie@sha256:495ab94788034640ddd6fb313476e75570261622c42704e5ae02047b8d934ea0 AS runtime
+FROM php:8.4.29-fpm-trixie@sha256:5361cdab417e1b2b01e23634a5e093b12ad3a8c1fbcac4ee9e0e954fad2ba5d7 AS runtime
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends \
     libpq-dev libpng-dev libjpeg62-turbo-dev libfreetype6-dev libzip-dev libicu-dev \
@@ -56,7 +56,9 @@ CMD ["php-fpm", "-F"]
 STOPSIGNAL SIGQUIT
 
 FROM nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce AS web
-RUN apk upgrade --no-cache
+RUN apk upgrade --no-cache \
+    && apk del --no-network curl \
+    && test ! -e /usr/bin/curl && test ! -e /usr/lib/libcurl.so.4
 COPY docker/production/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=runtime /var/www/html/public /var/www/html/public
 EXPOSE 8080

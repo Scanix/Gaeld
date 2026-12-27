@@ -191,9 +191,11 @@ The failed managed installation remains stopped until explicitly recovered.
 Run the commands from the verified checkout of the version you are installing.
 Qualification for v3.13.0-rc.19 covers upgrades from v3.12.0 through
 v3.12.4. Starting with v3.13.0-rc.20, each candidate and the stable release
-must also pass the upgrade from v3.12.5. Each starting version requires
-separate Community and Enterprise tests. For v3.13.0-rc.19 and subsequent
-v3.13.0 candidates and stable, use the signed Enterprise v2.10.5 package.
+must also pass the upgrade from v3.12.5. From v3.13.0-rc.21 onward,
+include the upgrade from v3.12.6 as well. Each starting version requires
+separate Community and Enterprise tests. RC.19 and RC.20 use the signed
+Enterprise v2.10.5 package. Starting with RC.21, including stable v3.13.0,
+install the signed Enterprise v2.10.6 package and reinstall its dependencies.
 The acceptance receipt must match its commit, signed tag object, package
 contents and registry archive. A newer Enterprise build requires separate
 qualification.
@@ -201,11 +203,14 @@ qualification.
 Use candidates only in isolated test installations. Wait for the signed
 stable manifest before updating a production installation to v3.13.0.
 
+The v3.12.6 launcher supports upgrades from v3.11.0 and each release from
+v3.12.0 through v3.12.5.
 The v3.12.5 launcher supports upgrades from v3.11.0 and each release from
 v3.12.0 through v3.12.4. The v3.12.4 launcher supports v3.11.0 and each
 release from v3.12.0 through v3.12.3. Enterprise installations upgrading
-to v3.12.4 or v3.12.5 require the signed EE v2.10.5
-package. Before updating, verify that the database and files can be restored
+to v3.12.4 or v3.12.5 require the signed EE v2.10.5 package. For v3.12.6,
+install EE v2.10.6 and reinstall its dependencies from the packaged lock file.
+Before updating, verify that the database and files can be restored
 together with the previous application and Enterprise versions.
 
 The v3.12.3 checkout supports upgrades from v3.11.0, v3.12.0, v3.12.1 and
@@ -213,7 +218,7 @@ v3.12.2. The v3.12.2 checkout supports v3.11.0, v3.12.0 and v3.12.1.
 The v3.12.1 checkout supports v3.11.0 and v3.12.0.
 
 Keep the installed root and its enrolled public key. Launchers from v3.12.2
-through v3.12.5 verify the signed manifest’s Redis and PostgreSQL image digests.
+through v3.12.6 verify the signed manifest’s Redis and PostgreSQL image digests.
 They accept the original database repositories when restoring a supported
 predecessor. Use the same launcher to restore the predecessor backup.
 
