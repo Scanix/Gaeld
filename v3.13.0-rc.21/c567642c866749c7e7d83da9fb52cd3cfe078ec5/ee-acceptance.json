@@ -1,0 +1,1888 @@
+{
+  "allowed_from": [
+    "3.12.0",
+    "3.12.1",
+    "3.12.2",
+    "3.12.3",
+    "3.12.4",
+    "3.12.5",
+    "3.12.6"
+  ],
+  "archive_paths": {
+    "3.12.0": {
+      "archive_upgrades": [
+        {
+          "authenticated_http_after_restore": true,
+          "backup_sha256": "fc0b8352e70d7b424cafe839b00b967a21ba998102b81d48eceae0e6b09a4b4d",
+          "baseline_commit": "f65d256114dea9e3a22025e0430f97eb3856e1c7",
+          "baseline_files": 51,
+          "baseline_rows": 1021,
+          "baseline_tables": 72,
+          "baseline_version": "3.12.0",
+          "candidate_commit": "c567642c866749c7e7d83da9fb52cd3cfe078ec5",
+          "candidate_version": "3.13.0-rc.21",
+          "checks": {
+            "access_controls": true,
+            "capture": true,
+            "deduplication": true,
+            "existing_files_unchanged": true,
+            "existing_rows_unchanged": true,
+            "export": true,
+            "missing_source_incident": true,
+            "recovery_files_unchanged": true,
+            "recovery_rows_unchanged": true,
+            "retry": true
+          },
+          "edition": "CE",
+          "elapsed_seconds": 297.7,
+          "managed_installation_path": "managed CE update",
+          "operator_policy_sha256": "972a99e5dbd96655fa88a8be5185dbc59ef855c1df70aa93ad5dc282a5d10590",
+          "postgres_repository_transition": {
+            "candidate_image": "ghcr.io/scanix/gaeld-postgres@sha256:145b1c3f301d858853ae22933089bf7b2a570366f24f7b0339151c330bf7abad",
+            "pg_dump_sha256": "040b44b48bd6ea29c9dae7dc2956dc8c28c2a9900507a3c08a1f1af406c14fc6",
+            "pg_restore_sha256": "c32207ab1c127d90d006df826254538970ab69130ea5f894179dd971b3c738d1",
+            "postgres_binary_sha256": "95c79cb9e5bfdf29abc982c878f4f2505040d2bc3deb7e87144855f8329d59dd",
+            "predecessor_image": "docker.io/library/postgres@sha256:ce3efec6bc404f6b15ebf5d9bed6b45a9d4655aea238d7dacc3467ccb05a1175",
+            "server_version_num": "160016",
+            "unchanged_binary_after_recovery": true
+          },
+          "recovery_inventory_sha256": "f855e72dc506836cc82cf59fc007e2ec876bcff80726ec94311e1c79816525a3",
+          "redis_repository_transition": {
+            "candidate_image": "ghcr.io/scanix/gaeld-redis@sha256:0ee0b862124ad7e00c97e6f5165eb8b8d10f2d0d47d7af5a3dd2662991f2a57e",
+            "candidate_store_sha256": "a73921ca4e09c1e48878122477f1751b41527c32dd360213202e8d698c7bf247",
+            "predecessor_image": "docker.io/library/redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe",
+            "predecessor_store_sha256": "a73921ca4e09c1e48878122477f1751b41527c32dd360213202e8d698c7bf247",
+            "redis_fixture_sha256": "5e5982fbdccaf01800cad6dddcd81139e059bec9e4f3e25819221846b925b6de",
+            "restored_into_distinct_volumes": true,
+            "restored_store_sha256": "44137a91aa40a09980bc72b6d7aba22b64873ac701a0d001f8442ed5df5fcfe4"
+          },
+          "rehearsal_trust_channel": true,
+          "restored_files": 161,
+          "restored_rows": 1760,
+          "restored_tables": 73,
+          "scheduled_capture_regressions": {
+            "failed_original_scheduled_deduplication": true,
+            "recovered_original_creates_prepared_successor": true,
+            "soft_deleted_native_capture": true,
+            "soft_deleted_outbox_records": 1,
+            "soft_deleted_transaction_lines": 2,
+            "unchanged_failed_recaptures": 2
+          },
+          "separate_empty_restore_database": true,
+          "web_invoice_originals": {
+            "authenticated_create_download": true,
+            "authenticated_replacement_download": true,
+            "first_package_unchanged_after_replacement": true,
+            "first_pdf_in_original_package": true,
+            "first_pdf_sha256": "d650e5dfc9385ed7494e6d0b4647abc6cc4ed092f44fd643893273fdf1e3d5df",
+            "predecessor_linked_originals": {
+              "both_manifests_verified_after_restore": true,
+              "both_manifests_verified_on_upgraded_runtime": true,
+              "first": {
+                "manifest_sha256": "b6ed1e43791206d22947e68c9fbf30414cbb5f9aa59e38ea198afd18d3ceb4ea",
+                "package": "889a41e7-e561-461f-8fa1-4a123f9ad0f7",
+                "pdf_sha256": "d650e5dfc9385ed7494e6d0b4647abc6cc4ed092f44fd643893273fdf1e3d5df"
+              },
+              "invoice_route": "/invoices/01a2b665-d25d-7ae1-87b1-2f5f20fb9da0",
+              "replacement": {
+                "manifest_sha256": "29bec51671b4383b652e298f34ad2cb680901dc7a885faafc5512d88b72656c3",
+                "package": "2f3b51a6-c44a-4957-a50b-b2a5992bbf80",
+                "pdf_sha256": "349f25302f987e459e43d5102db63ed79344cf46b48767e4b4ed4bc0a487eaec"
+              },
+              "version": "3.12.0"
+            },
+            "queued_capture_survived_replacement": true,
+            "replacement_pdf_in_successor_package": true,
+            "replacement_pdf_sha256": "349f25302f987e459e43d5102db63ed79344cf46b48767e4b4ed4bc0a487eaec",
+            "restored_download_and_both_archives": true,
+            "versioned_originals_present_in_successor": true
+          }
+        },
+        {
+          "authenticated_http_after_restore": true,
+          "backup_sha256": "cee5b6f4a15efbfcdcb972b1d13e37ea15fe7cb5a39956e8b77b2c44111846d9",
+          "baseline_commit": "f65d256114dea9e3a22025e0430f97eb3856e1c7",
+          "baseline_ee_package": {
+            "commit": "e61c2533263084f98aedba31b73fc4af7154887b",
+            "content_sha256": "9d1ba467c613e7ca717aa87467600697cc15434ba69ed851646c1073ab6375d0",
+            "version": "2.10.2"
+          },
+          "baseline_files": 51,
+          "baseline_rows": 1057,
+          "baseline_tables": 90,
+          "baseline_version": "3.12.0",
+          "candidate_commit": "c567642c866749c7e7d83da9fb52cd3cfe078ec5",
+          "candidate_version": "3.13.0-rc.21",
+          "checks": {
+            "access_controls": true,
+            "capture": true,
+            "deduplication": true,
+            "existing_files_unchanged": true,
+            "existing_rows_unchanged": true,
+            "export": true,
+            "missing_source_incident": true,
+            "recovery_files_unchanged": true,
+            "recovery_rows_unchanged": true,
+            "retry": true
+          },
+          "edition": "EE",
+          "ee_commit": "064774115c28557c28b40c4625ec7974283a9ea5",
+          "ee_content_sha256": "e960a33417eb99ac487df39f199271743e9b8eb9c909eb8a63ad660697b34fc7",
+          "ee_version": "2.10.6",
+          "elapsed_seconds": 352.34,
+          "managed_installation_path": "verified CE staging and private paired activation",
+          "operator_policy_sha256": "73fecc25d7b61fb2b205f7ec48c2ae8417b74cb219f31f46bdfa4072173fc076",
+          "postgres_repository_transition": {
+            "candidate_image": "ghcr.io/scanix/gaeld-postgres@sha256:145b1c3f301d858853ae22933089bf7b2a570366f24f7b0339151c330bf7abad",
+            "pg_dump_sha256": "040b44b48bd6ea29c9dae7dc2956dc8c28c2a9900507a3c08a1f1af406c14fc6",
+            "pg_restore_sha256": "c32207ab1c127d90d006df826254538970ab69130ea5f894179dd971b3c738d1",
+            "postgres_binary_sha256": "95c79cb9e5bfdf29abc982c878f4f2505040d2bc3deb7e87144855f8329d59dd",
+            "predecessor_image": "docker.io/library/postgres@sha256:ce3efec6bc404f6b15ebf5d9bed6b45a9d4655aea238d7dacc3467ccb05a1175",
+            "server_version_num": "160016",
+            "unchanged_binary_after_recovery": true
+          },
+          "recovery_inventory_sha256": "e40d510dcc35c8f7d3b1ccdf07903f2fde680f3b2dede2fc8e1318aee41863c2",
+          "redis_repository_transition": {
+            "candidate_image": "ghcr.io/scanix/gaeld-redis@sha256:0ee0b862124ad7e00c97e6f5165eb8b8d10f2d0d47d7af5a3dd2662991f2a57e",
+            "candidate_store_sha256": "ba8ed70fddd192dbf3556556aabc589e5430528f77f1bc98c853899e615f1c1b",
+            "predecessor_image": "docker.io/library/redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe",
+            "predecessor_store_sha256": "ba8ed70fddd192dbf3556556aabc589e5430528f77f1bc98c853899e615f1c1b",
+            "redis_fixture_sha256": "732e5c9651c34cc3dc260aa3b89ba6d091d084f9d05d248be6d2f318d06ec229",
+            "restored_into_distinct_volumes": true,
+            "restored_store_sha256": "b4ab6e6de61e12fe750cc6e0fd9fa555d6962c96e481571f9445288dbb814a0d"
+          },
+          "rehearsal_trust_channel": true,
+          "restored_files": 161,
+          "restored_rows": 1798,
+          "restored_tables": 92,
+          "scheduled_capture_regressions": {
+            "failed_original_scheduled_deduplication": true,
+            "recovered_original_creates_prepared_successor": true,
+            "soft_deleted_native_capture": true,
+            "soft_deleted_outbox_records": 1,
+            "soft_deleted_transaction_lines": 2,
+            "unchanged_failed_recaptures": 2
+          },
+          "separate_empty_restore_database": true,
+          "web_invoice_originals": {
+            "authenticated_create_download": true,
+            "authenticated_replacement_download": true,
+            "first_package_unchanged_after_replacement": true,
+            "first_pdf_in_original_package": true,
+            "first_pdf_sha256": "d650e5dfc9385ed7494e6d0b4647abc6cc4ed092f44fd643893273fdf1e3d5df",
+            "predecessor_linked_originals": {
+              "both_manifests_verified_after_restore": true,
+              "both_manifests_verified_on_upgraded_runtime": true,
+              "first": {
+                "manifest_sha256": "92731dcd584da024c0a3091d304c5bfc2b328986dedd2b7d5e127d0c64bcf1d7",
+                "package": "5d9fd6ce-8ddd-434a-a641-a8e88baed620",
+                "pdf_sha256": "d650e5dfc9385ed7494e6d0b4647abc6cc4ed092f44fd643893273fdf1e3d5df"
+              },
+              "invoice_route": "/invoices/01a2b66b-d942-73ae-a957-254bb67980bf",
+              "replacement": {
+                "manifest_sha256": "0a935c79cce2a0a020dc6943201080b0e3cf4bf679d2a9db9b25264f5b2c08a0",
+                "package": "4c59de18-35c0-41d4-aaa2-9b146779f0f4",
+                "pdf_sha256": "349f25302f987e459e43d5102db63ed79344cf46b48767e4b4ed4bc0a487eaec"
+              },
+              "version": "3.12.0"
+            },
+            "queued_capture_survived_replacement": true,
+            "replacement_pdf_in_successor_package": true,
+            "replacement_pdf_sha256": "349f25302f987e459e43d5102db63ed79344cf46b48767e4b4ed4bc0a487eaec",
+            "restored_download_and_both_archives": true,
+            "versioned_originals_present_in_successor": true
+          }
+        }
+      ],
+      "baseline_images": {
+        "app": "ghcr.io/scanix/gaeld@sha256:dfc2a43a459b91e0b90e339088bc4770b34a7c8f7cb25b6c099f85859080a929",
+        "postgres": "docker.io/library/postgres@sha256:ce3efec6bc404f6b15ebf5d9bed6b45a9d4655aea238d7dacc3467ccb05a1175",
+        "redis": "docker.io/library/redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe",
+        "web": "ghcr.io/scanix/gaeld-web@sha256:1d4dd9e11dec0e3934038ab9e437921c21484f0287c254d2c08872b6a8ed5ab9"
+      },
+      "baseline_source_sha256": "5199262223aac7530b176972ab4696bf1b2d25e8e24ac71006fb28586b7d1d2c",
+      "published_baseline": {
+        "commit": "f65d256114dea9e3a22025e0430f97eb3856e1c7",
+        "images": {
+          "app": "ghcr.io/scanix/gaeld@sha256:dfc2a43a459b91e0b90e339088bc4770b34a7c8f7cb25b6c099f85859080a929",
+          "postgres": "docker.io/library/postgres@sha256:ce3efec6bc404f6b15ebf5d9bed6b45a9d4655aea238d7dacc3467ccb05a1175",
+          "redis": "docker.io/library/redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe",
+          "web": "ghcr.io/scanix/gaeld-web@sha256:1d4dd9e11dec0e3934038ab9e437921c21484f0287c254d2c08872b6a8ed5ab9"
+        },
+        "manifest_sha256": "fc3f43b83fb09ff47cd948ee929793f688af99362d5174860d494d97196f7eaf",
+        "release_key_sha256": "a8fc25a937ba95210f64d75ae361ce20ed30c828b3712990c958f93224a3653c",
+        "signature_sha256": "869592b660072fa97a7c28fb65aa4ffcc376d35de8d05e27ca1aa4a24851a587",
+        "signed_tag_object": "c0846907d109cf99cc9ea94e1f0ddbaeacca5540",
+        "source_sha256": "5199262223aac7530b176972ab4696bf1b2d25e8e24ac71006fb28586b7d1d2c",
+        "tag": "v3.12.0",
+        "tag_signature_verified_by_github": true,
+        "version": "3.12.0"
+      },
+      "published_ee_baseline": {
+        "acceptance_sha256": "8c5599a61eb4c5c9721781d05d2932e88e290e4157e405eefcfc16dbc8fae343",
+        "ce_commit": "f65d256114dea9e3a22025e0430f97eb3856e1c7",
+        "ce_version": "3.12.0",
+        "commit": "e61c2533263084f98aedba31b73fc4af7154887b",
+        "content_sha256": "9d1ba467c613e7ca717aa87467600697cc15434ba69ed851646c1073ab6375d0",
+        "key_sha256": "81c9d5e200e21fd0d6f0df020a5be0f97b31215d6237899e29e708fb56bf8f4c",
+        "registry_zip_sha256": "a84b32d8d14ace9696a9e7dc9b03872ec8b4be87c153ec616ccb339aa9b8e9ef",
+        "signature_sha256": "d0f36ea2acd7502002e3f651611c36399b9f19f1c2a3bba8202147609fdf1df9",
+        "tag_object": "b2c788476ad5790ab7a608a7a12a4e919dbc3fb8",
+        "version": "2.10.2"
+      }
+    },
+    "3.12.1": {
+      "archive_upgrades": [
+        {
+          "authenticated_http_after_restore": true,
+          "backup_sha256": "fce619326b9713bafa51b95b2d1a2e5a30144bc61ea65d66eb6dffce39226c5a",
+          "baseline_commit": "8a6c135eb4a3a2692ad874e868a10add7b844f38",
+          "baseline_files": 51,
+          "baseline_rows": 1021,
+          "baseline_tables": 72,
+          "baseline_version": "3.12.1",
+          "candidate_commit": "c567642c866749c7e7d83da9fb52cd3cfe078ec5",
+          "candidate_version": "3.13.0-rc.21",
+          "checks": {
+            "access_controls": true,
+            "capture": true,
+            "deduplication": true,
+            "existing_files_unchanged": true,
+            "existing_rows_unchanged": true,
+            "export": true,
+            "missing_source_incident": true,
+            "recovery_files_unchanged": true,
+            "recovery_rows_unchanged": true,
+            "retry": true
+          },
+          "edition": "CE",
+          "elapsed_seconds": 296.91,
+          "managed_installation_path": "managed CE update",
+          "operator_policy_sha256": "3accc5306e6065f252264043b2ab7d6e5772020c518c0f03b900406390a72ed8",
+          "postgres_repository_transition": {
+            "candidate_image": "ghcr.io/scanix/gaeld-postgres@sha256:145b1c3f301d858853ae22933089bf7b2a570366f24f7b0339151c330bf7abad",
+            "pg_dump_sha256": "040b44b48bd6ea29c9dae7dc2956dc8c28c2a9900507a3c08a1f1af406c14fc6",
+            "pg_restore_sha256": "c32207ab1c127d90d006df826254538970ab69130ea5f894179dd971b3c738d1",
+            "postgres_binary_sha256": "95c79cb9e5bfdf29abc982c878f4f2505040d2bc3deb7e87144855f8329d59dd",
+            "predecessor_image": "docker.io/library/postgres@sha256:ce3efec6bc404f6b15ebf5d9bed6b45a9d4655aea238d7dacc3467ccb05a1175",
+            "server_version_num": "160016",
+            "unchanged_binary_after_recovery": true
+          },
+          "recovery_inventory_sha256": "78437da6bc5fa11ae40b09d210595d9e2cf4a9d4bfd9840de488997b7be8a329",
+          "redis_repository_transition": {
+            "candidate_image": "ghcr.io/scanix/gaeld-redis@sha256:0ee0b862124ad7e00c97e6f5165eb8b8d10f2d0d47d7af5a3dd2662991f2a57e",
+            "candidate_store_sha256": "ccf7f0ef622862246fae3964df9a2fa98bfcd21a1d41a791439c6c06caea60fc",
+            "predecessor_image": "ghcr.io/scanix/gaeld-redis@sha256:0cfa1df507664a6c4603533aa0444cdf62e0a84707a7772dfc0efe7d52c59724",
+            "predecessor_store_sha256": "ccf7f0ef622862246fae3964df9a2fa98bfcd21a1d41a791439c6c06caea60fc",
+            "redis_fixture_sha256": "6c104062c8861fddc98fb796e99dc7f180dc16368b8715a4499cf8c5259be31a",
+            "restored_into_distinct_volumes": true,
+            "restored_store_sha256": "2d6ba5ef9c527ea669101c9de60e8d90b0bb1fa7485c9a8bc50c014b2760b1fc"
+          },
+          "rehearsal_trust_channel": true,
+          "restored_files": 161,
+          "restored_rows": 1760,
+          "restored_tables": 73,
+          "scheduled_capture_regressions": {
+            "failed_original_scheduled_deduplication": true,
+            "recovered_original_creates_prepared_successor": true,
+            "soft_deleted_native_capture": true,
+            "soft_deleted_outbox_records": 1,
+            "soft_deleted_transaction_lines": 2,
+            "unchanged_failed_recaptures": 2
+          },
+          "separate_empty_restore_database": true,
+          "web_invoice_originals": {
+            "authenticated_create_download": true,
+            "authenticated_replacement_download": true,
+            "first_package_unchanged_after_replacement": true,
+            "first_pdf_in_original_package": true,
+            "first_pdf_sha256": "d650e5dfc9385ed7494e6d0b4647abc6cc4ed092f44fd643893273fdf1e3d5df",
+            "predecessor_linked_originals": {
+              "both_manifests_verified_after_restore": true,
+              "both_manifests_verified_on_upgraded_runtime": true,
+              "first": {
+                "manifest_sha256": "d0f75dc44a91469ef428a2e7bea8fdc5cb1381de25d42f25b77dea8fd05899ca",
+                "package": "443be6a1-8ab6-4f9e-8210-f75e26cb25ae",
+                "pdf_sha256": "d650e5dfc9385ed7494e6d0b4647abc6cc4ed092f44fd643893273fdf1e3d5df"
+              },
+              "invoice_route": "/invoices/01a2b65a-90fd-7116-94ec-6f1cb38495ae",
+              "replacement": {
+                "manifest_sha256": "6ce760730bfc1705f48f338a31e37ef0134966e9e8a5acc7a00d13476ee02158",
+                "package": "192f9b92-944a-40dc-bed0-f8cc2588f965",
+                "pdf_sha256": "349f25302f987e459e43d5102db63ed79344cf46b48767e4b4ed4bc0a487eaec"
+              },
+              "version": "3.12.1"
+            },
+            "queued_capture_survived_replacement": true,
+            "replacement_pdf_in_successor_package": true,
+            "replacement_pdf_sha256": "349f25302f987e459e43d5102db63ed79344cf46b48767e4b4ed4bc0a487eaec",
+            "restored_download_and_both_archives": true,
+            "versioned_originals_present_in_successor": true
+          }
+        },
+        {
+          "authenticated_http_after_restore": true,
+          "backup_sha256": "49b7ac3b3fe7532274c79503d3d0c9194b598b8dd57ef185c4f845575488988f",
+          "baseline_commit": "8a6c135eb4a3a2692ad874e868a10add7b844f38",
+          "baseline_ee_package": {
+            "commit": "e61c2533263084f98aedba31b73fc4af7154887b",
+            "content_sha256": "9d1ba467c613e7ca717aa87467600697cc15434ba69ed851646c1073ab6375d0",
+            "version": "2.10.2"
+          },
+          "baseline_files": 51,
+          "baseline_rows": 1057,
+          "baseline_tables": 90,
+          "baseline_version": "3.12.1",
+          "candidate_commit": "c567642c866749c7e7d83da9fb52cd3cfe078ec5",
+          "candidate_version": "3.13.0-rc.21",
+          "checks": {
+            "access_controls": true,
+            "capture": true,
+            "deduplication": true,
+            "existing_files_unchanged": true,
+            "existing_rows_unchanged": true,
+            "export": true,
+            "missing_source_incident": true,
+            "recovery_files_unchanged": true,
+            "recovery_rows_unchanged": true,
+            "retry": true
+          },
+          "edition": "EE",
+          "ee_commit": "064774115c28557c28b40c4625ec7974283a9ea5",
+          "ee_content_sha256": "e960a33417eb99ac487df39f199271743e9b8eb9c909eb8a63ad660697b34fc7",
+          "ee_version": "2.10.6",
+          "elapsed_seconds": 351.66,
+          "managed_installation_path": "verified CE staging and private paired activation",
+          "operator_policy_sha256": "27625c859113fc714fad1ded1b390af29d83851cf4d09ec0a8530a1b7ffee9dd",
+          "postgres_repository_transition": {
+            "candidate_image": "ghcr.io/scanix/gaeld-postgres@sha256:145b1c3f301d858853ae22933089bf7b2a570366f24f7b0339151c330bf7abad",
+            "pg_dump_sha256": "040b44b48bd6ea29c9dae7dc2956dc8c28c2a9900507a3c08a1f1af406c14fc6",
+            "pg_restore_sha256": "c32207ab1c127d90d006df826254538970ab69130ea5f894179dd971b3c738d1",
+            "postgres_binary_sha256": "95c79cb9e5bfdf29abc982c878f4f2505040d2bc3deb7e87144855f8329d59dd",
+            "predecessor_image": "docker.io/library/postgres@sha256:ce3efec6bc404f6b15ebf5d9bed6b45a9d4655aea238d7dacc3467ccb05a1175",
+            "server_version_num": "160016",
+            "unchanged_binary_after_recovery": true
+          },
+          "recovery_inventory_sha256": "555b8c42c8c934463aa9b5c4f77e0fee0dbc8c169feefa0620f11de4231b13e9",
+          "redis_repository_transition": {
+            "candidate_image": "ghcr.io/scanix/gaeld-redis@sha256:0ee0b862124ad7e00c97e6f5165eb8b8d10f2d0d47d7af5a3dd2662991f2a57e",
+            "candidate_store_sha256": "038ff2a82774198d2dd4d43bc3f5a06fc4c613e1aa1b218479462f7ef29761d2",
+            "predecessor_image": "ghcr.io/scanix/gaeld-redis@sha256:0cfa1df507664a6c4603533aa0444cdf62e0a84707a7772dfc0efe7d52c59724",
+            "predecessor_store_sha256": "038ff2a82774198d2dd4d43bc3f5a06fc4c613e1aa1b218479462f7ef29761d2",
+            "redis_fixture_sha256": "aed7fba2b90786e2c93fabc150e9880cb493bca16ba146b0043af42424cebd93",
+            "restored_into_distinct_volumes": true,
+            "restored_store_sha256": "23b55878e29ad6f02b67ae66d47e453cd40aea64e3c021949fcf9201e5b5f0e1"
+          },
+          "rehearsal_trust_channel": true,
+          "restored_files": 161,
+          "restored_rows": 1798,
+          "restored_tables": 92,
+          "scheduled_capture_regressions": {
+            "failed_original_scheduled_deduplication": true,
+            "recovered_original_creates_prepared_successor": true,
+            "soft_deleted_native_capture": true,
+            "soft_deleted_outbox_records": 1,
+            "soft_deleted_transaction_lines": 2,
+            "unchanged_failed_recaptures": 2
+          },
+          "separate_empty_restore_database": true,
+          "web_invoice_originals": {
+            "authenticated_create_download": true,
+            "authenticated_replacement_download": true,
+            "first_package_unchanged_after_replacement": true,
+            "first_pdf_in_original_package": true,
+            "first_pdf_sha256": "d650e5dfc9385ed7494e6d0b4647abc6cc4ed092f44fd643893273fdf1e3d5df",
+            "predecessor_linked_originals": {
+              "both_manifests_verified_after_restore": true,
+              "both_manifests_verified_on_upgraded_runtime": true,
+              "first": {
+                "manifest_sha256": "ee259b66dca580d21bf42f2a7248b3d82fbb960477f768745fe9af7d1014e840",
+                "package": "96c5abe9-5875-46f8-abba-0b8de6da4ce8",
+                "pdf_sha256": "d650e5dfc9385ed7494e6d0b4647abc6cc4ed092f44fd643893273fdf1e3d5df"
+              },
+              "invoice_route": "/invoices/01a2b660-a4b8-7164-b7dd-5cfa98863678",
+              "replacement": {
+                "manifest_sha256": "ce83e9b2156f10e430021a8023776bfc85370e2212cf6ac33aaddb65652d0b56",
+                "package": "347aab5e-ccc3-4873-89eb-7c7db3c7a552",
+                "pdf_sha256": "349f25302f987e459e43d5102db63ed79344cf46b48767e4b4ed4bc0a487eaec"
+              },
+              "version": "3.12.1"
+            },
+            "queued_capture_survived_replacement": true,
+            "replacement_pdf_in_successor_package": true,
+            "replacement_pdf_sha256": "349f25302f987e459e43d5102db63ed79344cf46b48767e4b4ed4bc0a487eaec",
+            "restored_download_and_both_archives": true,
+            "versioned_originals_present_in_successor": true
+          }
+        }
+      ],
+      "baseline_images": {
+        "app": "ghcr.io/scanix/gaeld@sha256:7c06cd3abf89ffd8ab18844af62d2fc10783972033714982a440e3b0b09ae32c",
+        "postgres": "docker.io/library/postgres@sha256:ce3efec6bc404f6b15ebf5d9bed6b45a9d4655aea238d7dacc3467ccb05a1175",
+        "redis": "ghcr.io/scanix/gaeld-redis@sha256:0cfa1df507664a6c4603533aa0444cdf62e0a84707a7772dfc0efe7d52c59724",
+        "web": "ghcr.io/scanix/gaeld-web@sha256:9d97d949986a84f5fd6af1e9212b119342c2ea6472ec194d3b325c1ad4a9fb35"
+      },
+      "baseline_source_sha256": "b9c089b28563812413edc4bafbd2c7893deff201fe360776b29599b83bb2be5c",
+      "published_baseline": {
+        "commit": "8a6c135eb4a3a2692ad874e868a10add7b844f38",
+        "ee_acceptance_sha256": "9dea15dd867dd327226d766bcec8443ca3a199e40403568521749051a44c1604",
+        "images": {
+          "app": "ghcr.io/scanix/gaeld@sha256:7c06cd3abf89ffd8ab18844af62d2fc10783972033714982a440e3b0b09ae32c",
+          "postgres": "docker.io/library/postgres@sha256:ce3efec6bc404f6b15ebf5d9bed6b45a9d4655aea238d7dacc3467ccb05a1175",
+          "redis": "ghcr.io/scanix/gaeld-redis@sha256:0cfa1df507664a6c4603533aa0444cdf62e0a84707a7772dfc0efe7d52c59724",
+          "web": "ghcr.io/scanix/gaeld-web@sha256:9d97d949986a84f5fd6af1e9212b119342c2ea6472ec194d3b325c1ad4a9fb35"
+        },
+        "manifest_sha256": "0add1333c321b52de9c7abd4a7a1e8d0edcec2f0b5f32414fbeb648df268a133",
+        "release_key_sha256": "a8fc25a937ba95210f64d75ae361ce20ed30c828b3712990c958f93224a3653c",
+        "signature_sha256": "b40d22134b20860d666238cb1bf758c12bda6db8adaad8161975b4e672d57997",
+        "signed_tag_object": "0866f88b0317f6d45c4476fd70ef7ce45c410a5a",
+        "source_sha256": "b9c089b28563812413edc4bafbd2c7893deff201fe360776b29599b83bb2be5c",
+        "tag": "v3.12.1",
+        "tag_signature_verified_by_github": true,
+        "version": "3.12.1"
+      },
+      "published_ee_baseline": {
+        "acceptance_sha256": "9dea15dd867dd327226d766bcec8443ca3a199e40403568521749051a44c1604",
+        "ce_commit": "8a6c135eb4a3a2692ad874e868a10add7b844f38",
+        "ce_version": "3.12.1",
+        "commit": "e61c2533263084f98aedba31b73fc4af7154887b",
+        "content_sha256": "9d1ba467c613e7ca717aa87467600697cc15434ba69ed851646c1073ab6375d0",
+        "key_sha256": "81c9d5e200e21fd0d6f0df020a5be0f97b31215d6237899e29e708fb56bf8f4c",
+        "registry_zip_sha256": "a84b32d8d14ace9696a9e7dc9b03872ec8b4be87c153ec616ccb339aa9b8e9ef",
+        "signature_sha256": "084bcc4b872ec7f04a6edf1df9dc6ab5a5201c81f68f46eca84162485ea593bf",
+        "tag_object": "b2c788476ad5790ab7a608a7a12a4e919dbc3fb8",
+        "version": "2.10.2"
+      }
+    },
+    "3.12.2": {
+      "archive_upgrades": [
+        {
+          "authenticated_http_after_restore": true,
+          "backup_sha256": "3ea5d73fec2f555727bcb5ac984c02255f6464e747446c6cf5d6546868e980f0",
+          "baseline_commit": "12456b588d03e28bb344658a499a37d146895553",
+          "baseline_files": 51,
+          "baseline_rows": 1021,
+          "baseline_tables": 72,
+          "baseline_version": "3.12.2",
+          "candidate_commit": "c567642c866749c7e7d83da9fb52cd3cfe078ec5",
+          "candidate_version": "3.13.0-rc.21",
+          "checks": {
+            "access_controls": true,
+            "capture": true,
+            "deduplication": true,
+            "existing_files_unchanged": true,
+            "existing_rows_unchanged": true,
+            "export": true,
+            "missing_source_incident": true,
+            "recovery_files_unchanged": true,
+            "recovery_rows_unchanged": true,
+            "retry": true
+          },
+          "edition": "CE",
+          "elapsed_seconds": 294.96,
+          "managed_installation_path": "managed CE update",
+          "operator_policy_sha256": "de4cfd74d4679efcaba4082b26dcebe1afa134e9d83e2983037006b7de756e74",
+          "postgres_repository_transition": {
+            "candidate_image": "ghcr.io/scanix/gaeld-postgres@sha256:145b1c3f301d858853ae22933089bf7b2a570366f24f7b0339151c330bf7abad",
+            "pg_dump_sha256": "040b44b48bd6ea29c9dae7dc2956dc8c28c2a9900507a3c08a1f1af406c14fc6",
+            "pg_restore_sha256": "c32207ab1c127d90d006df826254538970ab69130ea5f894179dd971b3c738d1",
+            "postgres_binary_sha256": "95c79cb9e5bfdf29abc982c878f4f2505040d2bc3deb7e87144855f8329d59dd",
+            "predecessor_image": "ghcr.io/scanix/gaeld-postgres@sha256:14a50776c3dba8e8068da9c1c7ed2ff27146af5d2a045930947337f66e40ec2b",
+            "server_version_num": "160016",
+            "unchanged_binary_after_recovery": true
+          },
+          "recovery_inventory_sha256": "d331fa8532c90128fa45fc178d8f31521220da61ac1d94a0a21f1182715ca593",
+          "redis_repository_transition": {
+            "candidate_image": "ghcr.io/scanix/gaeld-redis@sha256:0ee0b862124ad7e00c97e6f5165eb8b8d10f2d0d47d7af5a3dd2662991f2a57e",
+            "candidate_store_sha256": "cabf40304baf041ed009f272867d0504964fb33a95f4bfd9a763046943e0251e",
+            "predecessor_image": "ghcr.io/scanix/gaeld-redis@sha256:8d9e8dc8237e525f04d80cee035e3cd51831270846972594d6cb66253091aba6",
+            "predecessor_store_sha256": "cabf40304baf041ed009f272867d0504964fb33a95f4bfd9a763046943e0251e",
+            "redis_fixture_sha256": "8f265fabb499bae51951c06c747d010bc8648f7aaccb7e9fea1232b2ae223f73",
+            "restored_into_distinct_volumes": true,
+            "restored_store_sha256": "0ae814d24f4c0b2d1a0843fd1d70e3220992098497e18780e5167705d033758a"
+          },
+          "rehearsal_trust_channel": true,
+          "restored_files": 161,
+          "restored_rows": 1760,
+          "restored_tables": 73,
+          "scheduled_capture_regressions": {
+            "failed_original_scheduled_deduplication": true,
+            "recovered_original_creates_prepared_successor": true,
+            "soft_deleted_native_capture": true,
+            "soft_deleted_outbox_records": 1,
+            "soft_deleted_transaction_lines": 2,
+            "unchanged_failed_recaptures": 2
+          },
+          "separate_empty_restore_database": true,
+          "web_invoice_originals": {
+            "authenticated_create_download": true,
+            "authenticated_replacement_download": true,
+            "first_package_unchanged_after_replacement": true,
+            "first_pdf_in_original_package": true,
+            "first_pdf_sha256": "d650e5dfc9385ed7494e6d0b4647abc6cc4ed092f44fd643893273fdf1e3d5df",
+            "predecessor_linked_originals": {
+              "both_manifests_verified_after_restore": true,
+              "both_manifests_verified_on_upgraded_runtime": true,
+              "first": {
+                "manifest_sha256": "1f8fc81c562ba1094735a76f4d7c7f91bc3b22a9858158e318fd64dc86d1a343",
+                "package": "22a18314-9f96-454e-8fa7-00f721b48956",
+                "pdf_sha256": "d650e5dfc9385ed7494e6d0b4647abc6cc4ed092f44fd643893273fdf1e3d5df"
+              },
+              "invoice_route": "/invoices/01a2b64f-2b58-7a7a-b63e-bacf158a867b",
+              "replacement": {
+                "manifest_sha256": "a73f9f486f7fb2890cec653eca09cdad3888aa5e4242711c66e75c7d9d1e1988",
+                "package": "46467242-b16c-4ef8-93d1-ab3fad6df615",
+                "pdf_sha256": "349f25302f987e459e43d5102db63ed79344cf46b48767e4b4ed4bc0a487eaec"
+              },
+              "version": "3.12.2"
+            },
+            "queued_capture_survived_replacement": true,
+            "replacement_pdf_in_successor_package": true,
+            "replacement_pdf_sha256": "349f25302f987e459e43d5102db63ed79344cf46b48767e4b4ed4bc0a487eaec",
+            "restored_download_and_both_archives": true,
+            "versioned_originals_present_in_successor": true
+          }
+        },
+        {
+          "authenticated_http_after_restore": true,
+          "backup_sha256": "b8431501beee4b040b4f5b0535c6085e0110071bc089bd7bef3c3c6e76015c39",
+          "baseline_commit": "12456b588d03e28bb344658a499a37d146895553",
+          "baseline_ee_package": {
+            "commit": "e61c2533263084f98aedba31b73fc4af7154887b",
+            "content_sha256": "9d1ba467c613e7ca717aa87467600697cc15434ba69ed851646c1073ab6375d0",
+            "version": "2.10.2"
+          },
+          "baseline_files": 51,
+          "baseline_rows": 1057,
+          "baseline_tables": 90,
+          "baseline_version": "3.12.2",
+          "candidate_commit": "c567642c866749c7e7d83da9fb52cd3cfe078ec5",
+          "candidate_version": "3.13.0-rc.21",
+          "checks": {
+            "access_controls": true,
+            "capture": true,
+            "deduplication": true,
+            "existing_files_unchanged": true,
+            "existing_rows_unchanged": true,
+            "export": true,
+            "missing_source_incident": true,
+            "recovery_files_unchanged": true,
+            "recovery_rows_unchanged": true,
+            "retry": true
+          },
+          "edition": "EE",
+          "ee_commit": "064774115c28557c28b40c4625ec7974283a9ea5",
+          "ee_content_sha256": "e960a33417eb99ac487df39f199271743e9b8eb9c909eb8a63ad660697b34fc7",
+          "ee_version": "2.10.6",
+          "elapsed_seconds": 351.5,
+          "managed_installation_path": "verified CE staging and private paired activation",
+          "operator_policy_sha256": "e02c8d5f2f01ebea94daad9c79e1392a4b07fcf375036e5095ce26fbb026daaa",
+          "postgres_repository_transition": {
+            "candidate_image": "ghcr.io/scanix/gaeld-postgres@sha256:145b1c3f301d858853ae22933089bf7b2a570366f24f7b0339151c330bf7abad",
+            "pg_dump_sha256": "040b44b48bd6ea29c9dae7dc2956dc8c28c2a9900507a3c08a1f1af406c14fc6",
+            "pg_restore_sha256": "c32207ab1c127d90d006df826254538970ab69130ea5f894179dd971b3c738d1",
+            "postgres_binary_sha256": "95c79cb9e5bfdf29abc982c878f4f2505040d2bc3deb7e87144855f8329d59dd",
+            "predecessor_image": "ghcr.io/scanix/gaeld-postgres@sha256:14a50776c3dba8e8068da9c1c7ed2ff27146af5d2a045930947337f66e40ec2b",
+            "server_version_num": "160016",
+            "unchanged_binary_after_recovery": true
+          },
+          "recovery_inventory_sha256": "f6631cce5d928280b612cae7aaabf627cee8af524faa0c82d564e48b681dc1db",
+          "redis_repository_transition": {
+            "candidate_image": "ghcr.io/scanix/gaeld-redis@sha256:0ee0b862124ad7e00c97e6f5165eb8b8d10f2d0d47d7af5a3dd2662991f2a57e",
+            "candidate_store_sha256": "0fd730c66896915041ef248ead371714c071fba2e0bbe4b3d56693a84719b89b",
+            "predecessor_image": "ghcr.io/scanix/gaeld-redis@sha256:8d9e8dc8237e525f04d80cee035e3cd51831270846972594d6cb66253091aba6",
+            "predecessor_store_sha256": "0fd730c66896915041ef248ead371714c071fba2e0bbe4b3d56693a84719b89b",
+            "redis_fixture_sha256": "0560c08f70214e90e1370cbbcd002dfe0c6b203fa55c50101269c98f5252fdaa",
+            "restored_into_distinct_volumes": true,
+            "restored_store_sha256": "5e903ef58218361b1bc32071871d4d05e21bdd704b3dafa303e3af8995aa2e47"
+          },
+          "rehearsal_trust_channel": true,
+          "restored_files": 161,
+          "restored_rows": 1798,
+          "restored_tables": 92,
+          "scheduled_capture_regressions": {
+            "failed_original_scheduled_deduplication": true,
+            "recovered_original_creates_prepared_successor": true,
+            "soft_deleted_native_capture": true,
+            "soft_deleted_outbox_records": 1,
+            "soft_deleted_transaction_lines": 2,
+            "unchanged_failed_recaptures": 2
+          },
+          "separate_empty_restore_database": true,
+          "web_invoice_originals": {
+            "authenticated_create_download": true,
+            "authenticated_replacement_download": true,
+            "first_package_unchanged_after_replacement": true,
+            "first_pdf_in_original_package": true,
+            "first_pdf_sha256": "d650e5dfc9385ed7494e6d0b4647abc6cc4ed092f44fd643893273fdf1e3d5df",
+            "predecessor_linked_originals": {
+              "both_manifests_verified_after_restore": true,
+              "both_manifests_verified_on_upgraded_runtime": true,
+              "first": {
+                "manifest_sha256": "22186ed2d053d5f4720e128814ec0542618fa2d5303d8d2555a9911e588c0943",
+                "package": "5e92770a-af33-46d4-9a20-96e0100d93bc",
+                "pdf_sha256": "d650e5dfc9385ed7494e6d0b4647abc6cc4ed092f44fd643893273fdf1e3d5df"
+              },
+              "invoice_route": "/invoices/01a2b655-547a-7a97-bed9-2ef29bc3a334",
+              "replacement": {
+                "manifest_sha256": "710a5a5da191dc7294c97a9a202ba58636d5cf0ebd04ccff831f4f1ab258bcd6",
+                "package": "b0573d20-99b5-4414-a62d-2c503f24cdb7",
+                "pdf_sha256": "349f25302f987e459e43d5102db63ed79344cf46b48767e4b4ed4bc0a487eaec"
+              },
+              "version": "3.12.2"
+            },
+            "queued_capture_survived_replacement": true,
+            "replacement_pdf_in_successor_package": true,
+            "replacement_pdf_sha256": "349f25302f987e459e43d5102db63ed79344cf46b48767e4b4ed4bc0a487eaec",
+            "restored_download_and_both_archives": true,
+            "versioned_originals_present_in_successor": true
+          }
+        }
+      ],
+      "baseline_images": {
+        "app": "ghcr.io/scanix/gaeld@sha256:76d664a92214a82e506db96bd91ca52cb94b655355a51d48bc880ad5418678eb",
+        "postgres": "ghcr.io/scanix/gaeld-postgres@sha256:14a50776c3dba8e8068da9c1c7ed2ff27146af5d2a045930947337f66e40ec2b",
+        "redis": "ghcr.io/scanix/gaeld-redis@sha256:8d9e8dc8237e525f04d80cee035e3cd51831270846972594d6cb66253091aba6",
+        "web": "ghcr.io/scanix/gaeld-web@sha256:d303c81289b8949f51a57981fc893f42993497a002fb4d7de8992858feb56b86"
+      },
+      "baseline_source_sha256": "e3241be479234b3d8ab9fd074f1c2fcea5f8460f500b52283d9838194ba32ec1",
+      "published_baseline": {
+        "commit": "12456b588d03e28bb344658a499a37d146895553",
+        "ee_acceptance_sha256": "5e046033991f88be294980856e2faf0cc721bd81574a2e9379ddf4be95164c72",
+        "images": {
+          "app": "ghcr.io/scanix/gaeld@sha256:76d664a92214a82e506db96bd91ca52cb94b655355a51d48bc880ad5418678eb",
+          "postgres": "ghcr.io/scanix/gaeld-postgres@sha256:14a50776c3dba8e8068da9c1c7ed2ff27146af5d2a045930947337f66e40ec2b",
+          "redis": "ghcr.io/scanix/gaeld-redis@sha256:8d9e8dc8237e525f04d80cee035e3cd51831270846972594d6cb66253091aba6",
+          "web": "ghcr.io/scanix/gaeld-web@sha256:d303c81289b8949f51a57981fc893f42993497a002fb4d7de8992858feb56b86"
+        },
+        "manifest_sha256": "7373fb33248c90b72a7900b4f881e24e00b2af0e71f58f0fa2df367b9b3a16b4",
+        "release_key_sha256": "a8fc25a937ba95210f64d75ae361ce20ed30c828b3712990c958f93224a3653c",
+        "signature_sha256": "1cfc5bd97b1ef9e8bfdae5bed4c42fd93f3b19314ec2936f7d8127e18119ea3e",
+        "signed_tag_object": "44b653a76aee2493ed5fc01e52910100caba99e6",
+        "source_sha256": "e3241be479234b3d8ab9fd074f1c2fcea5f8460f500b52283d9838194ba32ec1",
+        "tag": "v3.12.2",
+        "tag_signature_verified_by_github": true,
+        "version": "3.12.2"
+      },
+      "published_ee_baseline": {
+        "acceptance_sha256": "5e046033991f88be294980856e2faf0cc721bd81574a2e9379ddf4be95164c72",
+        "ce_commit": "12456b588d03e28bb344658a499a37d146895553",
+        "ce_version": "3.12.2",
+        "commit": "e61c2533263084f98aedba31b73fc4af7154887b",
+        "content_sha256": "9d1ba467c613e7ca717aa87467600697cc15434ba69ed851646c1073ab6375d0",
+        "key_sha256": "81c9d5e200e21fd0d6f0df020a5be0f97b31215d6237899e29e708fb56bf8f4c",
+        "registry_zip_sha256": "a84b32d8d14ace9696a9e7dc9b03872ec8b4be87c153ec616ccb339aa9b8e9ef",
+        "signature_sha256": "f59c12312dba56d8ea2661177f77457b509425a3ca46d5a1049ea5d56850b96a",
+        "tag_object": "b2c788476ad5790ab7a608a7a12a4e919dbc3fb8",
+        "version": "2.10.2"
+      }
+    },
+    "3.12.3": {
+      "archive_upgrades": [
+        {
+          "authenticated_http_after_restore": true,
+          "backup_sha256": "53263a6e34f4086c1798b2be137f417dbe9755cfca2b98feffed2aa1aebbb411",
+          "baseline_commit": "c192e64c7084f950131956adeb64fb51ccd7f627",
+          "baseline_files": 51,
+          "baseline_rows": 1021,
+          "baseline_tables": 72,
+          "baseline_version": "3.12.3",
+          "candidate_commit": "c567642c866749c7e7d83da9fb52cd3cfe078ec5",
+          "candidate_version": "3.13.0-rc.21",
+          "checks": {
+            "access_controls": true,
+            "capture": true,
+            "deduplication": true,
+            "existing_files_unchanged": true,
+            "existing_rows_unchanged": true,
+            "export": true,
+            "missing_source_incident": true,
+            "recovery_files_unchanged": true,
+            "recovery_rows_unchanged": true,
+            "retry": true
+          },
+          "edition": "CE",
+          "elapsed_seconds": 294.99,
+          "managed_installation_path": "managed CE update",
+          "operator_policy_sha256": "c620928226b585da3e1c36bb04d90406afeff7c011615c2ed95f85a5683ed5a0",
+          "postgres_repository_transition": {
+            "candidate_image": "ghcr.io/scanix/gaeld-postgres@sha256:145b1c3f301d858853ae22933089bf7b2a570366f24f7b0339151c330bf7abad",
+            "pg_dump_sha256": "040b44b48bd6ea29c9dae7dc2956dc8c28c2a9900507a3c08a1f1af406c14fc6",
+            "pg_restore_sha256": "c32207ab1c127d90d006df826254538970ab69130ea5f894179dd971b3c738d1",
+            "postgres_binary_sha256": "95c79cb9e5bfdf29abc982c878f4f2505040d2bc3deb7e87144855f8329d59dd",
+            "predecessor_image": "ghcr.io/scanix/gaeld-postgres@sha256:c5df79df1eb739249efd1f6ef1a0e288f2c7133c42af04bea274c656a2cfae5a",
+            "server_version_num": "160016",
+            "unchanged_binary_after_recovery": true
+          },
+          "recovery_inventory_sha256": "b9c8c0e07082943e71b3f2281a153882efeecb3a1181ca3d62818a00aefa31ee",
+          "redis_repository_transition": {
+            "candidate_image": "ghcr.io/scanix/gaeld-redis@sha256:0ee0b862124ad7e00c97e6f5165eb8b8d10f2d0d47d7af5a3dd2662991f2a57e",
+            "candidate_store_sha256": "23612b4141bced35bb1c7e235cc074dfa5601b5dc1cabb5072f6baae0842dabb",
+            "predecessor_image": "ghcr.io/scanix/gaeld-redis@sha256:aa883be67ab6a6b03dcd04c2638f0ee4ba59cf8f03a870eea01f2a2b8a824232",
+            "predecessor_store_sha256": "23612b4141bced35bb1c7e235cc074dfa5601b5dc1cabb5072f6baae0842dabb",
+            "redis_fixture_sha256": "3e31a707df1e0865b734416a167f230ed73a6bef089fa7f6c1ff8f62c0791159",
+            "restored_into_distinct_volumes": true,
+            "restored_store_sha256": "2f6303e8c3c0bdbac1458c1a79ad8af243e088c1646959ae2f96db41e0872fbe"
+          },
+          "rehearsal_trust_channel": true,
+          "restored_files": 161,
+          "restored_rows": 1760,
+          "restored_tables": 73,
+          "scheduled_capture_regressions": {
+            "failed_original_scheduled_deduplication": true,
+            "recovered_original_creates_prepared_successor": true,
+            "soft_deleted_native_capture": true,
+            "soft_deleted_outbox_records": 1,
+            "soft_deleted_transaction_lines": 2,
+            "unchanged_failed_recaptures": 2
+          },
+          "separate_empty_restore_database": true,
+          "web_invoice_originals": {
+            "authenticated_create_download": true,
+            "authenticated_replacement_download": true,
+            "first_package_unchanged_after_replacement": true,
+            "first_pdf_in_original_package": true,
+            "first_pdf_sha256": "d650e5dfc9385ed7494e6d0b4647abc6cc4ed092f44fd643893273fdf1e3d5df",
+            "predecessor_linked_originals": {
+              "both_manifests_verified_after_restore": true,
+              "both_manifests_verified_on_upgraded_runtime": true,
+              "first": {
+                "manifest_sha256": "4dee7e2c953f92e1df2ca77940d85a6451da48a5d7adca00720f14d5f8f6bd19",
+                "package": "b0aee4b3-9e0b-41fa-bee2-50387412efd9",
+                "pdf_sha256": "d650e5dfc9385ed7494e6d0b4647abc6cc4ed092f44fd643893273fdf1e3d5df"
+              },
+              "invoice_route": "/invoices/01a2b643-a494-7051-ac40-52fc7adb5fc7",
+              "replacement": {
+                "manifest_sha256": "9c998f3f534996b780904726b9532bdaa1087cf695d71a9171028e29afd961d1",
+                "package": "d5f00c21-3fec-483e-9fbf-ef2b12e9cccf",
+                "pdf_sha256": "349f25302f987e459e43d5102db63ed79344cf46b48767e4b4ed4bc0a487eaec"
+              },
+              "version": "3.12.3"
+            },
+            "queued_capture_survived_replacement": true,
+            "replacement_pdf_in_successor_package": true,
+            "replacement_pdf_sha256": "349f25302f987e459e43d5102db63ed79344cf46b48767e4b4ed4bc0a487eaec",
+            "restored_download_and_both_archives": true,
+            "versioned_originals_present_in_successor": true
+          }
+        },
+        {
+          "authenticated_http_after_restore": true,
+          "backup_sha256": "bbcb622d9dbccd76a4fc02bfb63eaa89dd24537c9a058877ca71b9a5d859dabe",
+          "baseline_commit": "c192e64c7084f950131956adeb64fb51ccd7f627",
+          "baseline_ee_package": {
+            "commit": "e61c2533263084f98aedba31b73fc4af7154887b",
+            "content_sha256": "9d1ba467c613e7ca717aa87467600697cc15434ba69ed851646c1073ab6375d0",
+            "version": "2.10.2"
+          },
+          "baseline_files": 51,
+          "baseline_rows": 1057,
+          "baseline_tables": 90,
+          "baseline_version": "3.12.3",
+          "candidate_commit": "c567642c866749c7e7d83da9fb52cd3cfe078ec5",
+          "candidate_version": "3.13.0-rc.21",
+          "checks": {
+            "access_controls": true,
+            "capture": true,
+            "deduplication": true,
+            "existing_files_unchanged": true,
+            "existing_rows_unchanged": true,
+            "export": true,
+            "missing_source_incident": true,
+            "recovery_files_unchanged": true,
+            "recovery_rows_unchanged": true,
+            "retry": true
+          },
+          "edition": "EE",
+          "ee_commit": "064774115c28557c28b40c4625ec7974283a9ea5",
+          "ee_content_sha256": "e960a33417eb99ac487df39f199271743e9b8eb9c909eb8a63ad660697b34fc7",
+          "ee_version": "2.10.6",
+          "elapsed_seconds": 353.6,
+          "managed_installation_path": "verified CE staging and private paired activation",
+          "operator_policy_sha256": "6b1f31f87f578e477268f640e166328b8c66449f19ed7d9a25a9d1e12d5c104a",
+          "postgres_repository_transition": {
+            "candidate_image": "ghcr.io/scanix/gaeld-postgres@sha256:145b1c3f301d858853ae22933089bf7b2a570366f24f7b0339151c330bf7abad",
+            "pg_dump_sha256": "040b44b48bd6ea29c9dae7dc2956dc8c28c2a9900507a3c08a1f1af406c14fc6",
+            "pg_restore_sha256": "c32207ab1c127d90d006df826254538970ab69130ea5f894179dd971b3c738d1",
+            "postgres_binary_sha256": "95c79cb9e5bfdf29abc982c878f4f2505040d2bc3deb7e87144855f8329d59dd",
+            "predecessor_image": "ghcr.io/scanix/gaeld-postgres@sha256:c5df79df1eb739249efd1f6ef1a0e288f2c7133c42af04bea274c656a2cfae5a",
+            "server_version_num": "160016",
+            "unchanged_binary_after_recovery": true
+          },
+          "recovery_inventory_sha256": "1100b68dfb53388f678348aa3738b91070ee6d07b29f0b5ef6d0006f7c790160",
+          "redis_repository_transition": {
+            "candidate_image": "ghcr.io/scanix/gaeld-redis@sha256:0ee0b862124ad7e00c97e6f5165eb8b8d10f2d0d47d7af5a3dd2662991f2a57e",
+            "candidate_store_sha256": "75b70126b327dfafec8e28137d832174516b2d6d727887e9c87c0f92b2ca6973",
+            "predecessor_image": "ghcr.io/scanix/gaeld-redis@sha256:aa883be67ab6a6b03dcd04c2638f0ee4ba59cf8f03a870eea01f2a2b8a824232",
+            "predecessor_store_sha256": "75b70126b327dfafec8e28137d832174516b2d6d727887e9c87c0f92b2ca6973",
+            "redis_fixture_sha256": "a7af5bc24c30c5d68ca3fc579e5c1cc8c26d1e348539cddb3bcbcaceac12d241",
+            "restored_into_distinct_volumes": true,
+            "restored_store_sha256": "570feb465b597a1ff1af8a2c0e102c6bc45d28e8e7cef3af0bd1587635f8498a"
+          },
+          "rehearsal_trust_channel": true,
+          "restored_files": 161,
+          "restored_rows": 1798,
+          "restored_tables": 92,
+          "scheduled_capture_regressions": {
+            "failed_original_scheduled_deduplication": true,
+            "recovered_original_creates_prepared_successor": true,
+            "soft_deleted_native_capture": true,
+            "soft_deleted_outbox_records": 1,
+            "soft_deleted_transaction_lines": 2,
+            "unchanged_failed_recaptures": 2
+          },
+          "separate_empty_restore_database": true,
+          "web_invoice_originals": {
+            "authenticated_create_download": true,
+            "authenticated_replacement_download": true,
+            "first_package_unchanged_after_replacement": true,
+            "first_pdf_in_original_package": true,
+            "first_pdf_sha256": "d650e5dfc9385ed7494e6d0b4647abc6cc4ed092f44fd643893273fdf1e3d5df",
+            "predecessor_linked_originals": {
+              "both_manifests_verified_after_restore": true,
+              "both_manifests_verified_on_upgraded_runtime": true,
+              "first": {
+                "manifest_sha256": "c8107d541c075fb20d43d639906abe45474817aae9f306970e53a590aed7602c",
+                "package": "11648878-e10c-4fe5-961a-11d2658dad3d",
+                "pdf_sha256": "d650e5dfc9385ed7494e6d0b4647abc6cc4ed092f44fd643893273fdf1e3d5df"
+              },
+              "invoice_route": "/invoices/01a2b649-ce9a-72d9-9b99-1e5ee470f291",
+              "replacement": {
+                "manifest_sha256": "3ad636d6af2569345379cd3aec493d524992b3ad2a4c374ec6ed55fc251387c6",
+                "package": "d2c1be9a-cae3-4632-8927-93285323dd76",
+                "pdf_sha256": "349f25302f987e459e43d5102db63ed79344cf46b48767e4b4ed4bc0a487eaec"
+              },
+              "version": "3.12.3"
+            },
+            "queued_capture_survived_replacement": true,
+            "replacement_pdf_in_successor_package": true,
+            "replacement_pdf_sha256": "349f25302f987e459e43d5102db63ed79344cf46b48767e4b4ed4bc0a487eaec",
+            "restored_download_and_both_archives": true,
+            "versioned_originals_present_in_successor": true
+          }
+        }
+      ],
+      "baseline_images": {
+        "app": "ghcr.io/scanix/gaeld@sha256:9a385da32e6e9014eb7dd5d0f210e1367ac930b0cb77492fdae9d70dba29990b",
+        "postgres": "ghcr.io/scanix/gaeld-postgres@sha256:c5df79df1eb739249efd1f6ef1a0e288f2c7133c42af04bea274c656a2cfae5a",
+        "redis": "ghcr.io/scanix/gaeld-redis@sha256:aa883be67ab6a6b03dcd04c2638f0ee4ba59cf8f03a870eea01f2a2b8a824232",
+        "web": "ghcr.io/scanix/gaeld-web@sha256:3365e9ad26982637f6e610bcf69ffbdbc22613f9c338622594f401ab7894a55d"
+      },
+      "baseline_source_sha256": "42edac6dd1457669b342a4e45df426ad3462d89256fc9375fc9c192a9a15a04c",
+      "published_baseline": {
+        "commit": "c192e64c7084f950131956adeb64fb51ccd7f627",
+        "ee_acceptance_sha256": "ec97ac4fd8948a43961c8f8a3f9f7a8d982d0c7e73d325120259b117ade2f387",
+        "images": {
+          "app": "ghcr.io/scanix/gaeld@sha256:9a385da32e6e9014eb7dd5d0f210e1367ac930b0cb77492fdae9d70dba29990b",
+          "postgres": "ghcr.io/scanix/gaeld-postgres@sha256:c5df79df1eb739249efd1f6ef1a0e288f2c7133c42af04bea274c656a2cfae5a",
+          "redis": "ghcr.io/scanix/gaeld-redis@sha256:aa883be67ab6a6b03dcd04c2638f0ee4ba59cf8f03a870eea01f2a2b8a824232",
+          "web": "ghcr.io/scanix/gaeld-web@sha256:3365e9ad26982637f6e610bcf69ffbdbc22613f9c338622594f401ab7894a55d"
+        },
+        "manifest_sha256": "2b80844a4df91b7f06dff4b9c8b961388a3d9dd3a921ed87a12278fbd565898a",
+        "release_key_sha256": "a8fc25a937ba95210f64d75ae361ce20ed30c828b3712990c958f93224a3653c",
+        "signature_sha256": "d7c3ad9a7894f22500d033a571f654d98cef525502c4c14327c09c25723b1137",
+        "signed_tag_object": "7be93f90fc20a2758d27b559a221faf4663b304a",
+        "source_sha256": "42edac6dd1457669b342a4e45df426ad3462d89256fc9375fc9c192a9a15a04c",
+        "tag": "v3.12.3",
+        "tag_signature_verified_by_github": true,
+        "version": "3.12.3"
+      },
+      "published_ee_baseline": {
+        "acceptance_sha256": "ec97ac4fd8948a43961c8f8a3f9f7a8d982d0c7e73d325120259b117ade2f387",
+        "ce_commit": "c192e64c7084f950131956adeb64fb51ccd7f627",
+        "ce_version": "3.12.3",
+        "commit": "e61c2533263084f98aedba31b73fc4af7154887b",
+        "content_sha256": "9d1ba467c613e7ca717aa87467600697cc15434ba69ed851646c1073ab6375d0",
+        "key_sha256": "81c9d5e200e21fd0d6f0df020a5be0f97b31215d6237899e29e708fb56bf8f4c",
+        "registry_zip_sha256": "a84b32d8d14ace9696a9e7dc9b03872ec8b4be87c153ec616ccb339aa9b8e9ef",
+        "signature_sha256": "b55aeea2e46408ab944390fe2fc519ab9596b0bad2e0f8dd89ef0511812c7427",
+        "tag_object": "b2c788476ad5790ab7a608a7a12a4e919dbc3fb8",
+        "version": "2.10.2"
+      }
+    },
+    "3.12.4": {
+      "archive_upgrades": [
+        {
+          "authenticated_http_after_restore": true,
+          "backup_sha256": "cdcfe085ed0848b7b2a56e97d529eb1bd9f74343985c4f82efa2838d0efad78f",
+          "baseline_commit": "f2e8b23782a1da31411ff4055acd85ab0100b639",
+          "baseline_files": 51,
+          "baseline_rows": 1021,
+          "baseline_tables": 72,
+          "baseline_version": "3.12.4",
+          "candidate_commit": "c567642c866749c7e7d83da9fb52cd3cfe078ec5",
+          "candidate_version": "3.13.0-rc.21",
+          "checks": {
+            "access_controls": true,
+            "capture": true,
+            "deduplication": true,
+            "existing_files_unchanged": true,
+            "existing_rows_unchanged": true,
+            "export": true,
+            "missing_source_incident": true,
+            "recovery_files_unchanged": true,
+            "recovery_rows_unchanged": true,
+            "retry": true
+          },
+          "edition": "CE",
+          "elapsed_seconds": 294.11,
+          "managed_installation_path": "managed CE update",
+          "operator_policy_sha256": "544c8b6c68d09b2d06065593cec7b8dd546817306bcf439f7e04e79742c8c06f",
+          "postgres_repository_transition": {
+            "candidate_image": "ghcr.io/scanix/gaeld-postgres@sha256:145b1c3f301d858853ae22933089bf7b2a570366f24f7b0339151c330bf7abad",
+            "pg_dump_sha256": "040b44b48bd6ea29c9dae7dc2956dc8c28c2a9900507a3c08a1f1af406c14fc6",
+            "pg_restore_sha256": "c32207ab1c127d90d006df826254538970ab69130ea5f894179dd971b3c738d1",
+            "postgres_binary_sha256": "95c79cb9e5bfdf29abc982c878f4f2505040d2bc3deb7e87144855f8329d59dd",
+            "predecessor_image": "ghcr.io/scanix/gaeld-postgres@sha256:75862d79c5b6400fde4a033cdd9df20c5884350aec60cc28ddbc16aac4c6c0d4",
+            "server_version_num": "160016",
+            "unchanged_binary_after_recovery": true
+          },
+          "recovery_inventory_sha256": "fa80453be32f764b131d0cdd57e0f9c8b41cb3ab3c05ff148ae721a3ece7eef6",
+          "redis_repository_transition": {
+            "candidate_image": "ghcr.io/scanix/gaeld-redis@sha256:0ee0b862124ad7e00c97e6f5165eb8b8d10f2d0d47d7af5a3dd2662991f2a57e",
+            "candidate_store_sha256": "dd4ab3191045d53956afd47589ed4476642fb80958e1752fb5097d8349279a73",
+            "predecessor_image": "ghcr.io/scanix/gaeld-redis@sha256:92da3f0b9453ef81e8394f8f0a621f974570041d7b616974f36f341aff01a181",
+            "predecessor_store_sha256": "dd4ab3191045d53956afd47589ed4476642fb80958e1752fb5097d8349279a73",
+            "redis_fixture_sha256": "9d87fa907cf76748e7252fabdcda6dcd3e7358d2448d7a3e5db983bf6be98fd1",
+            "restored_into_distinct_volumes": true,
+            "restored_store_sha256": "7578096176e78006ca6ebfc01b0252e4715467554e1ccb78477e2f778d2cd3bb"
+          },
+          "rehearsal_trust_channel": true,
+          "restored_files": 161,
+          "restored_rows": 1760,
+          "restored_tables": 73,
+          "scheduled_capture_regressions": {
+            "failed_original_scheduled_deduplication": true,
+            "recovered_original_creates_prepared_successor": true,
+            "soft_deleted_native_capture": true,
+            "soft_deleted_outbox_records": 1,
+            "soft_deleted_transaction_lines": 2,
+            "unchanged_failed_recaptures": 2
+          },
+          "separate_empty_restore_database": true,
+          "web_invoice_originals": {
+            "authenticated_create_download": true,
+            "authenticated_replacement_download": true,
+            "first_package_unchanged_after_replacement": true,
+            "first_pdf_in_original_package": true,
+            "first_pdf_sha256": "d650e5dfc9385ed7494e6d0b4647abc6cc4ed092f44fd643893273fdf1e3d5df",
+            "predecessor_linked_originals": {
+              "both_manifests_verified_after_restore": true,
+              "both_manifests_verified_on_upgraded_runtime": true,
+              "first": {
+                "manifest_sha256": "39e2ac8a18a8698d6540419210d0c7ceb9626a531e8f276b2fb6220cbba33360",
+                "package": "af9bad70-90cc-466f-aa63-b77ae644235d",
+                "pdf_sha256": "d650e5dfc9385ed7494e6d0b4647abc6cc4ed092f44fd643893273fdf1e3d5df"
+              },
+              "invoice_route": "/invoices/01a2b638-331d-7beb-94fc-cb4640755fb1",
+              "replacement": {
+                "manifest_sha256": "ec2bd8474f464e56e7f4c80212fdc8cecc1dcd9dc77e46707ab63a4410a1baf0",
+                "package": "ec43ef48-cdb6-452e-865f-3983e0351ab3",
+                "pdf_sha256": "349f25302f987e459e43d5102db63ed79344cf46b48767e4b4ed4bc0a487eaec"
+              },
+              "version": "3.12.4"
+            },
+            "queued_capture_survived_replacement": true,
+            "replacement_pdf_in_successor_package": true,
+            "replacement_pdf_sha256": "349f25302f987e459e43d5102db63ed79344cf46b48767e4b4ed4bc0a487eaec",
+            "restored_download_and_both_archives": true,
+            "versioned_originals_present_in_successor": true
+          }
+        },
+        {
+          "authenticated_http_after_restore": true,
+          "backup_sha256": "f78e76dedce66e8c3de9d2b7a2929ce400a638befcc8d3d61f46457e36f14fdb",
+          "baseline_commit": "f2e8b23782a1da31411ff4055acd85ab0100b639",
+          "baseline_ee_package": {
+            "commit": "e3f6a4ca2753ea9322f8f73d01b3c5210b936062",
+            "content_sha256": "c7580ecf41c7018cd30e11b1da44ad00f4d5a335fdcecb6cffef340714a1a432",
+            "version": "2.10.5"
+          },
+          "baseline_files": 51,
+          "baseline_rows": 1058,
+          "baseline_tables": 91,
+          "baseline_version": "3.12.4",
+          "candidate_commit": "c567642c866749c7e7d83da9fb52cd3cfe078ec5",
+          "candidate_version": "3.13.0-rc.21",
+          "checks": {
+            "access_controls": true,
+            "capture": true,
+            "deduplication": true,
+            "existing_files_unchanged": true,
+            "existing_rows_unchanged": true,
+            "export": true,
+            "missing_source_incident": true,
+            "recovery_files_unchanged": true,
+            "recovery_rows_unchanged": true,
+            "retry": true
+          },
+          "edition": "EE",
+          "ee_commit": "064774115c28557c28b40c4625ec7974283a9ea5",
+          "ee_content_sha256": "e960a33417eb99ac487df39f199271743e9b8eb9c909eb8a63ad660697b34fc7",
+          "ee_version": "2.10.6",
+          "elapsed_seconds": 350.53,
+          "managed_installation_path": "verified CE staging and private paired activation",
+          "operator_policy_sha256": "ad07d4b84c0c94dfe7a5be24c6cc4fab789bd2602b864fd1632d12b61098810c",
+          "postgres_repository_transition": {
+            "candidate_image": "ghcr.io/scanix/gaeld-postgres@sha256:145b1c3f301d858853ae22933089bf7b2a570366f24f7b0339151c330bf7abad",
+            "pg_dump_sha256": "040b44b48bd6ea29c9dae7dc2956dc8c28c2a9900507a3c08a1f1af406c14fc6",
+            "pg_restore_sha256": "c32207ab1c127d90d006df826254538970ab69130ea5f894179dd971b3c738d1",
+            "postgres_binary_sha256": "95c79cb9e5bfdf29abc982c878f4f2505040d2bc3deb7e87144855f8329d59dd",
+            "predecessor_image": "ghcr.io/scanix/gaeld-postgres@sha256:75862d79c5b6400fde4a033cdd9df20c5884350aec60cc28ddbc16aac4c6c0d4",
+            "server_version_num": "160016",
+            "unchanged_binary_after_recovery": true
+          },
+          "recovery_inventory_sha256": "7a72224273bf48ae8d1e01cdf29f466bae9d56d18ade2b5907cf0b0d306837f9",
+          "redis_repository_transition": {
+            "candidate_image": "ghcr.io/scanix/gaeld-redis@sha256:0ee0b862124ad7e00c97e6f5165eb8b8d10f2d0d47d7af5a3dd2662991f2a57e",
+            "candidate_store_sha256": "43e2041ddd3cdb3d2d303e6cf1ee6f0f27a5069c3103aad4e482e4907ee37286",
+            "predecessor_image": "ghcr.io/scanix/gaeld-redis@sha256:92da3f0b9453ef81e8394f8f0a621f974570041d7b616974f36f341aff01a181",
+            "predecessor_store_sha256": "43e2041ddd3cdb3d2d303e6cf1ee6f0f27a5069c3103aad4e482e4907ee37286",
+            "redis_fixture_sha256": "242a11bf1e1a462e4cfe202e5602f1608452be15f5add4f12107a2bf65f734cc",
+            "restored_into_distinct_volumes": true,
+            "restored_store_sha256": "9b37901365f3fcd7d3ba2fb8f7069259c3a9c5101b5ed7e86344e851bf3c5218"
+          },
+          "rehearsal_trust_channel": true,
+          "restored_files": 161,
+          "restored_rows": 1798,
+          "restored_tables": 92,
+          "scheduled_capture_regressions": {
+            "failed_original_scheduled_deduplication": true,
+            "recovered_original_creates_prepared_successor": true,
+            "soft_deleted_native_capture": true,
+            "soft_deleted_outbox_records": 1,
+            "soft_deleted_transaction_lines": 2,
+            "unchanged_failed_recaptures": 2
+          },
+          "separate_empty_restore_database": true,
+          "web_invoice_originals": {
+            "authenticated_create_download": true,
+            "authenticated_replacement_download": true,
+            "first_package_unchanged_after_replacement": true,
+            "first_pdf_in_original_package": true,
+            "first_pdf_sha256": "d650e5dfc9385ed7494e6d0b4647abc6cc4ed092f44fd643893273fdf1e3d5df",
+            "predecessor_linked_originals": {
+              "both_manifests_verified_after_restore": true,
+              "both_manifests_verified_on_upgraded_runtime": true,
+              "first": {
+                "manifest_sha256": "a49e3aa81b639498ecebd2bdd9b55545d87fc9e38b0bb3b12c3f5da83f962291",
+                "package": "e768c158-925b-43f1-b564-5e19ac6d2dff",
+                "pdf_sha256": "d650e5dfc9385ed7494e6d0b4647abc6cc4ed092f44fd643893273fdf1e3d5df"
+              },
+              "invoice_route": "/invoices/01a2b63e-5a54-7953-802f-dd141e1d5b96",
+              "replacement": {
+                "manifest_sha256": "8f708572b0518a078bfec303be58db6746c0304863ecd4febe9ad412613ceeea",
+                "package": "adb3df90-6406-4d79-bd00-05108021e3f3",
+                "pdf_sha256": "349f25302f987e459e43d5102db63ed79344cf46b48767e4b4ed4bc0a487eaec"
+              },
+              "version": "3.12.4"
+            },
+            "queued_capture_survived_replacement": true,
+            "replacement_pdf_in_successor_package": true,
+            "replacement_pdf_sha256": "349f25302f987e459e43d5102db63ed79344cf46b48767e4b4ed4bc0a487eaec",
+            "restored_download_and_both_archives": true,
+            "versioned_originals_present_in_successor": true
+          }
+        }
+      ],
+      "baseline_images": {
+        "app": "ghcr.io/scanix/gaeld@sha256:81e87d41fea83d3575bd7f3a9f958f81c4a6310bc9a8444e0fd372eb4a8eb0cd",
+        "postgres": "ghcr.io/scanix/gaeld-postgres@sha256:75862d79c5b6400fde4a033cdd9df20c5884350aec60cc28ddbc16aac4c6c0d4",
+        "redis": "ghcr.io/scanix/gaeld-redis@sha256:92da3f0b9453ef81e8394f8f0a621f974570041d7b616974f36f341aff01a181",
+        "web": "ghcr.io/scanix/gaeld-web@sha256:58a6e425f35c07b380e0294bdf7f251268351dba66ad18c1f40ae11898ddde10"
+      },
+      "baseline_source_sha256": "30e8126f9fb11ffc100e98637805bafce239e46273e3fa48acb116cd5877fdc5",
+      "published_baseline": {
+        "commit": "f2e8b23782a1da31411ff4055acd85ab0100b639",
+        "ee_acceptance_sha256": "a544b85d5b351854074f6ff879a6619d529738ceebf64186e8b402ebaad768aa",
+        "images": {
+          "app": "ghcr.io/scanix/gaeld@sha256:81e87d41fea83d3575bd7f3a9f958f81c4a6310bc9a8444e0fd372eb4a8eb0cd",
+          "postgres": "ghcr.io/scanix/gaeld-postgres@sha256:75862d79c5b6400fde4a033cdd9df20c5884350aec60cc28ddbc16aac4c6c0d4",
+          "redis": "ghcr.io/scanix/gaeld-redis@sha256:92da3f0b9453ef81e8394f8f0a621f974570041d7b616974f36f341aff01a181",
+          "web": "ghcr.io/scanix/gaeld-web@sha256:58a6e425f35c07b380e0294bdf7f251268351dba66ad18c1f40ae11898ddde10"
+        },
+        "manifest_sha256": "0d2242ea68e6dbefde45fb2b8b9edadf8cf58beb3dff7048c1762ef9a687f120",
+        "release_key_sha256": "a8fc25a937ba95210f64d75ae361ce20ed30c828b3712990c958f93224a3653c",
+        "signature_sha256": "0f48c8f7a0d5e295f0e936ec0dbd8683b14a3a859dca9762d3e246eb7c0ef179",
+        "signed_tag_object": "ed694f795f95706ba3edde9438c5ebc44e18fec2",
+        "source_sha256": "30e8126f9fb11ffc100e98637805bafce239e46273e3fa48acb116cd5877fdc5",
+        "tag": "v3.12.4",
+        "tag_signature_verified_by_github": true,
+        "version": "3.12.4"
+      },
+      "published_ee_baseline": {
+        "acceptance_sha256": "a544b85d5b351854074f6ff879a6619d529738ceebf64186e8b402ebaad768aa",
+        "ce_commit": "f2e8b23782a1da31411ff4055acd85ab0100b639",
+        "ce_version": "3.12.4",
+        "commit": "e3f6a4ca2753ea9322f8f73d01b3c5210b936062",
+        "content_sha256": "c7580ecf41c7018cd30e11b1da44ad00f4d5a335fdcecb6cffef340714a1a432",
+        "key_sha256": "81c9d5e200e21fd0d6f0df020a5be0f97b31215d6237899e29e708fb56bf8f4c",
+        "registry_zip_sha256": "ac286b81009940e4615337c53f358a13c6045cd7aa7442847d5a1eecf91d455f",
+        "signature_sha256": "d2e2e28f30ac0770edbbbe7e215c91cb110b93a9f5062910695904b6c3673c43",
+        "tag_object": "5e013486d35f0cf63b1ce8a3261e696f8e3bd14f",
+        "version": "2.10.5"
+      }
+    },
+    "3.12.5": {
+      "archive_upgrades": [
+        {
+          "authenticated_http_after_restore": true,
+          "backup_sha256": "b5d1547791440d241c681695554aeca0c7b168c7ebb80bc6f5555a8448c67e18",
+          "baseline_commit": "ce4b50e5e765f4625b11f40658352b546c774402",
+          "baseline_files": 51,
+          "baseline_rows": 1021,
+          "baseline_tables": 72,
+          "baseline_version": "3.12.5",
+          "candidate_commit": "c567642c866749c7e7d83da9fb52cd3cfe078ec5",
+          "candidate_version": "3.13.0-rc.21",
+          "checks": {
+            "access_controls": true,
+            "capture": true,
+            "deduplication": true,
+            "existing_files_unchanged": true,
+            "existing_rows_unchanged": true,
+            "export": true,
+            "missing_source_incident": true,
+            "recovery_files_unchanged": true,
+            "recovery_rows_unchanged": true,
+            "retry": true
+          },
+          "edition": "CE",
+          "elapsed_seconds": 293.29,
+          "managed_installation_path": "managed CE update",
+          "operator_policy_sha256": "55efc7a0b4df71db4e2a1960acebad501db046b2b5cb6cdb4e85f7fac01e6455",
+          "postgres_repository_transition": {
+            "candidate_image": "ghcr.io/scanix/gaeld-postgres@sha256:145b1c3f301d858853ae22933089bf7b2a570366f24f7b0339151c330bf7abad",
+            "pg_dump_sha256": "040b44b48bd6ea29c9dae7dc2956dc8c28c2a9900507a3c08a1f1af406c14fc6",
+            "pg_restore_sha256": "c32207ab1c127d90d006df826254538970ab69130ea5f894179dd971b3c738d1",
+            "postgres_binary_sha256": "95c79cb9e5bfdf29abc982c878f4f2505040d2bc3deb7e87144855f8329d59dd",
+            "predecessor_image": "ghcr.io/scanix/gaeld-postgres@sha256:5fdd46c4ad5b5e495a714440b811a830e0a1213969dbe9028f50067b5e66b29e",
+            "server_version_num": "160016",
+            "unchanged_binary_after_recovery": true
+          },
+          "recovery_inventory_sha256": "5f1a640d1264666331a28dd511b66a285ac73dce66932f6bf412c4c1fc822c09",
+          "redis_repository_transition": {
+            "candidate_image": "ghcr.io/scanix/gaeld-redis@sha256:0ee0b862124ad7e00c97e6f5165eb8b8d10f2d0d47d7af5a3dd2662991f2a57e",
+            "candidate_store_sha256": "6f756a30c1a8c029c3cc5fc0e49e96e17d9837a46b518dada73f2eaf73a1212d",
+            "predecessor_image": "ghcr.io/scanix/gaeld-redis@sha256:549c1d31be90026943f9326abf4e951ea92bce99b9919995a280cf834dc04b3f",
+            "predecessor_store_sha256": "6f756a30c1a8c029c3cc5fc0e49e96e17d9837a46b518dada73f2eaf73a1212d",
+            "redis_fixture_sha256": "cff2c7656919a72fc9e914f2b30183ed1328e8cdfac0ba5f3121515732d1a6bd",
+            "restored_into_distinct_volumes": true,
+            "restored_store_sha256": "0cda9dff2f2d5c6602bca2d78b709ea80249fc934da79871e770d1664c70558f"
+          },
+          "rehearsal_trust_channel": true,
+          "restored_files": 161,
+          "restored_rows": 1760,
+          "restored_tables": 73,
+          "scheduled_capture_regressions": {
+            "failed_original_scheduled_deduplication": true,
+            "recovered_original_creates_prepared_successor": true,
+            "soft_deleted_native_capture": true,
+            "soft_deleted_outbox_records": 1,
+            "soft_deleted_transaction_lines": 2,
+            "unchanged_failed_recaptures": 2
+          },
+          "separate_empty_restore_database": true,
+          "web_invoice_originals": {
+            "authenticated_create_download": true,
+            "authenticated_replacement_download": true,
+            "first_package_unchanged_after_replacement": true,
+            "first_pdf_in_original_package": true,
+            "first_pdf_sha256": "d650e5dfc9385ed7494e6d0b4647abc6cc4ed092f44fd643893273fdf1e3d5df",
+            "predecessor_linked_originals": {
+              "both_manifests_verified_after_restore": true,
+              "both_manifests_verified_on_upgraded_runtime": true,
+              "first": {
+                "manifest_sha256": "25be7dc481d448290bb3c4537114287cb17807c61f90cee94e41ebdc6ff24bd7",
+                "package": "2a01bfc5-d6d8-4eef-885d-af81381a7820",
+                "pdf_sha256": "d650e5dfc9385ed7494e6d0b4647abc6cc4ed092f44fd643893273fdf1e3d5df"
+              },
+              "invoice_route": "/invoices/01a2b62c-c6e9-7199-8341-2495b499b593",
+              "replacement": {
+                "manifest_sha256": "696717b9bc72f67991abe8854e2fd0707de5f1808bcc2aef48fd520c29a78fa5",
+                "package": "e75e33f4-fed7-460a-ab5f-2eb3791b783c",
+                "pdf_sha256": "349f25302f987e459e43d5102db63ed79344cf46b48767e4b4ed4bc0a487eaec"
+              },
+              "version": "3.12.5"
+            },
+            "queued_capture_survived_replacement": true,
+            "replacement_pdf_in_successor_package": true,
+            "replacement_pdf_sha256": "349f25302f987e459e43d5102db63ed79344cf46b48767e4b4ed4bc0a487eaec",
+            "restored_download_and_both_archives": true,
+            "versioned_originals_present_in_successor": true
+          }
+        },
+        {
+          "authenticated_http_after_restore": true,
+          "backup_sha256": "317abe2e446035aa2d260a7498fc4538d098f01787a0ad8a7c8eb60c710fd958",
+          "baseline_commit": "ce4b50e5e765f4625b11f40658352b546c774402",
+          "baseline_ee_package": {
+            "commit": "e3f6a4ca2753ea9322f8f73d01b3c5210b936062",
+            "content_sha256": "c7580ecf41c7018cd30e11b1da44ad00f4d5a335fdcecb6cffef340714a1a432",
+            "version": "2.10.5"
+          },
+          "baseline_files": 51,
+          "baseline_rows": 1058,
+          "baseline_tables": 91,
+          "baseline_version": "3.12.5",
+          "candidate_commit": "c567642c866749c7e7d83da9fb52cd3cfe078ec5",
+          "candidate_version": "3.13.0-rc.21",
+          "checks": {
+            "access_controls": true,
+            "capture": true,
+            "deduplication": true,
+            "existing_files_unchanged": true,
+            "existing_rows_unchanged": true,
+            "export": true,
+            "missing_source_incident": true,
+            "recovery_files_unchanged": true,
+            "recovery_rows_unchanged": true,
+            "retry": true
+          },
+          "edition": "EE",
+          "ee_commit": "064774115c28557c28b40c4625ec7974283a9ea5",
+          "ee_content_sha256": "e960a33417eb99ac487df39f199271743e9b8eb9c909eb8a63ad660697b34fc7",
+          "ee_version": "2.10.6",
+          "elapsed_seconds": 348.78,
+          "managed_installation_path": "verified CE staging and private paired activation",
+          "operator_policy_sha256": "36a16015a8d12aacec2da5554ad1d20be2a918cb6c5297c4aa0ddf16b45340f6",
+          "postgres_repository_transition": {
+            "candidate_image": "ghcr.io/scanix/gaeld-postgres@sha256:145b1c3f301d858853ae22933089bf7b2a570366f24f7b0339151c330bf7abad",
+            "pg_dump_sha256": "040b44b48bd6ea29c9dae7dc2956dc8c28c2a9900507a3c08a1f1af406c14fc6",
+            "pg_restore_sha256": "c32207ab1c127d90d006df826254538970ab69130ea5f894179dd971b3c738d1",
+            "postgres_binary_sha256": "95c79cb9e5bfdf29abc982c878f4f2505040d2bc3deb7e87144855f8329d59dd",
+            "predecessor_image": "ghcr.io/scanix/gaeld-postgres@sha256:5fdd46c4ad5b5e495a714440b811a830e0a1213969dbe9028f50067b5e66b29e",
+            "server_version_num": "160016",
+            "unchanged_binary_after_recovery": true
+          },
+          "recovery_inventory_sha256": "0b4b9f36b85b6a6b1a6943864cf7426f1690b9fff4f0e69569ec9f973a448c3e",
+          "redis_repository_transition": {
+            "candidate_image": "ghcr.io/scanix/gaeld-redis@sha256:0ee0b862124ad7e00c97e6f5165eb8b8d10f2d0d47d7af5a3dd2662991f2a57e",
+            "candidate_store_sha256": "48ff9284ca05bcc849984c682d1976253f1fd4b8610b6caea3cad7133c47b032",
+            "predecessor_image": "ghcr.io/scanix/gaeld-redis@sha256:549c1d31be90026943f9326abf4e951ea92bce99b9919995a280cf834dc04b3f",
+            "predecessor_store_sha256": "48ff9284ca05bcc849984c682d1976253f1fd4b8610b6caea3cad7133c47b032",
+            "redis_fixture_sha256": "21b3eb73b54ca64f726b5f05a9e97f0be4374affb04abcba431f66742bc51639",
+            "restored_into_distinct_volumes": true,
+            "restored_store_sha256": "87d2946fdd1e50e083ad5993b7cde6b94533a6aa42ea465269e5bb444f3ab77c"
+          },
+          "rehearsal_trust_channel": true,
+          "restored_files": 161,
+          "restored_rows": 1798,
+          "restored_tables": 92,
+          "scheduled_capture_regressions": {
+            "failed_original_scheduled_deduplication": true,
+            "recovered_original_creates_prepared_successor": true,
+            "soft_deleted_native_capture": true,
+            "soft_deleted_outbox_records": 1,
+            "soft_deleted_transaction_lines": 2,
+            "unchanged_failed_recaptures": 2
+          },
+          "separate_empty_restore_database": true,
+          "web_invoice_originals": {
+            "authenticated_create_download": true,
+            "authenticated_replacement_download": true,
+            "first_package_unchanged_after_replacement": true,
+            "first_pdf_in_original_package": true,
+            "first_pdf_sha256": "d650e5dfc9385ed7494e6d0b4647abc6cc4ed092f44fd643893273fdf1e3d5df",
+            "predecessor_linked_originals": {
+              "both_manifests_verified_after_restore": true,
+              "both_manifests_verified_on_upgraded_runtime": true,
+              "first": {
+                "manifest_sha256": "e98880b6ad8f0de19e067e6584b4745432da68397b5d6531cae7aac8afabb512",
+                "package": "03dd8be6-7f72-4b1a-9185-95fe35087563",
+                "pdf_sha256": "d650e5dfc9385ed7494e6d0b4647abc6cc4ed092f44fd643893273fdf1e3d5df"
+              },
+              "invoice_route": "/invoices/01a2b632-ef90-7edd-8ed6-2f966aa7dd7b",
+              "replacement": {
+                "manifest_sha256": "dbee9bd4bc9847e66b0156dbf7faa3065abefb5bc8cc09a099ed10a51a478a93",
+                "package": "a9ab3a9e-0a17-47fa-8686-a06dfcaae2a5",
+                "pdf_sha256": "349f25302f987e459e43d5102db63ed79344cf46b48767e4b4ed4bc0a487eaec"
+              },
+              "version": "3.12.5"
+            },
+            "queued_capture_survived_replacement": true,
+            "replacement_pdf_in_successor_package": true,
+            "replacement_pdf_sha256": "349f25302f987e459e43d5102db63ed79344cf46b48767e4b4ed4bc0a487eaec",
+            "restored_download_and_both_archives": true,
+            "versioned_originals_present_in_successor": true
+          }
+        }
+      ],
+      "baseline_images": {
+        "app": "ghcr.io/scanix/gaeld@sha256:09cd82209460c28ec05bc97ede3217b6fc4bc6cd24642b207a842a4793b88892",
+        "postgres": "ghcr.io/scanix/gaeld-postgres@sha256:5fdd46c4ad5b5e495a714440b811a830e0a1213969dbe9028f50067b5e66b29e",
+        "redis": "ghcr.io/scanix/gaeld-redis@sha256:549c1d31be90026943f9326abf4e951ea92bce99b9919995a280cf834dc04b3f",
+        "web": "ghcr.io/scanix/gaeld-web@sha256:b28fc1c9ac7b04e3e4f4a19664856851b65a30236134e35851240f836484f14b"
+      },
+      "baseline_source_sha256": "8fd2b48ce2ead1c8d6b2d79d7753bf4accc9d552d152d983ca73f0ce33a59540",
+      "published_baseline": {
+        "commit": "ce4b50e5e765f4625b11f40658352b546c774402",
+        "ee_acceptance_sha256": "6f249755df21f0021e16bba29df02090f6d7d2235011f54b1192d2c3debea238",
+        "images": {
+          "app": "ghcr.io/scanix/gaeld@sha256:09cd82209460c28ec05bc97ede3217b6fc4bc6cd24642b207a842a4793b88892",
+          "postgres": "ghcr.io/scanix/gaeld-postgres@sha256:5fdd46c4ad5b5e495a714440b811a830e0a1213969dbe9028f50067b5e66b29e",
+          "redis": "ghcr.io/scanix/gaeld-redis@sha256:549c1d31be90026943f9326abf4e951ea92bce99b9919995a280cf834dc04b3f",
+          "web": "ghcr.io/scanix/gaeld-web@sha256:b28fc1c9ac7b04e3e4f4a19664856851b65a30236134e35851240f836484f14b"
+        },
+        "manifest_sha256": "22b628db3c66ddf4134fd173dfca651b8559c52319d58f9f1539fd05eb1c261c",
+        "release_key_sha256": "a8fc25a937ba95210f64d75ae361ce20ed30c828b3712990c958f93224a3653c",
+        "signature_sha256": "a6d4fee07396329d54e5a684e8a713245277b0878f4fc8503b550048168b1efb",
+        "signed_tag_object": "8464b486d674ca9b86e5137ceff83a2dd9f8be98",
+        "source_sha256": "8fd2b48ce2ead1c8d6b2d79d7753bf4accc9d552d152d983ca73f0ce33a59540",
+        "tag": "v3.12.5",
+        "tag_signature_verified_by_github": true,
+        "version": "3.12.5"
+      },
+      "published_ee_baseline": {
+        "acceptance_sha256": "6f249755df21f0021e16bba29df02090f6d7d2235011f54b1192d2c3debea238",
+        "ce_commit": "ce4b50e5e765f4625b11f40658352b546c774402",
+        "ce_version": "3.12.5",
+        "commit": "e3f6a4ca2753ea9322f8f73d01b3c5210b936062",
+        "content_sha256": "c7580ecf41c7018cd30e11b1da44ad00f4d5a335fdcecb6cffef340714a1a432",
+        "key_sha256": "81c9d5e200e21fd0d6f0df020a5be0f97b31215d6237899e29e708fb56bf8f4c",
+        "registry_zip_sha256": "ac286b81009940e4615337c53f358a13c6045cd7aa7442847d5a1eecf91d455f",
+        "signature_sha256": "9b6c311117c51b27a01224a65d39aa7fca56083e2153e3a349e17f6cee1982f3",
+        "tag_object": "5e013486d35f0cf63b1ce8a3261e696f8e3bd14f",
+        "version": "2.10.5"
+      }
+    },
+    "3.12.6": {
+      "archive_upgrades": [
+        {
+          "authenticated_http_after_restore": true,
+          "backup_sha256": "b103aed6dc1d7940b3c59a5840ebd7fd3b64aba12db8bab301795eabb7a840b9",
+          "baseline_commit": "0c0474ca3efeed02ac8a0398adfff8ee88692e82",
+          "baseline_files": 51,
+          "baseline_rows": 1021,
+          "baseline_tables": 72,
+          "baseline_version": "3.12.6",
+          "candidate_commit": "c567642c866749c7e7d83da9fb52cd3cfe078ec5",
+          "candidate_version": "3.13.0-rc.21",
+          "checks": {
+            "access_controls": true,
+            "capture": true,
+            "deduplication": true,
+            "existing_files_unchanged": true,
+            "existing_rows_unchanged": true,
+            "export": true,
+            "missing_source_incident": true,
+            "recovery_files_unchanged": true,
+            "recovery_rows_unchanged": true,
+            "retry": true
+          },
+          "edition": "CE",
+          "elapsed_seconds": 301.94,
+          "managed_installation_path": "managed CE update",
+          "operator_policy_sha256": "8a499771cb7615e3966868a5d58b304884cc0094cd52e8bffe7ca11c90d0fdce",
+          "postgres_repository_transition": {
+            "candidate_image": "ghcr.io/scanix/gaeld-postgres@sha256:145b1c3f301d858853ae22933089bf7b2a570366f24f7b0339151c330bf7abad",
+            "pg_dump_sha256": "040b44b48bd6ea29c9dae7dc2956dc8c28c2a9900507a3c08a1f1af406c14fc6",
+            "pg_restore_sha256": "c32207ab1c127d90d006df826254538970ab69130ea5f894179dd971b3c738d1",
+            "postgres_binary_sha256": "95c79cb9e5bfdf29abc982c878f4f2505040d2bc3deb7e87144855f8329d59dd",
+            "predecessor_image": "ghcr.io/scanix/gaeld-postgres@sha256:74f1446585e2f602c643eea2dfa2c673ee9cc3dd74913f814452d6caba829f9a",
+            "server_version_num": "160016",
+            "unchanged_binary_after_recovery": true
+          },
+          "recovery_inventory_sha256": "62bcb2ca6fe9707492ac3751673c66fbbeaf32a4835f2da995991d18737a258d",
+          "redis_repository_transition": {
+            "candidate_image": "ghcr.io/scanix/gaeld-redis@sha256:0ee0b862124ad7e00c97e6f5165eb8b8d10f2d0d47d7af5a3dd2662991f2a57e",
+            "candidate_store_sha256": "e9718f983956fab8732caf62f71204cfe55125f5fb22e09d1ee261ebc6cd57e6",
+            "predecessor_image": "ghcr.io/scanix/gaeld-redis@sha256:dd1e6944c322dd48fe2b32dda522c2c491591db40b3bb625cfc7df0f1d7fe481",
+            "predecessor_store_sha256": "e9718f983956fab8732caf62f71204cfe55125f5fb22e09d1ee261ebc6cd57e6",
+            "redis_fixture_sha256": "c854566d0250ee46e2834bf06c1488a3e167ad38f617c955f210fdde87cb664b",
+            "restored_into_distinct_volumes": true,
+            "restored_store_sha256": "40312d58fdb05b11790d374539b5da4baed4d619de590e041ce5d1c1753b0e7c"
+          },
+          "rehearsal_trust_channel": true,
+          "restored_files": 161,
+          "restored_rows": 1760,
+          "restored_tables": 73,
+          "scheduled_capture_regressions": {
+            "failed_original_scheduled_deduplication": true,
+            "recovered_original_creates_prepared_successor": true,
+            "soft_deleted_native_capture": true,
+            "soft_deleted_outbox_records": 1,
+            "soft_deleted_transaction_lines": 2,
+            "unchanged_failed_recaptures": 2
+          },
+          "separate_empty_restore_database": true,
+          "web_invoice_originals": {
+            "authenticated_create_download": true,
+            "authenticated_replacement_download": true,
+            "first_package_unchanged_after_replacement": true,
+            "first_pdf_in_original_package": true,
+            "first_pdf_sha256": "d650e5dfc9385ed7494e6d0b4647abc6cc4ed092f44fd643893273fdf1e3d5df",
+            "predecessor_linked_originals": {
+              "both_manifests_verified_after_restore": true,
+              "both_manifests_verified_on_upgraded_runtime": true,
+              "first": {
+                "manifest_sha256": "a38d2f85ec0ec4cc7b3408c3fcf73cc36d3dd89dca6b6e6117210bd281a1d4e4",
+                "package": "068d430c-b75c-428b-90f1-ab5f7bd0f33e",
+                "pdf_sha256": "d650e5dfc9385ed7494e6d0b4647abc6cc4ed092f44fd643893273fdf1e3d5df"
+              },
+              "invoice_route": "/invoices/01a2b621-461d-7985-ad93-217a8a194358",
+              "replacement": {
+                "manifest_sha256": "f3501f96e9817d9ae9d9462e72d431a37b56a7222831850dd78f8426e83fba8e",
+                "package": "d02ea909-9e61-46ae-a022-e5145e904f74",
+                "pdf_sha256": "349f25302f987e459e43d5102db63ed79344cf46b48767e4b4ed4bc0a487eaec"
+              },
+              "version": "3.12.6"
+            },
+            "queued_capture_survived_replacement": true,
+            "replacement_pdf_in_successor_package": true,
+            "replacement_pdf_sha256": "349f25302f987e459e43d5102db63ed79344cf46b48767e4b4ed4bc0a487eaec",
+            "restored_download_and_both_archives": true,
+            "versioned_originals_present_in_successor": true
+          }
+        },
+        {
+          "authenticated_http_after_restore": true,
+          "backup_sha256": "89f191506185a607f49dd20dfc35352d1901984e4022497e04d73c7a29a566ab",
+          "baseline_commit": "0c0474ca3efeed02ac8a0398adfff8ee88692e82",
+          "baseline_ee_package": {
+            "commit": "064774115c28557c28b40c4625ec7974283a9ea5",
+            "content_sha256": "e960a33417eb99ac487df39f199271743e9b8eb9c909eb8a63ad660697b34fc7",
+            "version": "2.10.6"
+          },
+          "baseline_files": 51,
+          "baseline_rows": 1058,
+          "baseline_tables": 91,
+          "baseline_version": "3.12.6",
+          "candidate_commit": "c567642c866749c7e7d83da9fb52cd3cfe078ec5",
+          "candidate_version": "3.13.0-rc.21",
+          "checks": {
+            "access_controls": true,
+            "capture": true,
+            "deduplication": true,
+            "existing_files_unchanged": true,
+            "existing_rows_unchanged": true,
+            "export": true,
+            "missing_source_incident": true,
+            "recovery_files_unchanged": true,
+            "recovery_rows_unchanged": true,
+            "retry": true
+          },
+          "edition": "EE",
+          "ee_commit": "064774115c28557c28b40c4625ec7974283a9ea5",
+          "ee_content_sha256": "e960a33417eb99ac487df39f199271743e9b8eb9c909eb8a63ad660697b34fc7",
+          "ee_version": "2.10.6",
+          "elapsed_seconds": 349.12,
+          "managed_installation_path": "verified CE staging and private paired activation",
+          "operator_policy_sha256": "31bb4eb665f15cbabccbee81d2d805a9d9cd9137f0eebeccdf262e39c4b57678",
+          "postgres_repository_transition": {
+            "candidate_image": "ghcr.io/scanix/gaeld-postgres@sha256:145b1c3f301d858853ae22933089bf7b2a570366f24f7b0339151c330bf7abad",
+            "pg_dump_sha256": "040b44b48bd6ea29c9dae7dc2956dc8c28c2a9900507a3c08a1f1af406c14fc6",
+            "pg_restore_sha256": "c32207ab1c127d90d006df826254538970ab69130ea5f894179dd971b3c738d1",
+            "postgres_binary_sha256": "95c79cb9e5bfdf29abc982c878f4f2505040d2bc3deb7e87144855f8329d59dd",
+            "predecessor_image": "ghcr.io/scanix/gaeld-postgres@sha256:74f1446585e2f602c643eea2dfa2c673ee9cc3dd74913f814452d6caba829f9a",
+            "server_version_num": "160016",
+            "unchanged_binary_after_recovery": true
+          },
+          "recovery_inventory_sha256": "de9d91f5116f1d0bfe23ac4c07682894334e2f43ab0c766cb1938a184c9dd2ec",
+          "redis_repository_transition": {
+            "candidate_image": "ghcr.io/scanix/gaeld-redis@sha256:0ee0b862124ad7e00c97e6f5165eb8b8d10f2d0d47d7af5a3dd2662991f2a57e",
+            "candidate_store_sha256": "5664b84d13f030d8fce48128bcfc5b9c3fc2e7f8ad980823d445e1cec68b02f8",
+            "predecessor_image": "ghcr.io/scanix/gaeld-redis@sha256:dd1e6944c322dd48fe2b32dda522c2c491591db40b3bb625cfc7df0f1d7fe481",
+            "predecessor_store_sha256": "5664b84d13f030d8fce48128bcfc5b9c3fc2e7f8ad980823d445e1cec68b02f8",
+            "redis_fixture_sha256": "75a5d63cc090a5f0bbaf175cb53aeb13ae7af25634dd36ae8983110e33982bfd",
+            "restored_into_distinct_volumes": true,
+            "restored_store_sha256": "ae110ed280d59343730440fb45166b1ab7e0168478013f68ec31c87addd0e38a"
+          },
+          "rehearsal_trust_channel": true,
+          "restored_files": 161,
+          "restored_rows": 1798,
+          "restored_tables": 92,
+          "scheduled_capture_regressions": {
+            "failed_original_scheduled_deduplication": true,
+            "recovered_original_creates_prepared_successor": true,
+            "soft_deleted_native_capture": true,
+            "soft_deleted_outbox_records": 1,
+            "soft_deleted_transaction_lines": 2,
+            "unchanged_failed_recaptures": 2
+          },
+          "separate_empty_restore_database": true,
+          "web_invoice_originals": {
+            "authenticated_create_download": true,
+            "authenticated_replacement_download": true,
+            "first_package_unchanged_after_replacement": true,
+            "first_pdf_in_original_package": true,
+            "first_pdf_sha256": "d650e5dfc9385ed7494e6d0b4647abc6cc4ed092f44fd643893273fdf1e3d5df",
+            "predecessor_linked_originals": {
+              "both_manifests_verified_after_restore": true,
+              "both_manifests_verified_on_upgraded_runtime": true,
+              "first": {
+                "manifest_sha256": "f9db8fc32ae704debdd372b7735369bcc0ea63dc96bc73cb2717c2a9f0b4a381",
+                "package": "375782f8-1f40-4fe4-8439-ece4a3b8cb9d",
+                "pdf_sha256": "d650e5dfc9385ed7494e6d0b4647abc6cc4ed092f44fd643893273fdf1e3d5df"
+              },
+              "invoice_route": "/invoices/01a2b627-84ce-7c9b-a8ff-e9cf999d3a26",
+              "replacement": {
+                "manifest_sha256": "d34e770d9941a6902b11846e7a4ebd4d09d9f46ff9fcdaae271b627800e45d79",
+                "package": "9c1d5733-09eb-49d0-923d-d7c289fcf10c",
+                "pdf_sha256": "349f25302f987e459e43d5102db63ed79344cf46b48767e4b4ed4bc0a487eaec"
+              },
+              "version": "3.12.6"
+            },
+            "queued_capture_survived_replacement": true,
+            "replacement_pdf_in_successor_package": true,
+            "replacement_pdf_sha256": "349f25302f987e459e43d5102db63ed79344cf46b48767e4b4ed4bc0a487eaec",
+            "restored_download_and_both_archives": true,
+            "versioned_originals_present_in_successor": true
+          }
+        }
+      ],
+      "baseline_images": {
+        "app": "ghcr.io/scanix/gaeld@sha256:46dc8c70acbc413922db750ca23504fa735454151f4d8cf1e0a5ba674cee7127",
+        "postgres": "ghcr.io/scanix/gaeld-postgres@sha256:74f1446585e2f602c643eea2dfa2c673ee9cc3dd74913f814452d6caba829f9a",
+        "redis": "ghcr.io/scanix/gaeld-redis@sha256:dd1e6944c322dd48fe2b32dda522c2c491591db40b3bb625cfc7df0f1d7fe481",
+        "web": "ghcr.io/scanix/gaeld-web@sha256:8a11c9f0850951bf1e0a57a91423ee0b97f7a9b8f42c511c145811f302182d1d"
+      },
+      "baseline_source_sha256": "0cc1e2a35f4e061a04f6c162eced2d71dbd9add223e1a7e33ad41147a048039a",
+      "published_baseline": {
+        "commit": "0c0474ca3efeed02ac8a0398adfff8ee88692e82",
+        "ee_acceptance_sha256": "79a1097ed24d1bfb0cbda17e4d16fe53c126a3f06ce71573e845e43dc016ea20",
+        "images": {
+          "app": "ghcr.io/scanix/gaeld@sha256:46dc8c70acbc413922db750ca23504fa735454151f4d8cf1e0a5ba674cee7127",
+          "postgres": "ghcr.io/scanix/gaeld-postgres@sha256:74f1446585e2f602c643eea2dfa2c673ee9cc3dd74913f814452d6caba829f9a",
+          "redis": "ghcr.io/scanix/gaeld-redis@sha256:dd1e6944c322dd48fe2b32dda522c2c491591db40b3bb625cfc7df0f1d7fe481",
+          "web": "ghcr.io/scanix/gaeld-web@sha256:8a11c9f0850951bf1e0a57a91423ee0b97f7a9b8f42c511c145811f302182d1d"
+        },
+        "manifest_sha256": "a07e2fda096a2909ce914f84b2f70bf69d7ce0cb1b8f202d162488fb3565c39a",
+        "release_key_sha256": "a8fc25a937ba95210f64d75ae361ce20ed30c828b3712990c958f93224a3653c",
+        "signature_sha256": "7d70ad6055cfad3ff1cdd8f83cb535439683d7fb6f2e46e8299ea22f0f53bea1",
+        "signed_tag_object": "4e0400d49fb08b6877a95b1d92af363452763449",
+        "source_sha256": "0cc1e2a35f4e061a04f6c162eced2d71dbd9add223e1a7e33ad41147a048039a",
+        "tag": "v3.12.6",
+        "tag_signature_verified_by_github": true,
+        "version": "3.12.6"
+      },
+      "published_ee_baseline": {
+        "acceptance_sha256": "79a1097ed24d1bfb0cbda17e4d16fe53c126a3f06ce71573e845e43dc016ea20",
+        "ce_commit": "0c0474ca3efeed02ac8a0398adfff8ee88692e82",
+        "ce_version": "3.12.6",
+        "commit": "064774115c28557c28b40c4625ec7974283a9ea5",
+        "content_sha256": "e960a33417eb99ac487df39f199271743e9b8eb9c909eb8a63ad660697b34fc7",
+        "key_sha256": "81c9d5e200e21fd0d6f0df020a5be0f97b31215d6237899e29e708fb56bf8f4c",
+        "registry_zip_sha256": "6a4d9cae3abe2c973512002a0f3a5e0c6226b7b061f087200ad745f40576cc32",
+        "signature_sha256": "beca2f363cb5d49a0068663a37724f37d0ec7b4d73a4d07044457b03d71a4b1a",
+        "tag_object": "38b8254ecb6b84cf317859c68af5f22dfa9d1eb1",
+        "version": "2.10.6"
+      }
+    }
+  },
+  "boundary_contract": "1.0.0",
+  "candidate_images": {
+    "app": "ghcr.io/scanix/gaeld@sha256:0062773712836f37bbbc6152852d6ae93e8636ce01853b11eb134e3baad645e3",
+    "postgres": "ghcr.io/scanix/gaeld-postgres@sha256:145b1c3f301d858853ae22933089bf7b2a570366f24f7b0339151c330bf7abad",
+    "redis": "ghcr.io/scanix/gaeld-redis@sha256:0ee0b862124ad7e00c97e6f5165eb8b8d10f2d0d47d7af5a3dd2662991f2a57e",
+    "web": "ghcr.io/scanix/gaeld-web@sha256:4ac3dd1371e346d863e2b35cd72b79b865ed6d40c3bd39c67dd49d48789b6eb4"
+  },
+  "ce_commit": "c567642c866749c7e7d83da9fb52cd3cfe078ec5",
+  "ce_version": "3.13.0-rc.21",
+  "ee_packages": [
+    {
+      "commit": "064774115c28557c28b40c4625ec7974283a9ea5",
+      "content_sha256": "e960a33417eb99ac487df39f199271743e9b8eb9c909eb8a63ad660697b34fc7",
+      "registry_zip_sha256": "6a4d9cae3abe2c973512002a0f3a5e0c6226b7b061f087200ad745f40576cc32",
+      "tag_object": "38b8254ecb6b84cf317859c68af5f22dfa9d1eb1",
+      "version": "2.10.6"
+    }
+  ],
+  "ee_versions": [
+    "2.10.6"
+  ],
+  "installed_image_security": {
+    "evidence_sha256": "21a057d4a8b224b233b9f2b5cf9fa9f2bd0e328f8e3bcbd4184e7f01c7c7728a",
+    "qualified_artifact_id": 17957497364
+  },
+  "prepublication_manifests": "ephemeral isolated rehearsal trust; public and private release signatures are separate",
+  "preservation_qualification": {
+    "baseline_commit": "f65d256114dea9e3a22025e0430f97eb3856e1c7",
+    "baseline_commits": {
+      "3.12.0": "f65d256114dea9e3a22025e0430f97eb3856e1c7",
+      "3.12.1": "8a6c135eb4a3a2692ad874e868a10add7b844f38",
+      "3.12.2": "12456b588d03e28bb344658a499a37d146895553",
+      "3.12.3": "c192e64c7084f950131956adeb64fb51ccd7f627",
+      "3.12.4": "f2e8b23782a1da31411ff4055acd85ab0100b639",
+      "3.12.5": "ce4b50e5e765f4625b11f40658352b546c774402",
+      "3.12.6": "0c0474ca3efeed02ac8a0398adfff8ee88692e82"
+    },
+    "checks": {
+      "ce_ee_compatibility": true,
+      "cms_signature": true,
+      "compliance_retention": true,
+      "independent_recovery": true,
+      "pdfa_2b": true,
+      "prior_archive_continuity": true,
+      "renewal": true,
+      "rfc3161_https": true
+    },
+    "encrypted_storage": {
+      "evidence_sha256": "fb5aff367eab260070c2f0a364a322738059914a5176a039d7f9c2c81aec78d7",
+      "method": "SSE-C",
+      "provider": "infomaniak",
+      "synthetic_only": true
+    },
+    "evidence_sha256": "9f2e583efd38e0d6f86ddf95e018510976f30b43d1c07a04466fa93b09d5c8ec",
+    "profile": "gaeld-sealed-package/1.0.0",
+    "qualification_only": true,
+    "status": "passed"
+  },
+  "qualification_artifacts": {
+    "3.12.0": {
+      "exercised": [
+        {
+          "artifact_id": 14869414445,
+          "artifact_kind": "qualified",
+          "artifact_sha256": "sha256:4e5b6945156a628e4ec7be9da0c4974e9318634f4b7825e43c1ba57487c0cfb1",
+          "build_attempt": 1,
+          "build_ref": "refs/heads/release/v3.12.0",
+          "build_run": "https://github.com/Scanix/Gaeld/actions/runs/45278838131",
+          "commit": "f65d256114dea9e3a22025e0430f97eb3856e1c7",
+          "inventory_sha256": "1f4d5422db09cf3d73de0af74799a1ae6ddad4420552736c7b14c2ae27e38bbc",
+          "qualification_attempt": 1,
+          "source_sha256": "5199262223aac7530b176972ab4696bf1b2d25e8e24ac71006fb28586b7d1d2c",
+          "version": "3.12.0"
+        }
+      ],
+      "qualified": {
+        "artifact_id": 14869414445,
+        "artifact_kind": "qualified",
+        "artifact_sha256": "sha256:4e5b6945156a628e4ec7be9da0c4974e9318634f4b7825e43c1ba57487c0cfb1",
+        "build_attempt": 1,
+        "build_ref": "refs/heads/release/v3.12.0",
+        "build_run": "https://github.com/Scanix/Gaeld/actions/runs/45278838131",
+        "commit": "f65d256114dea9e3a22025e0430f97eb3856e1c7",
+        "inventory_sha256": "1f4d5422db09cf3d73de0af74799a1ae6ddad4420552736c7b14c2ae27e38bbc",
+        "qualification_attempt": 1,
+        "source_sha256": "5199262223aac7530b176972ab4696bf1b2d25e8e24ac71006fb28586b7d1d2c",
+        "version": "3.12.0"
+      }
+    },
+    "3.12.1": {
+      "exercised": [
+        {
+          "artifact_id": 14930157905,
+          "artifact_kind": "qualified",
+          "artifact_sha256": "sha256:ec3a9b6cfb4bc6e6cea98cd0feb9a8b6d599bb658f912a645d1c15046778c9ce",
+          "build_attempt": 1,
+          "build_ref": "refs/heads/release/v3.12.1",
+          "build_run": "https://github.com/Scanix/Gaeld/actions/runs/45406793402",
+          "commit": "8a6c135eb4a3a2692ad874e868a10add7b844f38",
+          "inventory_sha256": "b0d8d00ad35e813d6a050c363bc9056b3b958062fb43de47e1d04e224e487204",
+          "qualification_attempt": 1,
+          "source_sha256": "b9c089b28563812413edc4bafbd2c7893deff201fe360776b29599b83bb2be5c",
+          "version": "3.12.1"
+        }
+      ],
+      "qualified": {
+        "artifact_id": 14930157905,
+        "artifact_kind": "qualified",
+        "artifact_sha256": "sha256:ec3a9b6cfb4bc6e6cea98cd0feb9a8b6d599bb658f912a645d1c15046778c9ce",
+        "build_attempt": 1,
+        "build_ref": "refs/heads/release/v3.12.1",
+        "build_run": "https://github.com/Scanix/Gaeld/actions/runs/45406793402",
+        "commit": "8a6c135eb4a3a2692ad874e868a10add7b844f38",
+        "inventory_sha256": "b0d8d00ad35e813d6a050c363bc9056b3b958062fb43de47e1d04e224e487204",
+        "qualification_attempt": 1,
+        "source_sha256": "b9c089b28563812413edc4bafbd2c7893deff201fe360776b29599b83bb2be5c",
+        "version": "3.12.1"
+      }
+    },
+    "3.12.2": {
+      "exercised": [
+        {
+          "artifact_id": 15440631893,
+          "artifact_kind": "qualified",
+          "artifact_sha256": "sha256:f998bf1064c107f1eb5eb7e5bf9683c61e33c21dbc84146826be52a61ce584e9",
+          "build_attempt": 1,
+          "build_ref": "refs/heads/release/v3.12.2",
+          "build_run": "https://github.com/Scanix/Gaeld/actions/runs/46541762824",
+          "commit": "12456b588d03e28bb344658a499a37d146895553",
+          "inventory_sha256": "747495c97e3907f3078f3bcaa8b340f4f5fb53111e74f254ba4b5b71502b14af",
+          "qualification_attempt": 1,
+          "source_sha256": "e3241be479234b3d8ab9fd074f1c2fcea5f8460f500b52283d9838194ba32ec1",
+          "version": "3.12.2"
+        }
+      ],
+      "qualified": {
+        "artifact_id": 15440631893,
+        "artifact_kind": "qualified",
+        "artifact_sha256": "sha256:f998bf1064c107f1eb5eb7e5bf9683c61e33c21dbc84146826be52a61ce584e9",
+        "build_attempt": 1,
+        "build_ref": "refs/heads/release/v3.12.2",
+        "build_run": "https://github.com/Scanix/Gaeld/actions/runs/46541762824",
+        "commit": "12456b588d03e28bb344658a499a37d146895553",
+        "inventory_sha256": "747495c97e3907f3078f3bcaa8b340f4f5fb53111e74f254ba4b5b71502b14af",
+        "qualification_attempt": 1,
+        "source_sha256": "e3241be479234b3d8ab9fd074f1c2fcea5f8460f500b52283d9838194ba32ec1",
+        "version": "3.12.2"
+      }
+    },
+    "3.12.3": {
+      "exercised": [
+        {
+          "artifact_id": 15451163574,
+          "artifact_kind": "qualified",
+          "artifact_sha256": "sha256:3d4d4813388fb1ee401a84d82d1120a4483fcd081de7093e987dcdeeb6c1b5d4",
+          "build_attempt": 1,
+          "build_ref": "refs/heads/release/v3.12.3",
+          "build_run": "https://github.com/Scanix/Gaeld/actions/runs/46567702417",
+          "commit": "c192e64c7084f950131956adeb64fb51ccd7f627",
+          "inventory_sha256": "dccfe40c1ad131d9565763c62c18d019fe7665513c3028da114d64f9c52bbdbc",
+          "qualification_attempt": 1,
+          "source_sha256": "42edac6dd1457669b342a4e45df426ad3462d89256fc9375fc9c192a9a15a04c",
+          "version": "3.12.3"
+        }
+      ],
+      "qualified": {
+        "artifact_id": 15451163574,
+        "artifact_kind": "qualified",
+        "artifact_sha256": "sha256:3d4d4813388fb1ee401a84d82d1120a4483fcd081de7093e987dcdeeb6c1b5d4",
+        "build_attempt": 1,
+        "build_ref": "refs/heads/release/v3.12.3",
+        "build_run": "https://github.com/Scanix/Gaeld/actions/runs/46567702417",
+        "commit": "c192e64c7084f950131956adeb64fb51ccd7f627",
+        "inventory_sha256": "dccfe40c1ad131d9565763c62c18d019fe7665513c3028da114d64f9c52bbdbc",
+        "qualification_attempt": 1,
+        "source_sha256": "42edac6dd1457669b342a4e45df426ad3462d89256fc9375fc9c192a9a15a04c",
+        "version": "3.12.3"
+      }
+    },
+    "3.12.4": {
+      "exercised": [
+        {
+          "artifact_id": 17469861614,
+          "artifact_kind": "qualified",
+          "artifact_sha256": "sha256:9061d9e74b1fa6640386a087ba834b6d72230ea2acc292c9a0c9b065677e859a",
+          "build_attempt": 1,
+          "build_ref": "refs/heads/release/v3.12.4",
+          "build_run": "https://github.com/Scanix/Gaeld/actions/runs/50865986739",
+          "commit": "f2e8b23782a1da31411ff4055acd85ab0100b639",
+          "inventory_sha256": "a53d394ad01b361a7dd2c1f32ddc11565be9118b571fa71bd7e2c1152638e6ba",
+          "qualification_attempt": 1,
+          "source_sha256": "30e8126f9fb11ffc100e98637805bafce239e46273e3fa48acb116cd5877fdc5",
+          "version": "3.12.4"
+        }
+      ],
+      "qualified": {
+        "artifact_id": 17469861614,
+        "artifact_kind": "qualified",
+        "artifact_sha256": "sha256:9061d9e74b1fa6640386a087ba834b6d72230ea2acc292c9a0c9b065677e859a",
+        "build_attempt": 1,
+        "build_ref": "refs/heads/release/v3.12.4",
+        "build_run": "https://github.com/Scanix/Gaeld/actions/runs/50865986739",
+        "commit": "f2e8b23782a1da31411ff4055acd85ab0100b639",
+        "inventory_sha256": "a53d394ad01b361a7dd2c1f32ddc11565be9118b571fa71bd7e2c1152638e6ba",
+        "qualification_attempt": 1,
+        "source_sha256": "30e8126f9fb11ffc100e98637805bafce239e46273e3fa48acb116cd5877fdc5",
+        "version": "3.12.4"
+      }
+    },
+    "3.12.5": {
+      "exercised": [
+        {
+          "artifact_id": 17584624030,
+          "artifact_kind": "qualified",
+          "artifact_sha256": "sha256:37441a302bd9ee2787442eb8d6dede0be43d3f3b1f43f68438716de858921c41",
+          "build_attempt": 1,
+          "build_ref": "refs/heads/release/v3.12.5",
+          "build_run": "https://github.com/Scanix/Gaeld/actions/runs/51137961420",
+          "commit": "ce4b50e5e765f4625b11f40658352b546c774402",
+          "inventory_sha256": "22e94aa1fe4f3d3a297e7cbb8c82908ec1727b96af1cd14de61db15254c76fc9",
+          "qualification_attempt": 1,
+          "source_sha256": "8fd2b48ce2ead1c8d6b2d79d7753bf4accc9d552d152d983ca73f0ce33a59540",
+          "version": "3.12.5"
+        }
+      ],
+      "qualified": {
+        "artifact_id": 17584624030,
+        "artifact_kind": "qualified",
+        "artifact_sha256": "sha256:37441a302bd9ee2787442eb8d6dede0be43d3f3b1f43f68438716de858921c41",
+        "build_attempt": 1,
+        "build_ref": "refs/heads/release/v3.12.5",
+        "build_run": "https://github.com/Scanix/Gaeld/actions/runs/51137961420",
+        "commit": "ce4b50e5e765f4625b11f40658352b546c774402",
+        "inventory_sha256": "22e94aa1fe4f3d3a297e7cbb8c82908ec1727b96af1cd14de61db15254c76fc9",
+        "qualification_attempt": 1,
+        "source_sha256": "8fd2b48ce2ead1c8d6b2d79d7753bf4accc9d552d152d983ca73f0ce33a59540",
+        "version": "3.12.5"
+      }
+    },
+    "3.12.6": {
+      "exercised": [
+        {
+          "artifact_id": 17942198334,
+          "artifact_kind": "qualified",
+          "artifact_sha256": "sha256:8e5c17bdf95ec04e5534f441d29c0e78e29946abafe666749ef2280775b634ab",
+          "build_attempt": 1,
+          "build_ref": "refs/heads/release/v3.12.6",
+          "build_run": "https://github.com/Scanix/Gaeld/actions/runs/52020389535",
+          "commit": "0c0474ca3efeed02ac8a0398adfff8ee88692e82",
+          "inventory_sha256": "81c9f7c8ac944bfbd95bcddc6da74bbec1808c09e84a303541a20f8ad4a9977d",
+          "qualification_attempt": 1,
+          "source_sha256": "0cc1e2a35f4e061a04f6c162eced2d71dbd9add223e1a7e33ad41147a048039a",
+          "version": "3.12.6"
+        }
+      ],
+      "qualified": {
+        "artifact_id": 17942198334,
+        "artifact_kind": "qualified",
+        "artifact_sha256": "sha256:8e5c17bdf95ec04e5534f441d29c0e78e29946abafe666749ef2280775b634ab",
+        "build_attempt": 1,
+        "build_ref": "refs/heads/release/v3.12.6",
+        "build_run": "https://github.com/Scanix/Gaeld/actions/runs/52020389535",
+        "commit": "0c0474ca3efeed02ac8a0398adfff8ee88692e82",
+        "inventory_sha256": "81c9f7c8ac944bfbd95bcddc6da74bbec1808c09e84a303541a20f8ad4a9977d",
+        "qualification_attempt": 1,
+        "source_sha256": "0cc1e2a35f4e061a04f6c162eced2d71dbd9add223e1a7e33ad41147a048039a",
+        "version": "3.12.6"
+      }
+    },
+    "3.13.0-rc.21": {
+      "early": {
+        "artifact_id": 17957552597,
+        "artifact_kind": "early",
+        "artifact_sha256": "sha256:aea3a793b6fd7a4475f090a85c32fa42a226e7d47e247ba2f7cebca8745acc25",
+        "build_attempt": 1,
+        "build_ref": "refs/heads/release/v3.13.0-rc.21",
+        "build_run": "https://github.com/Scanix/Gaeld/actions/runs/52060138731",
+        "commit": "c567642c866749c7e7d83da9fb52cd3cfe078ec5",
+        "inventory_sha256": "b03e137a42427c8c547e531927476c1980c64e5663bc772f355e8cc70a2ff155",
+        "qualification_attempt": 1,
+        "source_sha256": "07c954390c57e827af0a672a06ab8581ffbb0759dc2fb2d0206b04c36f9bac2d",
+        "version": "3.13.0-rc.21"
+      },
+      "exercised": [
+        {
+          "artifact_id": 17957497364,
+          "artifact_kind": "qualified",
+          "artifact_sha256": "sha256:bf434639fa816291338eaeeff7670c6a326d454a4ac6749872adbdbc8dfb3a94",
+          "build_attempt": 1,
+          "build_ref": "refs/heads/release/v3.13.0-rc.21",
+          "build_run": "https://github.com/Scanix/Gaeld/actions/runs/52060138731",
+          "commit": "c567642c866749c7e7d83da9fb52cd3cfe078ec5",
+          "inventory_sha256": "da4da0739f16591fe82aba4f823f7a1710520617b98f92f084857de58bdbe44c",
+          "qualification_attempt": 1,
+          "source_sha256": "07c954390c57e827af0a672a06ab8581ffbb0759dc2fb2d0206b04c36f9bac2d",
+          "version": "3.13.0-rc.21"
+        }
+      ],
+      "qualified": {
+        "artifact_id": 17957497364,
+        "artifact_kind": "qualified",
+        "artifact_sha256": "sha256:bf434639fa816291338eaeeff7670c6a326d454a4ac6749872adbdbc8dfb3a94",
+        "build_attempt": 1,
+        "build_ref": "refs/heads/release/v3.13.0-rc.21",
+        "build_run": "https://github.com/Scanix/Gaeld/actions/runs/52060138731",
+        "commit": "c567642c866749c7e7d83da9fb52cd3cfe078ec5",
+        "inventory_sha256": "da4da0739f16591fe82aba4f823f7a1710520617b98f92f084857de58bdbe44c",
+        "qualification_attempt": 1,
+        "source_sha256": "07c954390c57e827af0a672a06ab8581ffbb0759dc2fb2d0206b04c36f9bac2d",
+        "version": "3.13.0-rc.21"
+      }
+    }
+  },
+  "source_sha256": "07c954390c57e827af0a672a06ab8581ffbb0759dc2fb2d0206b04c36f9bac2d",
+  "status": "passed"
+}
