@@ -30,9 +30,16 @@ class InvoiceBankAccountResolver
         $currency = strtoupper((string) ($invoice->currency ?: 'CHF'));
 
         if ($invoice->bank_account_id !== null) {
-            // An issued invoice keeps its account even after it was archived.
+            // An archived account can identify an issued invoice, but only an
+            // active selection can supply its first payment details.
+            $pending = $invoice->status === InvoiceStatus::Draft || $this->awaitsPaymentDetails($invoice);
+
             return $this->accounts($invoice->organization_id)
-                ->when($invoice->status !== InvoiceStatus::Draft, fn (Builder $query) => $query->withTrashed())
+                ->when(
+                    $pending,
+                    fn (Builder $query) => $query->where('is_active', true),
+                    fn (Builder $query) => $query->withTrashed(),
+                )
                 ->whereKey($invoice->bank_account_id)
                 ->first();
         }
