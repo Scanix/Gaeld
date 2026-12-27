@@ -113,6 +113,56 @@ class InvoiceBankAccountSelectionTest extends TestCase
         $this->assertTrue($this->resolver()->resolve($invoice)->is($this->swissEurAccount));
     }
 
+    public function test_a_disabled_selection_cannot_supply_or_redirect_the_first_payment_pdf(): void
+    {
+        $this->createLedgerAccounts();
+        $this->customer->update(['default_bank_account_id' => $this->swissEurAccount->id]);
+        $invoice = $this->invoice('EUR', ['bank_account_id' => $this->eurAccount->id, 'status' => InvoiceStatus::Draft], withLine: true);
+        $this->eurAccount->update(['is_active' => false]);
+
+        $this->assertSame('', $this->resolver()->paymentIban($invoice));
+        $this->actAsOrg()->post(route('invoices.finalize', $invoice))->assertSessionHasNoErrors();
+        $this->assertSame(InvoiceStatus::Sent, $invoice->refresh()->status);
+        $this->assertSame($this->eurAccount->id, $invoice->bank_account_id);
+        $this->assertSame('', $invoice->issued_payment_details['iban']);
+        $this->actAsOrg()->get(route('invoices.qr-pdf', $invoice))
+            ->assertRedirect()->assertSessionHas('error', __('app.qr_iban_required'));
+        $this->assertDatabaseMissing('issued_document_files', ['document_id' => $invoice->id]);
+
+        $this->eurAccount->update(['is_active' => true]);
+        $text = $this->downloadPdfText($invoice);
+        $this->assertStringContainsString('LT12 3250 0123 4567 8901', $text);
+        $this->assertStringNotContainsString('CH56 0483 5012 3456 7800 9', $text);
+        $this->assertSame('LT123250012345678901', $invoice->refresh()->issued_payment_details['iban']);
+    }
+
+    public function test_a_deleted_selection_cannot_reappear_after_issuance_without_an_iban(): void
+    {
+        $invoice = $this->invoice('EUR', ['bank_account_id' => $this->eurAccount->id, 'status' => InvoiceStatus::Draft], withLine: true);
+        $this->eurAccount->delete();
+
+        $this->assertSame('', $this->resolver()->paymentIban($invoice));
+        $invoice->update(['status' => InvoiceStatus::Sent, ...$this->resolver()->attributesForIssue($invoice)]);
+        $this->assertSame('', $this->resolver()->paymentIban($invoice->refresh()));
+        $this->assertSame('', $this->resolver()->attributesForIssue($invoice)['issued_payment_details']['iban']);
+        $this->actAsOrg()->get(route('invoices.qr-pdf', $invoice))
+            ->assertRedirect()->assertSessionHas('error', __('app.qr_iban_required'));
+        $this->assertDatabaseMissing('issued_document_files', ['document_id' => $invoice->id]);
+    }
+
+    public function test_an_inaccessible_selection_never_falls_back_to_another_organization_or_account(): void
+    {
+        $foreign = BankAccount::factory()->create(['iban' => 'DE89370400440532013000', 'currency' => 'EUR', 'is_active' => true]);
+        $this->assertNotSame($this->organization->id, $foreign->organization_id);
+        $invoice = $this->invoice('EUR', ['status' => InvoiceStatus::Draft]);
+        $invoice->bank_account_id = $foreign->id;
+
+        $this->assertSame('', $this->resolver()->paymentIban($invoice));
+        $invoice->fill(['status' => InvoiceStatus::Sent, ...$this->resolver()->attributesForIssue($invoice)]);
+        $this->assertNull($this->resolver()->resolve($invoice));
+        $this->assertSame('', $this->resolver()->paymentIban($invoice));
+    }
+
     public function test_account_selected_on_the_invoice_wins(): void
     {
         $this->customer->update(['default_bank_account_id' => $this->swissEurAccount->id]);
