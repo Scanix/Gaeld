@@ -84,7 +84,7 @@ class MeiliSearchSetupCommand extends Command
             'contacts' => [
                 'filterableAttributes' => ['organization_id'],
                 'sortableAttributes' => ['name'],
-                'searchableAttributes' => ['name', 'email', 'city', 'vat_number', 'default_expense_category', 'contact_persons'],
+                'searchableAttributes' => ['name', 'customer_number', 'email', 'city', 'vat_number', 'default_expense_category', 'contact_persons'],
             ],
             'expenses' => [
                 'filterableAttributes' => ['organization_id', 'status', 'category'],

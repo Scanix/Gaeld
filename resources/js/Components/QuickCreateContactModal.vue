@@ -26,6 +26,7 @@ const { t } = useTranslations()
 const contactSubType = ref('organization')
 const salutation = ref('')
 const name = ref('')
+const customerNumber = ref('')
 const email = ref('')
 const phone = ref('')
 const address = ref('')
@@ -65,6 +66,7 @@ watch(() => props.open, (val) => {
     contactSubType.value = 'organization'
     salutation.value = ''
     name.value = ''
+    customerNumber.value = ''
     email.value = ''
     phone.value = ''
     address.value = ''
@@ -98,6 +100,7 @@ async function submit() {
     type: contactSubType.value,
     salutation: salutation.value || null,
     name: name.value,
+    customer_number: customerNumber.value || null,
     email: email.value || null,
     phone: phone.value || null,
     address: address.value || null,
@@ -220,6 +223,7 @@ async function submit() {
           </div>
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <FormSelect id="qc-currency" v-model="currency" :label="t('currency')" :options="currencyOptions(t)" :error="errors.currency?.[0]" />
+            <FormInput id="qc-customer-number" v-model="customerNumber" :label="t('customer_number')" :error="errors.customer_number?.[0]" maxlength="50" />
           </div>
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <FormInput id="qc-vat-number" v-model="vatNumber" :label="t('vat_number')" :error="errors.vat_number?.[0]" :placeholder="t('placeholder_vat_uid')" />

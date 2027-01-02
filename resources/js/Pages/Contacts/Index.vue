@@ -34,6 +34,7 @@ const { deleteTarget, deleting, confirmDelete, executeDelete } = useEntityDelete
 
 const columns = computed(() => [
   { key: 'name', label: t('name'), sortable: true },
+  { key: 'customer_number', label: t('customer_number'), sortable: true },
   { key: 'email', label: t('email'), sortable: true },
   { key: 'city', label: t('city'), sortable: true },
   { key: 'country', label: t('country'), sortable: true },

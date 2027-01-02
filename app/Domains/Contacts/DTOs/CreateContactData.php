@@ -31,6 +31,7 @@ readonly class CreateContactData
         public ?string $countryName = null,
         public ?int $defaultBankAccountId = null,
         public ?int $defaultCostCenterId = null,
+        public ?string $customerNumber = null,
     ) {}
 
     /** @param  array<string, mixed>  $data */
@@ -57,6 +58,7 @@ readonly class CreateContactData
             countryName: $data['country_name'] ?? null,
             defaultBankAccountId: filled($data['default_bank_account_id'] ?? null) ? (int) $data['default_bank_account_id'] : null,
             defaultCostCenterId: filled($data['default_cost_center_id'] ?? null) ? (int) $data['default_cost_center_id'] : null,
+            customerNumber: $data['customer_number'] ?? null,
         );
     }
 
@@ -66,6 +68,7 @@ readonly class CreateContactData
         return [
             'organization_id' => $this->organizationId,
             'name' => $this->name,
+            'customer_number' => $this->customerNumber,
             'salutation' => $this->salutation,
             'country_name' => $this->countryName,
             'type' => $this->type,

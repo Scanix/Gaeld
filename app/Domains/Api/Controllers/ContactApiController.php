@@ -42,6 +42,7 @@ class ContactApiController extends Controller
             ->when($request->input('search'), function ($query, string $search): void {
                 $query->where(function ($query) use ($search): void {
                     $query->where('name', 'ilike', "%{$search}%")
+                        ->orWhere('customer_number', 'ilike', "%{$search}%")
                         ->orWhere('email', 'ilike', "%{$search}%");
                 });
             })

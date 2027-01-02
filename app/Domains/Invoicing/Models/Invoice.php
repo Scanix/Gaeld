@@ -39,7 +39,7 @@ use Laravel\Scout\Searchable;
  * @property InvoiceStatus $status
  * @property InvoiceTaxTreatment $tax_treatment
  * @property InvoiceType $type
- * @property array{name: string, email: string|null, address: string|null, postal_code: string|null, city: string|null, country: string, country_name?: string|null, salutation?: string|null, vat_number: string|null}|null $customer_snapshot
+ * @property array{name: string, customer_number?: string, email: string|null, address: string|null, postal_code: string|null, city: string|null, country: string, country_name?: string|null, salutation?: string|null, vat_number: string|null}|null $customer_snapshot
  * @property Carbon $issue_date
  * @property Carbon|null $due_date
  * @property string $subtotal
@@ -170,7 +170,7 @@ class Invoice extends Model
     }
 
     /**
-     * @return array{name: string, email: string|null, address: string|null, postal_code: string|null, city: string|null, country: string, country_name?: string|null, salutation?: string|null, vat_number: string|null}|null
+     * @return array{name: string, customer_number?: string, email: string|null, address: string|null, postal_code: string|null, city: string|null, country: string, country_name?: string|null, salutation?: string|null, vat_number: string|null}|null
      */
     public function customerDetailsForDocument(): ?array
     {
