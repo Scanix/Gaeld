@@ -59,7 +59,7 @@ class DataExportService
             if (method_exists($org, 'contacts')) {
                 $orgData['contacts'] = $org->contacts()
                     ->withTrashed()
-                    ->get(['name', 'email', 'phone', 'address', 'city', 'postal_code', 'country', 'vat_number', 'iban', 'created_at'])
+                    ->get(['name', 'customer_number', 'email', 'phone', 'address', 'city', 'postal_code', 'country', 'vat_number', 'iban', 'created_at'])
                     ->toArray();
             }
 

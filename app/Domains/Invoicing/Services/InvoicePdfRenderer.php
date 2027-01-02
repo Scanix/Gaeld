@@ -226,7 +226,7 @@ class InvoicePdfRenderer
     }
 
     /**
-     * Non-empty commercial references (order number, customer reference…)
+     * Customer number and non-empty commercial references (order number, customer reference…)
      * keyed by their translated label.
      *
      * @return array<string, string>
@@ -234,6 +234,10 @@ class InvoicePdfRenderer
     private function commercialReferences(Invoice $invoice): array
     {
         $references = [];
+        $customerNumber = $invoice->customerDetailsForDocument()['customer_number'] ?? null;
+        if (filled($customerNumber)) {
+            $references[$this->t('pdf_customer_ref')] = (string) $customerNumber;
+        }
         foreach (InvoicePayloadData::COMMERCIAL_REFERENCE_FIELDS as $field) {
             $reference = $invoice->getAttribute($field);
             if (is_string($reference) && $reference !== '') {

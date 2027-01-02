@@ -18,9 +18,9 @@ class ContactQuery
     public static function list(Request $request, int $perPage = 20): LengthAwarePaginator
     {
         return QueryBuilder::for(Contact::query(), $request)
-            ->allowedSorts(['name', 'email', 'city', 'country', 'created_at'], 'name', 'asc')
+            ->allowedSorts(['name', 'customer_number', 'email', 'city', 'country', 'created_at'], 'name', 'asc')
             ->allowedFilters(['country', 'currency', 'default_expense_category'])
-            ->searchable(['name', 'email', 'city', 'vat_number', 'contactPersons.first_name', 'contactPersons.last_name', 'contactPersons.email'])
+            ->searchable(['name', 'customer_number', 'email', 'city', 'vat_number', 'contactPersons.first_name', 'contactPersons.last_name', 'contactPersons.email'])
             ->apply()
             ->paginate($perPage)
             ->withQueryString();

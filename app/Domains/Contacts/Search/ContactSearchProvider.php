@@ -26,6 +26,6 @@ class ContactSearchProvider extends BaseSearchProvider
 
     protected function searchableColumns(): array
     {
-        return ['name', 'email', 'city', 'vat_number'];
+        return ['name', 'customer_number', 'email', 'city', 'vat_number'];
     }
 }

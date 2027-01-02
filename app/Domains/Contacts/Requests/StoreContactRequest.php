@@ -10,6 +10,9 @@ class StoreContactRequest extends FormRequest
     /** @return array<string, mixed> */
     public function rules(): array
     {
-        return ContactValidationRules::store();
+        // Also validates updates, where the route carries the contact's UUID.
+        $contact = $this->route('contact');
+
+        return ContactValidationRules::store(is_string($contact) ? $contact : null);
     }
 }

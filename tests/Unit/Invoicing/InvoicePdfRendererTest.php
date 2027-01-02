@@ -185,6 +185,42 @@ class InvoicePdfRendererTest extends TestCase
         $this->assertStringNotContainsString('Delivery reference', implode(' ', $pdf->printed));
     }
 
+    public function test_prints_the_customer_number_saved_on_the_invoice_in_its_locale(): void
+    {
+        $customer = ['name' => 'Client SA', 'address' => null, 'postal_code' => null, 'city' => null, 'country' => 'CH', 'vat_number' => null];
+        $invoice = new Invoice(['issue_date' => '2027-01-02', 'customer_snapshot' => [...$customer, 'customer_number' => '0042']]);
+        // A later change on the contact must not reach the invoice.
+        $invoice->setRelation('customer', new Contact(['name' => 'Client SA', 'customer_number' => '9999']));
+        $organization = new Organization(['name' => 'Sender GmbH']);
+        $pdf = new class extends TCPDF
+        {
+            /** @var list<string> */
+            public array $printed = [];
+
+            public function MultiCell($w, $h, $txt, $border = 0, $align = 'J', $fill = false, $ln = 1, $x = null, $y = null, $reseth = true, $stretch = 0, $ishtml = false, $autopadding = true, $maxh = 0, $valign = 'T', $fitcell = false)
+            {
+                $this->printed[] = (string) $txt;
+
+                return parent::MultiCell($w, $h, $txt, $border, $align, $fill, $ln, $x, $y, $reseth, $stretch, $ishtml, $autopadding, $maxh, $valign, $fitcell);
+            }
+        };
+        $pdf->setPrintHeader(false);
+        $pdf->setPrintFooter(false);
+        $renderer = app(InvoicePdfRenderer::class);
+        foreach (['de' => 'Kunden-Nr.', 'en' => 'Customer no.', 'fr' => 'N° client', 'it' => 'N. cliente'] as $locale => $label) {
+            $pdf->AddPage();
+            $pdf->printed = [];
+            $renderer->setLocale($locale)->renderInvoiceHeader($pdf, $invoice, $organization);
+            $this->assertContains($label.': 0042', $pdf->printed);
+        }
+
+        $invoice->customer_snapshot = $customer;
+        $pdf->AddPage();
+        $pdf->printed = [];
+        $renderer->setLocale('en')->renderInvoiceHeader($pdf, $invoice, $organization);
+        $this->assertStringNotContainsString('Customer no.', implode(' ', $pdf->printed));
+    }
+
     public function test_constrains_a_portrait_logo_before_rendering_the_sender_address(): void
     {
         Storage::fake('local');

@@ -20,6 +20,10 @@ External API layer: personal access tokens, webhook delivery, and API-specific r
 - Uses Laravel Sanctum for token authentication
 - Webhook events are dispatched from other domains (Invoicing, Banking, etc.)
 
+## Customer numbers
+
+Contacts accept an optional `customer_number` (up to 50 characters), a number chosen by the organization and printed on its invoices. It is unique within an organization regardless of case, including soft-deleted contacts. A number already in use returns HTTP 422. Omit the field to keep the current number, or send `null` to clear it. The `search` parameter of the collection also matches it.
+
 ## External references
 
 Contacts, their `customers` alias, and invoices accept `external_source` (up to 100 characters) and `external_id` (up to 255 characters). Send both non-empty strings when assigning or changing a reference. Existing records can omit both. Matching is exact and case-sensitive. A reference is unique within an organization and resource type, including soft-deleted records.

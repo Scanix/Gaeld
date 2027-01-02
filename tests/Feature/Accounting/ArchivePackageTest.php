@@ -204,6 +204,28 @@ class ArchivePackageTest extends TestCase
         $this->assertTrue($service->verify($current)['valid']);
     }
 
+    public function test_unused_customer_numbers_preserve_the_archive_until_one_is_recorded(): void
+    {
+        $contact = Contact::factory()->for($this->organization)->create();
+        $service = app(ArchivePackageService::class);
+        $migration = require database_path('migrations/2027_01_02_120000_add_customer_number_to_contacts_table.php');
+        $migration->down();
+        try {
+            $old = $service->prepare($service->request($this->organization, $this->year));
+        } finally {
+            $migration->up();
+        }
+
+        $unchanged = $service->request($this->organization, $this->year);
+        $this->assertSame($old->id, $unchanged->id);
+        $this->assertSame($old->snapshot_sha256, $unchanged->snapshot_sha256);
+
+        $contact->update(['customer_number' => '0042']);
+        $current = $service->prepare($service->request($this->organization, $this->year));
+        $this->assertSame($old->version + 1, $current->version);
+        $this->assertSame('0042', $current->snapshot['contacts'][0]['customer_number']);
+    }
+
     public function test_offset_migration_preserves_unchanged_payments_and_archives_cancelled_offsets(): void
     {
         $invoice = Invoice::factory()->for($this->organization)->create([

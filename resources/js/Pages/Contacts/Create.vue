@@ -30,6 +30,7 @@ const form = useForm({
   type: 'organization',
   salutation: '',
   name: '',
+  customer_number: '',
   email: '',
   phone: '',
   address: '',
@@ -136,6 +137,15 @@ const tabs = [
                 :label="t('name')"
                 :error="form.errors.name"
                 required
+                class="sm:col-span-2"
+              />
+              <FormInput
+                id="customer_number"
+                v-model="form.customer_number"
+                :label="t('customer_number')"
+                :hint="t('customer_number_hint')"
+                :error="form.errors.customer_number"
+                maxlength="50"
                 class="sm:col-span-2"
               />
               <FormInput

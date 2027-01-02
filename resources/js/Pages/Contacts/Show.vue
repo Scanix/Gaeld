@@ -63,6 +63,10 @@ const cp = useContactPersons('contacts', props.contact.uuid, props.contact.conta
           <CardTitle>{{ contact.name }}</CardTitle>
         </CardHeader>
         <CardContent class="space-y-3 text-sm">
+          <div v-if="contact.customer_number">
+            <span class="text-[hsl(var(--muted-foreground))]">{{ t('customer_number') }}:</span>
+            <span class="ml-2 font-mono">{{ contact.customer_number }}</span>
+          </div>
           <div v-if="contact.email">
             <span class="text-[hsl(var(--muted-foreground))]">{{ t('email') }}:</span>
             <a :href="`mailto:${contact.email}`" class="ml-2 underline">{{ contact.email }}</a>

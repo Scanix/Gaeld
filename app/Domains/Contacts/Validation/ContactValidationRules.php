@@ -3,19 +3,22 @@
 namespace App\Domains\Contacts\Validation;
 
 use App\Domains\Accounting\Support\CostCenterAssignment;
+use App\Domains\Contacts\Models\Contact;
 use App\Domains\Organizations\Services\CurrentOrganization;
 use App\Support\Rules\Iban;
+use Closure;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Exists;
 
 class ContactValidationRules
 {
     /** @return array<string, mixed> */
-    public static function store(): array
+    public static function store(?string $exceptUuid = null): array
     {
         return [
             'type' => ['nullable', 'string', 'in:organization,individual'],
             'name' => ['required', 'string', 'max:255'],
+            'customer_number' => self::customerNumber($exceptUuid),
             'salutation' => ['nullable', 'string', 'max:50'],
             'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
@@ -38,11 +41,12 @@ class ContactValidationRules
     }
 
     /** @return array<string, mixed> */
-    public static function update(): array
+    public static function update(?string $exceptUuid = null): array
     {
         return [
             'type' => ['sometimes', 'nullable', 'string', 'in:organization,individual'],
             'name' => ['sometimes', 'string', 'max:255'],
+            'customer_number' => self::customerNumber($exceptUuid),
             'salutation' => ['nullable', 'string', 'max:50'],
             'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
@@ -62,6 +66,33 @@ class ContactValidationRules
             'internal_notes' => ['nullable', 'string'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ];
+    }
+
+    /**
+     * Unique within the organization regardless of case. Deleted contacts keep
+     * their number, so restoring one can never create a duplicate.
+     *
+     * @param  string|null  $exceptUuid  The contact being edited.
+     * @return array<int, mixed>
+     */
+    public static function customerNumber(?string $exceptUuid = null): array
+    {
+        return ['nullable', 'string', 'max:50', function (string $attribute, mixed $value, Closure $fail) use ($exceptUuid): void {
+            if (! is_string($value)) {
+                return;
+            }
+
+            $holder = Contact::withoutGlobalScope('organization')
+                ->withTrashed()
+                ->where('organization_id', app(CurrentOrganization::class)->id())
+                ->whereRaw('lower(customer_number) = lower(?)', [$value])
+                ->when($exceptUuid !== null, fn ($query) => $query->where('uuid', '!=', $exceptUuid))
+                ->first();
+
+            if ($holder !== null) {
+                $fail(__($holder->trashed() ? 'app.customer_number_taken_by_deleted_contact' : 'app.customer_number_taken'));
+            }
+        }];
     }
 
     /** @return array<int, mixed> */

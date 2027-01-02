@@ -31,6 +31,7 @@ const form = useForm({
   type: props.contact.type ?? 'organization',
   salutation: props.contact.salutation ?? '',
   name: props.contact.name,
+  customer_number: props.contact.customer_number ?? '',
   email: props.contact.email ?? '',
   phone: props.contact.phone ?? '',
   address: props.contact.address ?? '',
@@ -144,6 +145,15 @@ const tabs = [
                 :label="t('name')"
                 :error="form.errors.name"
                 required
+                class="sm:col-span-2"
+              />
+              <FormInput
+                id="customer_number"
+                v-model="form.customer_number"
+                :label="t('customer_number')"
+                :hint="t('customer_number_hint')"
+                :error="form.errors.customer_number"
+                maxlength="50"
                 class="sm:col-span-2"
               />
               <FormInput
